@@ -123,7 +123,42 @@ const DEFS := {
 		cd = 4.0, dmg = 14.0, r = 2.8, n = 1, n_lv = 0, r_lv = 0.3, life = 4.0, range = 9.0,
 		desc = "적이 몰린 곳에 타오르는 어둠을 드리웁니다(초당 피해)",
 	},
+	# ── 진화(EVOS로만 나옴) ──
+	&"sky_wrath": {
+		name = "하늘의 노여움", spirit = &"bolt", shape = &"chain", el = [El.FIRE, El.AIR, El.AIR], evo = true,
+		cd = 0.8, dmg = 40.0, r = 12.0, n = 8, n_lv = 1,
+		desc = "번개가 적 사이를 %d번 튀며 몰아칩니다",
+	},
+	&"great_flood": {
+		name = "대홍수", spirit = &"river", shape = &"bolt", el = [El.SUN, El.WATER, El.WATER], evo = true,
+		cd = 1.1, dmg = 40.0, r = 1.2, n = 7, n_lv = 1, pierce = 99, speed = 12.0, spread = 0.25, aimed = true,
+		desc = "물결 %d줄기가 섬을 휩쓸어 적을 모두 꿰뚫습니다",
+	},
+	&"landslide": {
+		name = "산사태", spirit = &"earth", shape = &"strike", el = [El.EARTH, El.EARTH, El.SUN], evo = true,
+		cd = 1.4, dmg = 110.0, r = 3.2, n = 3, n_lv = 1, range = 8.0,
+		desc = "근처 %d곳에 산이 무너져 내립니다",
+	},
+	&"nightmare_blade": {
+		name = "악몽 칼날", spirit = &"shade", shape = &"bolt", el = [El.MOON, El.MOON, El.FIRE], evo = true,
+		cd = 0.6, dmg = 30.0, r = 0.6, n = 4, n_lv = 1, pierce = 5, speed = 22.0, aimed = true,
+		desc = "적을 꿰뚫는 악몽 칼날 %d개를 던집니다",
+	},
+	&"firestorm": {
+		name = "불폭풍", spirit = &"", shape = &"strike", el = [El.SUN, El.FIRE, El.AIR], evo = true,
+		cd = 1.6, dmg = 70.0, r = 2.4, n = 5, n_lv = 1, range = 12.0,
+		desc = "근처 %d곳에 불기둥이 휘몰아칩니다",
+	},
 }
+
+## 진화: a가 최대 레벨이고 짝 b를 가지면 레벨업 카드에 나온다. a 자리를 to가 차지한다.
+const EVOS: Array[Dictionary] = [
+	{a = &"bolt_chain", b = &"storm_herald", to = &"sky_wrath"},
+	{a = &"river_surge", b = &"river_bend", to = &"great_flood"},
+	{a = &"stone_fist", b = &"mountain_wall", to = &"landslide"},
+	{a = &"shade_blade", b = &"shade_hunt", to = &"nightmare_blade"},
+	{a = &"sun_flare", b = &"gale", to = &"firestorm"},
+]
 
 ## 정령(기획서 4장). fx: 내재 권능 단계가 열리면 붙는 효과
 ##   speed(이동 +비율) · regen(초당 회복) · contact(받는 피해 배수) · hp(최대 체력 +)
@@ -147,8 +182,8 @@ const SPIRITS := {
 	&"river": {
 		name = "햇살 강", title = "섬을 적시고 되살리는 강", color = Color("#3D7FE0"),
 		start = &"river_surge", speed = 5.8, hp = 110.0, cd_mult = 1.0, els = [El.SUN, El.WATER],
-		home = 1, difficulty = 1,
-		rule = "강의 땅: 습지 위에서 모든 권능 재사용 30% 빠름",
+		home = 1, sacred_land = 1, difficulty = 1,
+		rule = "강의 땅: 습지 위에서 권능 재사용 30% 빠름, 습지는 토템 하나로 성지",
 		innate_name = "비옥한 범람",
 		innate = [
 			{need = {El.SUN: 1, El.WATER: 2}, text = "정령 체력 초당 2 회복", fx = {regen = 2.0}},
@@ -160,9 +195,9 @@ const SPIRITS := {
 	},
 	&"earth": {
 		name = "버티는 대지", title = "꿈쩍 않는 산", color = Color("#D9A85B"),
-		start = &"stone_fist", speed = 5.0, hp = 170.0, cd_mult = 1.0, taken = 0.7, els = [El.EARTH, El.SUN],
+		start = &"stone_fist", speed = 5.0, hp = 170.0, cd_mult = 1.0, taken = 0.7, sacred_guard = 0.5, els = [El.EARTH, El.SUN],
 		difficulty = 1,
-		rule = "단단한 몸: 받는 피해 30% 줄어듦, 대신 느림",
+		rule = "단단한 몸: 받는 피해 30% 줄어듦(성지에선 절반 더), 대신 느림",
 		innate_name = "꺾이지 않는 산",
 		innate = [
 			{need = {El.EARTH: 2}, text = "최대 체력 +40", fx = {hp = 40.0}},

@@ -63,6 +63,12 @@ func _warp() -> void:
 			sim.step(Vector2(cos(sim.t * 0.3), sin(sim.t * 0.3)))
 		while sim.pending_levelups > 0:
 			sim.choose(0)
+		if OS.get_cmdline_user_args().has("peek=village") and not sim.villages.is_empty():
+			sim.pos = sim.villages[0].pos + Vector2(0, -6)
+			sim.prev_pos = sim.pos
+			sim.totems.append(sim.pos)
+			sim.events.append({type = &"totem", at = sim.pos})
+			sim._recount_sacred()
 		hud.refresh_powers()
 
 
@@ -128,6 +134,22 @@ func _on_event(e: Dictionary) -> void:
 		&"raze":
 			overlay.number(Vector3(e.at.x, 2.5, e.at.y), "+공포 %s" % String.num(Sim.STAGE_FEAR[e.stage], 1), Color("#B9B4E6"), 52)
 			Sfx.play(&"place", 0.8, 1.0 + e.stage * 0.15)
+		&"fear_card":
+			hud.toast("공포 카드 「%s」: %s" % [e.name, e.text], Color("#B9B4E6"))
+			Sfx.play(&"chime", 0.8, 0.9)
+		&"build_halt":
+			hud.toast("건설 취소: %s" % Island.LAND_NAMES[e.land], Color("#B9B4E6"))
+		&"evolve":
+			hud.toast("진화! 「%s」" % Powers.DEFS[e.id].name, Color("#F2C94C"))
+			hud.refresh_powers()
+			Sfx.play(&"chime", 1.0, 1.5)
+		&"sacred":
+			_tip(&"sacred", "성지가 생겼습니다: 안에서 체력이 빨리 차고, 천막이 서지 못하고, 섬사람이 늘어납니다", Style.SPROUT)
+		&"dahan":
+			_tip(&"dahan", "섬사람(초록 옷)이 마을 둘레 침략자와 천막에 맞서 싸웁니다", Style.SPROUT)
+		&"dahan_hurt":
+			overlay.number(Vector3(e.at.x, 2.5, e.at.y), "섬사람 -1", Style.EMBER, 44)
+			_tip(&"dahan_hurt", "약탈당한 땅의 마을에서 섬사람이 쓰러집니다. 약탈 전에 정착지를 부수세요", Style.EMBER)
 
 
 func _tip(key: StringName, text: String, color := Style.IVORY) -> void:

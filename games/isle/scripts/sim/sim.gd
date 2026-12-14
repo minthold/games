@@ -25,6 +25,19 @@ const REGEN := 0.6
 ## 보스가 나오는 때(초). 기획서 5.3
 const BOSS_TIMES: Array[float] = [300.0, 600.0, 900.0]
 const BOSS_NAMES: Array[String] = ["개척단장", "총독", "정복 함대 제독"]
+## 공포가 한 단계의 1/3 찰 때마다 공포 카드 1장(단계가 오르는 칸은 단계 효과로 대신)
+const FEAR_PER_CARD := FEAR_PER_STAGE / 3.0
+const FEAR_CARDS := {
+	&"flee": {name = "겁에 질린 무리", text = "4초 동안 침략자가 정령에게서 달아납니다"},
+	&"freeze": {name = "얼어붙은 탐험", text = "탐험가가 모두 8초 동안 멈춥니다"},
+	&"halt": {name = "주저하는 일꾼", text = "다음 건설 1번이 취소됩니다"},
+	&"rout": {name = "무너진 기세", text = "다친 침략자가 겁에 질려 쓰러집니다"},
+	&"abandon": {name = "버려진 천막", text = "가장 가까운 천막 하나가 버려집니다"},
+}
+## 섬사람 마을: 둘레 침략자와 정착지에 맞서 싸운다
+const VILLAGE_R := 4.0
+## 성지(한 지역 토템 2개) 안에서 정령 초당 회복
+const SACRED_REGEN := 2.5
 
 var rng := RandomNumberGenerator.new()
 var island: Island
@@ -115,6 +128,14 @@ var _cleanse_cd := 0.0
 var boss_max := 0.0
 var _flow_at := Vector2(INF, INF)
 
+var villages: Array[Dictionary] = []
+var sacred := PackedByteArray()
+var fear_cards := 0
+var cards_played := 0
+var skip_build := 0
+var evolved := 0
+var _card_rng := RandomNumberGenerator.new()
+
 
 func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500) -> void:
 	rng.seed = seed_value
@@ -131,9 +152,13 @@ func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500) 
 	bonus_el.resize(Powers.El.size())
 	elements.resize(Powers.El.size())
 	region_blight.resize(Island.REGIONS)
+	sacred.resize(Island.REGIONS)
+	_card_rng.seed = seed_value * 31 + 7
 	pos = _nearest_land(Vector2.ZERO)
 	prev_pos = pos
 	totems.append(pos)
+	_place_villages(seed_value)
+	_recount_sacred()
 	_add_power(spirit.start)
 	_refill_deck()
 	card_explore = _deck.pop_back()
@@ -169,6 +194,7 @@ func step(move: Vector2) -> void:
 		_found(at)
 	_take_contact()
 	_settlement_spawns()
+	_villagers_fight()
 	_run_powers()
 	_run_innate()
 	_move_projectiles()
@@ -220,16 +246,24 @@ func on_home() -> bool:
 	return r >= 0 and island.region_land[r] == home
 
 
+func in_sacred() -> bool:
+	var r := island.region_at(pos)
+	return r >= 0 and sacred[r] == 1
+
+
 func in_blight() -> bool:
 	var r := island.region_at(pos)
 	return r >= 0 and region_blight[r] > 0
 
 
 func _take_contact() -> void:
-	hp = minf(max_hp, hp + (REGEN + innate_regen) * TICK)
+	var holy := in_sacred()
+	hp = minf(max_hp, hp + (REGEN + innate_regen + (SACRED_REGEN if holy else 0.0)) * TICK)
 	if enemies.contact_dps <= 0.0:
 		return
 	var dps: float = minf(enemies.contact_dps, 22.0) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0)
+	if holy:
+		dps *= spirit.get("sacred_guard", 1.0)
 	hp -= dps * TICK
 	if hurt <= 0.0:
 		hurt = 0.3
@@ -304,7 +338,11 @@ func _invade() -> void:
 	if card_ravage >= 0:
 		_ravage(card_ravage)
 	if card_build >= 0:
-		_build(card_build)
+		if skip_build > 0:
+			skip_build -= 1
+			events.append({type = &"build_halt", land = card_build})
+		else:
+			_build(card_build)
 	if card_explore >= 0:
 		_explore(card_explore)
 	card_ravage = card_build
@@ -363,6 +401,10 @@ func _ravage(land: int) -> void:
 			_add_blight(r, 0)
 		if harm[r] >= 5:
 			_add_blight(r, 0)
+	for v in villages:
+		if v.people > 0 and harm[v.region] >= 2:
+			v.people -= 1
+			events.append({type = &"dahan_hurt", id = v.id, at = v.pos, left = v.people})
 	events.append({type = &"ravage", land = land})
 
 
@@ -385,8 +427,11 @@ func _found(at: Vector2) -> void:
 	for tp in totems:
 		if tp.distance_to(at) < TOTEM_R:
 			return
+	for v in villages:
+		if v.pos.distance_to(at) < VILLAGE_R + 1.0:
+			return
 	var r := island.region_at(at)
-	if r < 0:
+	if r < 0 or sacred[r] == 1:
 		return
 	var s := {id = _next_id, pos = at, stage = 0, hp = STAGE_HP[0], region = r, spawn = 8.0, hit = 0.0}
 	_next_id += 1
@@ -776,17 +821,109 @@ func _gain(value: int) -> void:
 		events.append({type = &"levelup"})
 
 
+# ── 섬사람·성지 ──────────────────────────────────────────
+
+## 해안에서 떨어진 안쪽 지역마다 마을 하나, 3~4곳. 판 흐름을 바꾸지 않도록 따로 뽑는다.
+func _place_villages(seed_value: int) -> void:
+	var vr := RandomNumberGenerator.new()
+	vr.seed = seed_value * 7 + 1
+	var order: Array[int] = []
+	for r in Island.REGIONS:
+		order.insert(vr.randi() % (order.size() + 1), r)
+	var want := 3 + vr.randi() % 2
+	for r in order:
+		if villages.size() >= want:
+			break
+		var cells: Array = island.region_cells[r]
+		for k in 16:
+			var c: Vector2i = cells[vr.randi() % cells.size()]
+			var p := Island.center_of(c)
+			if p.distance_to(pos) > 9.0 and _inland(p, 4.0) and _clear_of_villages(p, 12.0):
+				var n := 2 + vr.randi() % 3
+				villages.append({id = villages.size(), pos = p, region = r, people = n, max = n, cd = 1.0 + villages.size() * 0.4, grow = 40.0})
+				break
+
+
+func _inland(p: Vector2, d: float) -> bool:
+	for off in [Vector2(d, 0), Vector2(-d, 0), Vector2(0, d), Vector2(0, -d)]:
+		if not island.is_land(p + off):
+			return false
+	return true
+
+
+func _clear_of_villages(p: Vector2, d: float) -> bool:
+	for v in villages:
+		if v.pos.distance_to(p) < d:
+			return false
+	return true
+
+
+func alive() -> int:
+	var n := 0
+	for v in villages:
+		n += v.people
+	return n
+
+
+## 마을마다 1.5초에 한 번 둘레 침략자와 정착지를 친다. 성지 안 마을은 40초마다 섬사람이 는다.
+func _villagers_fight() -> void:
+	for v in villages:
+		if v.people <= 0:
+			continue
+		if sacred[v.region] == 1 and v.people < v.max:
+			v.grow -= TICK
+			if v.grow <= 0.0:
+				v.grow = 40.0
+				v.people += 1
+				events.append({type = &"dahan_grow", id = v.id, at = v.pos})
+		v.cd -= TICK
+		if v.cd > 0.0:
+			continue
+		v.cd = 1.5
+		var vp: Vector2 = v.pos
+		var dmg: float = 5.0 * v.people * (1.0 + t / 600.0)
+		var hit := false
+		for e in enemies.query_circle(vp, VILLAGE_R):
+			enemies.damage(e, dmg)
+			hit = true
+		for s in settlements:
+			if s.pos.distance_to(vp) < VILLAGE_R + 2.0:
+				_damage_settlement(s, dmg * 0.5)
+				hit = true
+		if hit:
+			events.append({type = &"dahan", at = vp})
+
+
+## 한 지역에 토템 2개면 성지. sacred_land 정령(햇살 강)은 그 땅에서 토템 1개로 성지.
+func _recount_sacred() -> void:
+	var n := PackedInt32Array()
+	n.resize(Island.REGIONS)
+	for tp in totems:
+		var r := island.region_at(tp)
+		if r >= 0:
+			n[r] += 1
+	var one: int = spirit.get("sacred_land", -1)
+	for r in Island.REGIONS:
+		var ok := n[r] >= 2 or (n[r] >= 1 and island.region_land[r] == one)
+		if ok and sacred[r] == 0:
+			events.append({type = &"sacred", region = r})
+		sacred[r] = 1 if ok else 0
+
+
 ## 레벨업 카드 3장(기획서 2.4): 새 권능 · 권능 강화 · 존재 놓기 · 깨달음 · 회복
 func _roll_choices() -> void:
 	var pool: Array[Dictionary] = []
 	if powers.size() < Powers.SLOTS:
 		for id: StringName in Powers.DEFS:
 			var d: Dictionary = Powers.DEFS[id]
-			if power_level(id) == 0 and (d.spirit == &"" or d.spirit == spirit_id):
+			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id):
 				pool.append({type = &"power", id = id, weight = 3 if d.spirit == spirit_id else 2})
 	for p in powers:
 		if p.lv < Powers.MAX_LEVEL:
 			pool.append({type = &"upgrade", id = p.id, weight = 3})
+	for evo: Dictionary in Powers.EVOS:
+		if power_level(evo.a) >= Powers.MAX_LEVEL and power_level(evo.b) > 0:
+			pool.append({type = &"evolve", id = evo.to, from = evo.a, weight = 8})
 	if totems.size() < MAX_TOTEMS:
 		pool.append({type = &"totem", weight = 2})
 	for e: int in spirit.els:
@@ -821,6 +958,16 @@ func choose(i: int) -> void:
 		&"totem":
 			totems.append(pos)
 			events.append({type = &"totem", at = pos})
+			_recount_sacred()
+		&"evolve":
+			for p in powers:
+				if p.id == c.from:
+					p.id = c.id
+					p.lv = 1
+					p.cd = 0.3
+			evolved += 1
+			_recount_elements()
+			events.append({type = &"evolve", id = c.id})
 		&"element":
 			bonus_el[c.el] += 1
 			_recount_elements()
@@ -847,6 +994,8 @@ func score_parts() -> Array[Array]:
 		["정착지 부숨", razed, razed * 40],
 		["보스 쓰러뜨림", boss_kills, boss_kills * 500],
 		["공포 단계", fear_stage, fear_stage * 300],
+		["살린 섬사람", alive(), alive() * 60],
+		["진화", evolved, evolved * 200],
 		["남은 섬 체력", maxi(island_hp, 0), maxi(island_hp, 0) * 50],
 	]
 	if won:
@@ -864,6 +1013,10 @@ func score() -> int:
 # ── 공포·승패 ──────────────────────────────────────────
 
 func _check_fear() -> void:
+	while fear >= FEAR_PER_CARD * (fear_cards + 1) and fear_cards < 9:
+		fear_cards += 1
+		if fear_cards % 3 != 0:
+			_play_fear_card()
 	while fear >= FEAR_PER_STAGE * (fear_stage + 1) and fear_stage < 3:
 		fear_stage += 1
 		match fear_stage:
@@ -878,6 +1031,40 @@ func _check_fear() -> void:
 					else:
 						i += 1
 		events.append({type = &"fear", stage = fear_stage})
+
+
+func _play_fear_card(id: StringName = &"") -> void:
+	if id == &"":
+		var ids: Array = FEAR_CARDS.keys()
+		id = ids[_card_rng.randi() % ids.size()]
+	match id:
+		&"flee":
+			enemies.scatter = 4.0
+		&"freeze":
+			for i in enemies.count:
+				if enemies.kind[i] == EnemySim.Kind.EXPLORER:
+					enemies.root[i] = 8.0
+		&"halt":
+			skip_build += 1
+		&"rout":
+			for i in enemies.count:
+				if enemies.kind[i] != EnemySim.Kind.BOSS and enemies.hp[i] < 20.0:
+					enemies.damage(i, enemies.hp[i] + 1.0)
+		&"abandon":
+			var best := -1
+			for i in settlements.size():
+				if settlements[i].stage == 0 and (best < 0 or pos.distance_to(settlements[i].pos) < pos.distance_to(settlements[best].pos)):
+					best = i
+			if best >= 0:
+				var s := settlements[best]
+				razed += 1
+				events.append({type = &"raze", id = s.id, at = s.pos, stage = 0})
+				settlements.remove_at(best)
+			else:
+				enemies.scatter = 4.0
+	cards_played += 1
+	var card: Dictionary = FEAR_CARDS[id]
+	events.append({type = &"fear_card", id = id, name = card.name, text = card.text})
 
 
 const FEAR_TEXT: Array[String] = [

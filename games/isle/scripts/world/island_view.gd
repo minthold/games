@@ -11,8 +11,13 @@ var camera: Camera3D
 var _follow := Vector3.ZERO
 
 
-func _init(island_in: Island) -> void:
+## clear: 꾸밈을 두지 않을 자리(섬사람 마을)
+var _clear := PackedVector2Array()
+
+
+func _init(island_in: Island, clear := PackedVector2Array()) -> void:
 	island = island_in
+	_clear = clear
 	_build_environment()
 	_build_land()
 	_build_sea()
@@ -157,6 +162,8 @@ func _build_decor() -> void:
 					continue
 				var p := Island.center_of(cell) + Vector2(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.8, 0.8))
 				var sc := rng.randf_range(0.7, 1.3)
+				if _near_clear(p):
+					continue
 				xforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(p.x, 0, p.y)))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -168,6 +175,13 @@ func _build_decor() -> void:
 		mi.multimesh = mm
 		mi.material_override = mat
 		add_child(mi)
+
+
+func _near_clear(p: Vector2) -> bool:
+	for c in _clear:
+		if c.distance_squared_to(p) < 30.0:
+			return true
+	return false
 
 
 func _quad(st: SurfaceTool, o: Vector3, a: Vector3, b: Vector3, _n: Vector3, color: Color) -> void:

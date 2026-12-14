@@ -85,6 +85,16 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([tip, edge - side, edge + side]), color)
 			draw_circle(edge - dir * size * 0.6, size * 0.45, Color(Style.SEA, 0.85))
 			draw_string(font, edge - dir * size * 0.6 + Vector2(-size * 0.5, size * 0.3), Sim.STAGE_NAMES[s.stage].substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, size, int(size * 0.8), color)
+	for v in sim.villages:
+		var vw := Vector3(v.pos.x, 2.4, v.pos.y)
+		if camera.is_position_behind(vw):
+			continue
+		var vp := camera.unproject_position(vw)
+		if rect.has_point(vp):
+			var txt: String = "섬사람 %d" % v.people if v.people > 0 else "빈 마을"
+			var col := Style.SPROUT if v.people > 0 else Color(Style.IVORY, 0.5)
+			draw_string_outline(font, vp - Vector2(80, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 160, 28, 8, Color(Style.SEA, 0.9))
+			draw_string(font, vp - Vector2(80, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 160, 28, col)
 	for n in _numbers:
 		var w: Vector3 = n.at + Vector3(0, n.age * 1.5, 0)
 		if camera.is_position_behind(w):

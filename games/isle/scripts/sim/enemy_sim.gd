@@ -35,6 +35,8 @@ var root := PackedFloat32Array()
 var hit := PackedFloat32Array()
 ## 이번 틱에 정령에게 닿은 적들의 초당 피해 합
 var contact_dps := 0.0
+## 공포 카드: 남은 초 동안 보스 말고 모두 정령에게서 달아난다
+var scatter := 0.0
 
 ## 균일 격자 공간 해시: 칸마다 첫 적, 적마다 같은 칸 다음 적(-1 = 끝)
 var _head := PackedInt32Array()
@@ -92,7 +94,9 @@ func step(dt: float, flow: FlowField, spirit: Vector2, spirit_radius: float) -> 
 			root[i] -= dt
 			continue
 		var d: Vector2
-		if touching:
+		if scatter > 0.0 and k != Kind.BOSS:
+			d = -to_spirit.normalized()
+		elif touching:
 			d = Vector2.ZERO
 		elif k == Kind.EXPLORER:
 			var g := goal[i] - p
@@ -136,6 +140,8 @@ func step(dt: float, flow: FlowField, spirit: Vector2, spirit_radius: float) -> 
 			pos[i] = Vector2(np.x, p.y)
 		elif island.is_land(Vector2(p.x, np.y)):
 			pos[i] = Vector2(p.x, np.y)
+	if scatter > 0.0:
+		scatter -= dt
 	_rebuild_grid()
 
 

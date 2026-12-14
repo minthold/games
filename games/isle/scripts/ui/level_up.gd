@@ -6,7 +6,7 @@ signal picked(i: int)
 
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
-	&"element": "깨달음", &"vigor": "정령의 숨", &"magnet": "끌어당김",
+	&"element": "깨달음", &"evolve": "진화", &"vigor": "정령의 숨", &"magnet": "끌어당김",
 }
 
 var _row: HBoxContainer
@@ -68,9 +68,14 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			name = "%s Lv%d" % [d.name, lv + 1]
 			desc = "피해 +30%, 재사용 -7%\n" + Powers.describe(c.id, lv + 1)
 			els = d.el
+		&"evolve":
+			var d: Dictionary = Powers.DEFS[c.id]
+			name = d.name
+			desc = "%s → %s\n%s" % [Powers.DEFS[c.from].name, d.name, Powers.describe(c.id, 1)]
+			els = d.el
 		&"totem":
 			name = "존재 토템"
-			desc = "지금 자리에 토템을 세웁니다\n둘레 적 피해 +25%, 탐험가가 정착하지 못함"
+			desc = "지금 자리에 토템을 세웁니다\n둘레 적 피해 +25%, 탐험가가 정착하지 못함\n한 지역에 둘이면 성지"
 		&"element":
 			name = "%s의 깨달음" % Powers.EL_NAMES[c.el]
 			desc = "%s 원소 +1\n내재 권능 단계에 보탭니다" % Powers.EL_NAMES[c.el]

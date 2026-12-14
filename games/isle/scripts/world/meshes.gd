@@ -134,6 +134,25 @@ static func settlement(stage: int) -> ArrayMesh:
 	return merge(parts)
 
 
+## 섬사람 마을: 풀지붕 둥근 집 셋과 모닥불
+static func village() -> ArrayMesh:
+	var parts := []
+	for a in [Vector3(-1.1, 0, -0.6), Vector3(1.0, 0, -0.8), Vector3(0.1, 0, 1.0)]:
+		parts.append({mesh = cyl(0.62, 0.7, 0.6, 8), at = a + Vector3(0, 0.3, 0), color = Color("#B89A6A")})
+		parts.append({mesh = cyl(0.0, 0.9, 0.8, 8), at = a + Vector3(0, 1.0, 0), color = Color("#B8862E")})
+	parts.append({mesh = cyl(0.3, 0.35, 0.12, 6), at = Vector3(0, 0.06, -0.1), color = Color("#6E6A60")})
+	parts.append({mesh = cyl(0.0, 0.18, 0.4, 5), at = Vector3(0, 0.3, -0.1), color = Color("#F29E4C")})
+	return merge(parts)
+
+
+## 섬사람 한 명
+static func person() -> ArrayMesh:
+	return merge([
+		{mesh = cyl(0.12, 0.18, 0.55, 6), at = Vector3(0, 0.28, 0), color = Color("#3F9A8C")},
+		{mesh = ball(0.13, 6), at = Vector3(0, 0.7, 0), color = Color("#D9B48A")},
+	])
+
+
 ## 존재 토템: 돌기둥 + 떠 있는 결정(결정은 따로 빛나므로 여기선 기둥만)
 static func totem() -> ArrayMesh:
 	return merge([
