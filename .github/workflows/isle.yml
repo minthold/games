@@ -1,0 +1,25 @@
+name: isle
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - games/isle/**
+      - .github/workflows/isle.yml
+      - .github/workflows/godot.yml
+  workflow_dispatch:
+
+concurrency:
+  group: isle-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  game:
+    uses: ./.github/workflows/godot.yml
+    with:
+      game: isle
+    secrets: inherit
