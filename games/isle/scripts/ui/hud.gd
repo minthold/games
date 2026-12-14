@@ -22,6 +22,9 @@ var _slots: HBoxContainer
 var _elements: HBoxContainer
 var _innate: VBoxContainer
 var _toast: Label
+var _boss: VBoxContainer
+var _boss_bar: ProgressBar
+var _boss_name: Label
 var _toast_tw: Tween
 
 
@@ -34,6 +37,7 @@ func _init(sim_in: Sim) -> void:
 	_build_cards()
 	_build_fear()
 	_build_bottom()
+	_build_boss()
 	_toast = _label("", Style.HEADLINE)
 	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast.position = Vector2(-800, 330)
@@ -175,6 +179,25 @@ func _build_bottom() -> void:
 	col.add_child(_elements)
 
 
+func _build_boss() -> void:
+	_boss = VBoxContainer.new()
+	_boss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_boss.position = Vector2(-480, MARGIN.y + 300)
+	_boss.custom_minimum_size = Vector2(960, 0)
+	_boss.visible = false
+	add_child(_boss)
+	_boss_name = _label("", Style.BODY, Color("#F2C94C"))
+	_boss.add_child(_boss_name)
+	_boss_bar = _bar(Color("#E0B04A"), 28)
+	_boss.add_child(_boss_bar)
+
+
+func show_boss(name: String) -> void:
+	_boss_name.text = name
+	_boss.visible = true
+
+
 ## 권능·원소가 바뀔 때(레벨업 뒤) 다시 만든다.
 func refresh_powers() -> void:
 	for c in _slots.get_children():
@@ -238,6 +261,12 @@ func toast(text: String, color := Style.IVORY) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _boss.visible:
+		var bh := sim.boss_hp()
+		_boss_bar.max_value = sim.boss_max
+		_boss_bar.value = bh
+		if bh <= 0.0:
+			_boss.visible = false
 	_xp.max_value = sim.xp_next
 	_xp.value = sim.xp
 	_level.text = "Lv %d" % sim.level

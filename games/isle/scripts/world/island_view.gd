@@ -27,6 +27,9 @@ func _build_environment() -> void:
 	env.ambient_light_color = Color("#9DB4C8")
 	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.2
+	env.adjustment_contrast = 1.08
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.0
@@ -196,7 +199,17 @@ func _build_camera() -> void:
 
 
 ## 카메라가 따라갈 곳(정령). snap이면 바로 옮긴다.
+var _shake := 0.0
+
+
+## 화면 흔들기(세기 0~1, 줄어든다)
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
 func follow(at: Vector3, snap := false) -> void:
 	_follow = at if snap else _follow.lerp(at, 0.15)
 	var back := Vector3(0, sin(CAM_PITCH), cos(CAM_PITCH)) * CAM_DIST
-	camera.transform = Transform3D(Basis.looking_at(-back, Vector3.UP), _follow + back)
+	var jitter := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * _shake * 0.6
+	_shake = maxf(0.0, _shake - 0.04)
+	camera.transform = Transform3D(Basis.looking_at(-back, Vector3.UP), _follow + back + jitter)
