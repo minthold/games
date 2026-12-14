@@ -10,7 +10,7 @@ const KINDS: Array[Dictionary] = [
 	{hp = 12.0, speed = 3.2, radius = 0.45, dps = 8.0, xp = 1},
 	{hp = 10.0, speed = 3.6, radius = 0.45, dps = 4.0, xp = 2},
 	{hp = 70.0, speed = 2.5, radius = 0.8, dps = 14.0, xp = 6},
-	{hp = 2400.0, speed = 2.9, radius = 1.8, dps = 30.0, xp = 60},
+	{hp = 1600.0, speed = 2.6, radius = 1.8, dps = 18.0, xp = 60},
 ]
 ## 밀어내기 세기, 한 적이 훑는 이웃 수 상한(빽빽할 때 계산량을 묶는다)
 ## KINDS를 빠르게 읽으려고 펼친 값(사전 조회는 GDScript에서 비싸다)

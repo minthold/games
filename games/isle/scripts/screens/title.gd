@@ -19,7 +19,7 @@ func _ready() -> void:
 	_spacer(col)
 	_label(col, "이동: WASD · 방향키 · 패드 · 화면 끌기    권능은 저절로", Style.BODY, Color(Style.IVORY, 0.85))
 	var row := _row(col)
-	var start := _button(row, Art.ICON_NEXT, "벼락걸음으로 시작", Game.goto.bind(&"run"), 640)
+	var start := _button(row, Art.ICON_NEXT, "정령 고르기", Game.goto.bind(&"select"), 640)
 	start.theme_type_variation = &"AccentButton"
 	start.grab_focus()
 	_button(row, Art.ICON_SETTINGS, "성능 시험", Game.goto.bind(&"bench"), 400)
