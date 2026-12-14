@@ -66,7 +66,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			var d: Dictionary = Powers.DEFS[c.id]
 			var lv := sim.power_level(c.id)
 			name = "%s Lv%d" % [d.name, lv + 1]
-			desc = "피해 +30%%, 재사용 -7%%\n" + Powers.describe(c.id, lv + 1)
+			desc = "피해 +30%, 재사용 -7%\n" + Powers.describe(c.id, lv + 1)
 			els = d.el
 		&"totem":
 			name = "존재 토템"

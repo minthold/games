@@ -19,6 +19,8 @@ var _drag_to := Vector2.INF
 var _stick: Control
 var _end: Control
 var _tips := {}
+var overlay: WorldOverlay
+var _vignette: TextureRect
 
 
 func _ready() -> void:
@@ -28,6 +30,10 @@ func _ready() -> void:
 	view = RunView.new(sim)
 	get_tree().root.get_node("Main").add_child.call_deferred(view)
 	tree_exiting.connect(view.queue_free)
+	overlay = WorldOverlay.new(sim, view.world.camera)
+	add_child(overlay)
+	_vignette = _make_vignette()
+	add_child(_vignette)
 	hud = Hud.new(sim)
 	add_child(hud)
 	_stick = _make_stick()
@@ -50,9 +56,9 @@ func _warp() -> void:
 			if sim.pending_levelups > 0:
 				sim.choose(0)
 			sim.step(Vector2(cos(sim.t * 0.3), sin(sim.t * 0.3)))
+		while sim.pending_levelups > 0:
+			sim.choose(0)
 		hud.refresh_powers()
-		if sim.pending_levelups > 0:
-			levelup.show_choices(sim)
 
 
 func _process(delta: float) -> void:
@@ -77,6 +83,9 @@ func _on_event(e: Dictionary) -> void:
 		&"levelup":
 			if sim.pending_levelups == 0 or levelup.visible:
 				return
+			if OS.get_cmdline_user_args().has("autopick"):
+				_on_pick(0)
+				return
 			levelup.show_choices(sim)
 			Sfx.play(&"chime", 0.8, 1.2)
 		&"explore":
@@ -90,8 +99,6 @@ func _on_event(e: Dictionary) -> void:
 			hud.toast("약탈: %s" % Island.LAND_NAMES[e.land], Style.EMBER)
 		&"blight":
 			Sfx.play(&"place", 0.7, 0.6)
-		&"raze":
-			Sfx.play(&"place", 0.8, 1.0 + e.stage * 0.15)
 		&"fear":
 			hud.toast(Sim.FEAR_TEXT[e.stage], Color("#B9B4E6"))
 			Sfx.play(&"chime", 1.0, 0.8)
@@ -102,6 +109,20 @@ func _on_event(e: Dictionary) -> void:
 			_tip(&"totem", "토템 둘레에선 적이 더 다치고 천막을 세우지 못합니다", Style.SPIRIT)
 		&"end":
 			_show_end()
+		&"hurt":
+			_vignette.modulate.a = 1.0
+			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 0.35)
+		&"boss":
+			hud.show_boss(e.name)
+			hud.toast("보스 「%s」 상륙!" % e.name, Color("#F2C94C"))
+			Sfx.play(&"place", 1.0, 0.5)
+		&"boss_down":
+			hud.toast("보스를 쓰러뜨렸습니다! 공포 +6", Color("#F2C94C"))
+			overlay.number(Vector3(e.at.x, 3.0, e.at.y), "+공포", Color("#B9B4E6"), 64)
+			Sfx.play(&"chime", 1.0, 0.7)
+		&"raze":
+			overlay.number(Vector3(e.at.x, 2.5, e.at.y), "+공포 %s" % String.num(Sim.STAGE_FEAR[e.stage], 1), Color("#B9B4E6"), 52)
+			Sfx.play(&"place", 0.8, 1.0 + e.stage * 0.15)
 
 
 func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
@@ -118,6 +139,27 @@ func _on_pick(i: int) -> void:
 		levelup.show_choices(sim)
 	else:
 		levelup.visible = false
+
+
+func _make_vignette() -> TextureRect:
+	var g := Gradient.new()
+	g.set_color(0, Color(Style.EMBER, 0.0))
+	g.set_color(1, Color(Style.EMBER, 0.55))
+	g.add_point(0.6, Color(Style.EMBER, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 256
+	tex.height = 256
+	var r := TextureRect.new()
+	r.texture = tex
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.modulate.a = 0.0
+	return r
 
 
 # ── 화면 끌기 이동(터치·마우스) ─────────────────────────

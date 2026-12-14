@@ -127,3 +127,23 @@ func test_island_death_ends_run() -> void:
 	sim.step(Vector2.ZERO)
 	assert_str(String(sim.result)).is_equal("blight")
 	assert_bool(sim.paused()).is_true()
+
+
+func test_boss_lands_on_schedule_and_drops_fear() -> void:
+	var sim := Sim.new(3)
+	sim.t = Sim.BOSS_TIMES[0] - Sim.TICK * 0.5
+	sim.step(Vector2.ZERO)
+	var landed := sim.take_events().filter(func(e: Dictionary) -> bool: return e.type == &"boss")
+	assert_int(landed.size()).is_equal(1)
+	assert_int(sim.boss_n).is_equal(1)
+	assert_float(sim.boss_hp()).is_equal(sim.boss_max)
+	var fear0 := sim.fear
+	for i in sim.enemies.count:
+		if sim.enemies.kind[i] == EnemySim.Kind.BOSS:
+			sim.enemies.damage(i, 1e9)
+	sim.step(Vector2.ZERO)
+	var evs := sim.take_events()
+	assert_bool(evs.any(func(e: Dictionary) -> bool: return e.type == &"boss_down")).is_true()
+	assert_bool(evs.any(func(e: Dictionary) -> bool: return e.type == &"deaths")).is_true()
+	assert_float(sim.boss_hp()).is_equal(0.0)
+	assert_float(sim.fear).is_greater(fear0 + 5.0)

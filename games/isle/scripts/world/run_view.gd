@@ -19,6 +19,8 @@ var _settle_mat: StandardMaterial3D
 var _glow_mats := {}
 var _blight_dirty := false
 var _time := 0.0
+var fx: FxPool
+const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A")]
 
 
 func _init(sim_in: Sim) -> void:
@@ -32,6 +34,8 @@ func _init(sim_in: Sim) -> void:
 	_settle_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	_settle_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	_totem_mesh = Meshes.totem()
+	fx = FxPool.new()
+	add_child(fx)
 	_build_spirit()
 	_orbs = _multimesh(Meshes.ball(0.18, 4), _glow(Style.SPIRIT, 2.5))
 	var bolt := CapsuleMesh.new()
@@ -189,6 +193,7 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_settlements()
 	_draw_orbs()
 	_draw_projs()
+	fx.update(delta)
 
 
 func _draw_settlements() -> void:
@@ -274,6 +279,19 @@ func _on_event(e: Dictionary) -> void:
 			_puff(Vector3(e.at.x, 0, e.at.y), Color("#5A5048"), 3.0 + e.stage * 2)
 		&"settle":
 			pass
+		&"deaths":
+			for d: Vector3 in e.list:
+				var k := int(d.z)
+				fx.burst(Vector3(d.x, 0.6, d.y), KIND_COLORS[k], 4 if k < 2 else 10, 0.22 if k < 2 else 0.4)
+				fx.burst(Vector3(d.x, 0.6, d.y), Color("#9FEFF5"), 1, 0.1, 4.0)
+		&"boss":
+			world.shake(0.8)
+		&"boss_down":
+			world.shake(1.0)
+			_ring(e.at, 8.0, Color("#E0B04A"))
+			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#E0B04A"), 60, 0.5, 7.0, 0.9)
+		&"hurt":
+			world.shake(0.25)
 		&"totem":
 			_add_totem(e.at)
 			_ring(e.at, Sim.TOTEM_R, Style.SPIRIT)

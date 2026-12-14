@@ -20,6 +20,11 @@ const STAGE_HP: Array[float] = [40.0, 110.0, 260.0]
 const STAGE_FEAR: Array[float] = [1.0, 2.5, 5.0]
 const STAGE_XP: Array[int] = [4, 10, 24]
 const SETTLE_GAP := 4.0
+## 정령 체력 자연 회복(초당)
+const REGEN := 0.6
+## 보스가 나오는 때(초). 기획서 5.3
+const BOSS_TIMES: Array[float] = [300.0, 600.0, 900.0]
+const BOSS_NAMES: Array[String] = ["개척단장", "총독", "정복 함대 제독"]
 
 var rng := RandomNumberGenerator.new()
 var island: Island
@@ -96,6 +101,8 @@ var razed := 0
 var events: Array[Dictionary] = []
 
 var _spawn_acc := 0.0
+var boss_n := 0
+var boss_max := 0.0
 var _flow_at := Vector2(INF, INF)
 
 
@@ -144,6 +151,7 @@ func step(move: Vector2) -> void:
 		flow.build(pos)
 		_flow_at = pos
 	_spawn_chasers()
+	_spawn_boss()
 	enemies.step(TICK, flow, pos, SPIRIT_R)
 	for at in enemies.settle_arrived(0.9):
 		_found(at)
@@ -190,9 +198,10 @@ func in_blight() -> bool:
 
 
 func _take_contact() -> void:
+	hp = minf(max_hp, hp + REGEN * TICK)
 	if enemies.contact_dps <= 0.0:
 		return
-	var dps := minf(enemies.contact_dps, 30.0) * (1.25 if in_blight() else 1.0)
+	var dps := minf(enemies.contact_dps, 22.0) * (1.25 if in_blight() else 1.0)
 	hp -= dps * TICK
 	if hurt <= 0.0:
 		hurt = 0.3
@@ -211,6 +220,25 @@ func _spawn_chasers() -> void:
 		var brute_chance := clampf((minute - 2.0) * 0.025, 0.0, 0.15)
 		var k := EnemySim.Kind.BRUTE if rng.randf() < brute_chance else EnemySim.Kind.SOLDIER
 		enemies.spawn(k, _ring_point(), 1.0 + minute * 0.15)
+
+
+func _spawn_boss() -> void:
+	if boss_n >= BOSS_TIMES.size() or t < BOSS_TIMES[boss_n]:
+		return
+	var scale := 1.0 + boss_n * 0.9
+	enemies.spawn(EnemySim.Kind.BOSS, _ring_point(), scale)
+	boss_max = EnemySim.KINDS[EnemySim.Kind.BOSS].hp * scale
+	events.append({type = &"boss", n = boss_n, name = BOSS_NAMES[boss_n]})
+	boss_n += 1
+
+
+## 살아 있는 보스 체력 합(없으면 0)
+func boss_hp() -> float:
+	var sum := 0.0
+	for i in enemies.count:
+		if enemies.kind[i] == EnemySim.Kind.BOSS:
+			sum += enemies.hp[i]
+	return sum
 
 
 ## 화면 바로 밖 둘레의 땅(없으면 해안)
@@ -604,7 +632,13 @@ func _run_innate() -> void:
 # ── 죽음·구슬·레벨업 ────────────────────────────────────
 
 func _sweep() -> void:
-	for d in enemies.sweep_dead():
+	var dead := enemies.sweep_dead()
+	if not dead.is_empty():
+		events.append({type = &"deaths", list = dead})
+	for d in dead:
+		if int(d.z) == EnemySim.Kind.BOSS:
+			fear += 6.0
+			events.append({type = &"boss_down", at = Vector2(d.x, d.y)})
 		kills += 1
 		fear += 0.005
 		_drop(Vector2(d.x, d.y), EnemySim.KINDS[int(d.z)].xp)
