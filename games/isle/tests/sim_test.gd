@@ -1,0 +1,129 @@
+extends GdUnitTestSuite
+
+
+func _run(sim: Sim, ticks: int, move := Vector2.ZERO) -> void:
+	for i in ticks:
+		if sim.pending_levelups > 0:
+			sim.choose(0)
+		sim.step(move)
+
+
+func test_same_seed_same_run() -> void:
+	var a := Sim.new(11)
+	var b := Sim.new(11)
+	_run(a, 900, Vector2(0.3, 1))
+	_run(b, 900, Vector2(0.3, 1))
+	assert_int(a.kills).is_equal(b.kills)
+	assert_int(a.enemies.count).is_equal(b.enemies.count)
+	assert_float(a.hp).is_equal(b.hp)
+	assert_int(a.level).is_equal(b.level)
+
+
+func test_regions_cover_island() -> void:
+	var island := Island.new(4)
+	for c in island.land_cells():
+		assert_int(island.region[c.y * Island.N + c.x]).is_between(0, Island.REGIONS - 1)
+	for r in Island.REGIONS:
+		assert_bool(island.region_cells[r].is_empty()).is_false()
+		assert_bool(island.region_adj[r].is_empty()).is_false()
+
+
+func test_starts_with_spirit_power_and_totem() -> void:
+	var sim := Sim.new(1)
+	assert_int(sim.powers.size()).is_equal(1)
+	assert_str(String(sim.powers[0].id)).is_equal("bolt_chain")
+	assert_int(sim.totems.size()).is_equal(1)
+	assert_int(sim.elements[Powers.El.AIR]).is_equal(1)
+
+
+func test_kills_drop_orbs_and_level_up_pauses() -> void:
+	var sim := Sim.new(2)
+	for i in 1800:
+		sim.step(Vector2.ZERO)
+		if sim.pending_levelups > 0:
+			break
+	assert_int(sim.kills).is_greater(0)
+	assert_int(sim.pending_levelups).is_greater(0)
+	assert_int(sim.choices.size()).is_equal(3)
+	var t := sim.t
+	sim.step(Vector2.ZERO)
+	assert_float(sim.t).is_equal(t)
+	sim.choose(0)
+	assert_int(sim.level).is_greater(1)
+
+
+func test_invasion_cards_shift() -> void:
+	var sim := Sim.new(3)
+	var first := sim.card_explore
+	sim.t = Sim.FIRST_CYCLE
+	sim._invade()
+	assert_int(sim.card_build).is_equal(first)
+	assert_int(sim.card_ravage).is_equal(-1)
+	var second := sim.card_explore
+	sim._invade()
+	assert_int(sim.card_ravage).is_equal(first)
+	assert_int(sim.card_build).is_equal(second)
+
+
+func test_explorers_found_tents_outside_totems() -> void:
+	var sim := Sim.new(5)
+	var land := sim.island.region_land[0]
+	var at: Vector2 = sim.island.region_center[0]
+	if at.distance_to(sim.totems[0]) < Sim.TOTEM_R:
+		at = sim.island.region_center[1]
+	sim._found(at)
+	assert_int(sim.settlements.size()).is_equal(1)
+	sim._found(at + Vector2(1, 0))
+	assert_int(sim.settlements.size()).is_equal(1)
+	sim._found(sim.totems[0])
+	assert_int(sim.settlements.size()).is_equal(1)
+	sim._build(sim.island.region_land[sim.settlements[0].region])
+	assert_int(sim.settlements[0].stage).is_equal(1)
+	assert_float(sim.settlements[0].hp).is_equal(Sim.STAGE_HP[1])
+	assert_int(land).is_between(0, 3)
+
+
+func test_ravage_blights_and_cascades() -> void:
+	var sim := Sim.new(6)
+	var r := 2
+	var land := sim.island.region_land[r]
+	sim.settlements.append({id = 99, pos = sim.island.region_center[r], stage = 1, hp = 100.0, region = r, spawn = 9.0, hit = 0.0})
+	sim._ravage(land)
+	assert_int(sim.region_blight[r]).is_equal(1)
+	assert_int(sim.island_hp).is_equal(Sim.ISLAND_HP - 1)
+	sim._ravage(land)
+	assert_int(sim.region_blight[r]).is_equal(2)
+	assert_int(sim.island_hp).is_less_equal(Sim.ISLAND_HP - 3)
+
+
+func test_razing_gives_fear_and_fear_stage_three_wins() -> void:
+	var sim := Sim.new(7)
+	sim.settlements.append({id = 99, pos = Vector2(5, 5), stage = 2, hp = 0.0, region = 0, spawn = 9.0, hit = 0.0})
+	sim._sweep()
+	assert_int(sim.razed).is_equal(1)
+	assert_float(sim.fear).is_equal_approx(Sim.STAGE_FEAR[2], 0.01)
+	sim.fear = Sim.FEAR_PER_STAGE * 3
+	sim._check_fear()
+	sim._check_end()
+	assert_int(sim.fear_stage).is_equal(3)
+	assert_str(String(sim.result)).is_equal("fear")
+
+
+func test_innate_tier_follows_elements() -> void:
+	var sim := Sim.new(8)
+	assert_int(sim.innate_tier).is_equal(0)
+	sim._add_power(&"storm_herald")
+	assert_int(sim.innate_tier).is_equal(1)
+	sim._add_power(&"roof_breaker")
+	assert_int(sim.innate_tier).is_equal(2)
+	sim.bonus_el[Powers.El.FIRE] += 1
+	sim._add_power(&"gale")
+	assert_int(sim.innate_tier).is_equal(3)
+
+
+func test_island_death_ends_run() -> void:
+	var sim := Sim.new(9)
+	sim.island_hp = 0
+	sim.step(Vector2.ZERO)
+	assert_str(String(sim.result)).is_equal("blight")
+	assert_bool(sim.paused()).is_true()

@@ -172,6 +172,36 @@ func _remove(i: int) -> void:
 	count -= 1
 
 
+## 목적지에 닿은 탐험가를 지우고 그 자리들을 돌려준다(천막을 세운다).
+func settle_arrived(reach: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var r2 := reach * reach
+	var i := 0
+	while i < count:
+		if kind[i] == Kind.EXPLORER and pos[i].distance_squared_to(goal[i]) < r2:
+			out.append(goal[i])
+			_remove(i)
+		else:
+			i += 1
+	if not out.is_empty():
+		_rebuild_grid()
+	return out
+
+
+## 종류가 k인 적을 모두 지운다(공포에 질려 달아남). 지운 수를 돌려준다.
+func remove_kind(k: Kind) -> int:
+	var n := 0
+	var i := 0
+	while i < count:
+		if kind[i] == k:
+			_remove(i)
+			n += 1
+		else:
+			i += 1
+	_rebuild_grid()
+	return n
+
+
 func clear() -> void:
 	count = 0
 	_head.fill(-1)

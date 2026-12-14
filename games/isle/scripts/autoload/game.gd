@@ -6,12 +6,23 @@ signal screen_changed(screen: StringName, scene: PackedScene)
 const SCREENS := {
 	&"title": preload("res://scenes/screens/title.tscn"),
 	&"bench": preload("res://scenes/screens/bench.tscn"),
+	&"run": preload("res://scenes/screens/run.tscn"),
 }
 
 var screen: StringName = &""
+var _seed_rng := RandomNumberGenerator.new()
+
+
+## 판마다 새 섬. 시작 인자 seed=N 이면 그 섬(테스트·스크린샷).
+func next_seed() -> int:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("seed="):
+			return int(a.substr(5))
+	return _seed_rng.randi() % 100000
 
 
 func _ready() -> void:
+	_seed_rng.randomize()
 	_add_inputs()
 
 

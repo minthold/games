@@ -1,0 +1,406 @@
+class_name RunView
+extends Node3D
+## 한 판의 3D: 섬, 침략자, 정령, 토템, 정착지, 구슬, 탄, 효과. Sim을 읽고 events를 받아 그리기만 한다.
+
+const SPARK := Color("#BFF6FF")
+
+var sim: Sim
+var world: IslandView
+var enemies: EnemyView
+var _spirit: Node3D
+var _spirit_core: MeshInstance3D
+var _spirit_mat: StandardMaterial3D
+var _settlements := {}
+var _totem_mesh: ArrayMesh
+var _orbs: MultiMesh
+var _projs: MultiMesh
+var _zone_nodes: Array[Node3D] = []
+var _settle_mat: StandardMaterial3D
+var _glow_mats := {}
+var _blight_dirty := false
+var _time := 0.0
+
+
+func _init(sim_in: Sim) -> void:
+	sim = sim_in
+	world = IslandView.new(sim.island)
+	add_child(world)
+	enemies = EnemyView.new(sim.enemies)
+	add_child(enemies)
+	_settle_mat = StandardMaterial3D.new()
+	_settle_mat.vertex_color_use_as_albedo = true
+	_settle_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	_settle_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_totem_mesh = Meshes.totem()
+	_build_spirit()
+	_orbs = _multimesh(Meshes.ball(0.18, 4), _glow(Style.SPIRIT, 2.5))
+	var bolt := CapsuleMesh.new()
+	bolt.radius = 0.12
+	bolt.height = 0.9
+	bolt.radial_segments = 6
+	bolt.rings = 1
+	_projs = _multimesh(bolt, _glow(SPARK, 3.0))
+	for tp in sim.totems:
+		_add_totem(tp)
+
+
+func _multimesh(mesh: Mesh, mat: Material) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mm
+
+
+## 빛나는 단색 재질(공유)
+func _glow(color: Color, energy := 2.0, alpha := 1.0) -> StandardMaterial3D:
+	var key := "%s/%s/%s" % [color.to_html(), energy, alpha]
+	if _glow_mats.has(key):
+		return _glow_mats[key]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(color.r * energy * 0.6, color.g * energy * 0.6, color.b * energy * 0.6, alpha)
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_glow_mats[key] = m
+	return m
+
+
+# ── 정령 ────────────────────────────────────────────────
+
+func _build_spirit() -> void:
+	_spirit = Node3D.new()
+	add_child(_spirit)
+	_spirit_mat = StandardMaterial3D.new()
+	_spirit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_spirit_mat.albedo_color = Color(1.4, 2.2, 2.4)
+	_spirit_core = MeshInstance3D.new()
+	_spirit_core.mesh = Meshes.ball(0.42, 12)
+	_spirit_core.material_override = _spirit_mat
+	_spirit_core.position.y = 1.2
+	_spirit.add_child(_spirit_core)
+	var halo := MeshInstance3D.new()
+	halo.mesh = Meshes.ball(0.8, 12)
+	halo.material_override = _glow(Style.SPIRIT, 1.2, 0.25)
+	halo.position.y = 1.2
+	_spirit.add_child(halo)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.7
+	torus.outer_radius = 0.8
+	torus.rings = 24
+	torus.ring_segments = 4
+	ring.mesh = torus
+	ring.material_override = _glow(Style.SPIRIT, 1.5, 0.6)
+	ring.position.y = 0.05
+	_spirit.add_child(ring)
+	var light := OmniLight3D.new()
+	light.light_color = Style.SPIRIT
+	light.light_energy = 2.0
+	light.omni_range = 7.0
+	light.position.y = 1.6
+	_spirit.add_child(light)
+	var sparks := CPUParticles3D.new()
+	sparks.amount = 40
+	sparks.lifetime = 0.7
+	sparks.mesh = Meshes.ball(0.05, 4)
+	sparks.material_override = _glow(SPARK, 3.0)
+	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sparks.emission_sphere_radius = 0.45
+	sparks.direction = Vector3.UP
+	sparks.spread = 60.0
+	sparks.initial_velocity_min = 0.4
+	sparks.initial_velocity_max = 1.4
+	sparks.gravity = Vector3(0, -0.6, 0)
+	sparks.local_coords = false
+	sparks.position.y = 1.2
+	_spirit.add_child(sparks)
+
+
+func _add_totem(at: Vector2) -> void:
+	var node := Node3D.new()
+	node.position = Vector3(at.x, 0, at.y)
+	add_child(node)
+	var stone := MeshInstance3D.new()
+	stone.mesh = _totem_mesh
+	stone.material_override = _settle_mat
+	node.add_child(stone)
+	var gem := MeshInstance3D.new()
+	gem.mesh = Meshes.ball(0.25, 4)
+	gem.material_override = _glow(Style.SPIRIT, 2.5)
+	gem.position.y = 2.3
+	node.add_child(gem)
+	var tw := gem.create_tween().set_loops()
+	tw.tween_property(gem, "position:y", 2.6, 1.2).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(gem, "position:y", 2.3, 1.2).set_trans(Tween.TRANS_SINE)
+	var area := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = Sim.TOTEM_R
+	disc.bottom_radius = Sim.TOTEM_R
+	disc.height = 0.02
+	disc.radial_segments = 48
+	disc.rings = 1
+	area.mesh = disc
+	area.material_override = _glow(Style.SPIRIT, 0.6, 0.12)
+	area.position.y = 0.06
+	area.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(area)
+	var edge := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = Sim.TOTEM_R - 0.08
+	torus.outer_radius = Sim.TOTEM_R
+	torus.rings = 64
+	torus.ring_segments = 3
+	edge.mesh = torus
+	edge.material_override = _glow(Style.SPIRIT, 1.2, 0.5)
+	edge.position.y = 0.07
+	node.add_child(edge)
+	var light := OmniLight3D.new()
+	light.light_color = Style.SPIRIT
+	light.light_energy = 1.0
+	light.omni_range = 5.0
+	light.position.y = 2.4
+	node.add_child(light)
+
+
+# ── 매 프레임 ───────────────────────────────────────────
+
+func draw(alpha: float, delta: float) -> void:
+	_time += delta
+	for e in sim.take_events():
+		_on_event(e)
+	if _blight_dirty:
+		_blight_dirty = false
+		world.recolor(sim.region_blight)
+	enemies.draw(alpha)
+	var p := sim.prev_pos.lerp(sim.pos, alpha)
+	_spirit.position = Vector3(p.x, 0, p.y)
+	_spirit_core.position.y = 1.2 + sin(_time * 3.0) * 0.12
+	_spirit_mat.albedo_color = Color(2.6, 0.8, 0.6) if sim.hurt > 0.15 else Color(1.4, 2.2, 2.4)
+	world.follow(_spirit.position)
+	var urgency := 1.0 - clampf((sim.next_cycle - sim.t) / Sim.CYCLE, 0.0, 1.0)
+	world.show_targets(sim.card_ravage, sim.card_build, urgency, _time)
+	_draw_settlements()
+	_draw_orbs()
+	_draw_projs()
+
+
+func _draw_settlements() -> void:
+	for s in sim.settlements:
+		var node: Node3D = _settlements.get(s.id)
+		if node == null:
+			node = _make_settlement(s)
+		if node.get_meta(&"stage") != s.stage:
+			_restage(node, s.stage)
+		var k := 1.0 + (0.12 if s.hit > 0.0 else 0.0)
+		node.scale = Vector3(k, 1.0 / k, k)
+
+
+func _make_settlement(s: Dictionary) -> Node3D:
+	var node := Node3D.new()
+	node.position = Vector3(s.pos.x, 0, s.pos.y)
+	node.rotation.y = float(s.id * 37 % 360)
+	var mi := MeshInstance3D.new()
+	mi.material_override = _settle_mat
+	mi.name = &"Body"
+	node.add_child(mi)
+	add_child(node)
+	_settlements[s.id] = node
+	_restage(node, s.stage)
+	node.scale = Vector3(0.01, 0.01, 0.01)
+	return node
+
+
+func _restage(node: Node3D, stage: int) -> void:
+	node.set_meta(&"stage", stage)
+	(node.get_node(^"Body") as MeshInstance3D).mesh = Meshes.settlement(stage)
+	_puff(node.position, Color("#E8DCC0"), 1.0 + stage)
+
+
+func _draw_orbs() -> void:
+	var n := sim.orb_pos.size()
+	if _orbs.instance_count < n:
+		_orbs.instance_count = maxi(64, n * 2)
+	for i in n:
+		var o := sim.orb_pos[i]
+		var y := 0.45 + sin(_time * 4.0 + i) * 0.1
+		var sc := 1.0 + minf(sim.orb_val[i] - 1, 8) * 0.12
+		_orbs.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * sc), Vector3(o.x, y, o.y)))
+	_orbs.visible_instance_count = n
+
+
+func _draw_projs() -> void:
+	var n := sim.proj_pos.size()
+	if _projs.instance_count < n:
+		_projs.instance_count = maxi(64, n * 2)
+	for i in n:
+		var p := sim.proj_pos[i]
+		var v := sim.proj_vel[i].normalized()
+		var b := Basis(Vector3.UP, Vector3(v.x, 0, v.y), Vector3(v.y, 0, -v.x))
+		_projs.set_instance_transform(i, Transform3D(b, Vector3(p.x, 0.8, p.y)))
+	_projs.visible_instance_count = n
+
+
+# ── 효과 ────────────────────────────────────────────────
+
+func _on_event(e: Dictionary) -> void:
+	match e.type:
+		&"chain":
+			_bolt_line(e.points, SPARK)
+		&"burst":
+			_ring(e.at, e.r, e.color)
+		&"strike":
+			var color := Powers.EL_COLORS[Powers.El.SUN] if e.id == &"sun_flare" else SPARK
+			_sky_bolt(e.at, color)
+			_ring(e.at, e.r, color)
+		&"lightning":
+			_sky_bolt(e.at, Color("#D9F7FF"))
+			_ring(e.at, 1.6, Color("#D9F7FF"))
+		&"zone":
+			_thorns(e.at, e.r, e.life)
+		&"raze":
+			var node: Node3D = _settlements.get(e.id)
+			if node:
+				_settlements.erase(e.id)
+				var tw := node.create_tween()
+				tw.tween_property(node, "scale", Vector3(1.3, 0.05, 1.3), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+				tw.tween_callback(node.queue_free)
+			_puff(Vector3(e.at.x, 0, e.at.y), Color("#5A5048"), 3.0 + e.stage * 2)
+		&"settle":
+			pass
+		&"totem":
+			_add_totem(e.at)
+			_ring(e.at, Sim.TOTEM_R, Style.SPIRIT)
+		&"blight":
+			_blight_dirty = true
+			var c: Vector2 = sim.island.region_center[e.region]
+			_puff(Vector3(c.x, 0, c.y), IslandView.BLIGHT_COLOR, 8.0)
+
+
+func _segment(a: Vector3, b: Vector3, width: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	var len := a.distance_to(b)
+	box.size = Vector3(width, width, len)
+	mi.mesh = box
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var mid := (a + b) * 0.5
+	var fwd := (b - a).normalized()
+	var up := Vector3.UP if absf(fwd.y) < 0.95 else Vector3.RIGHT
+	mi.transform = Transform3D(Basis.looking_at(fwd, up), mid)
+	return mi
+
+
+func _fade_free(node: Node3D, life: float) -> void:
+	var tw := node.create_tween()
+	tw.tween_property(node, "scale", Vector3(0.2, 0.2, 1.0), life)
+	tw.tween_callback(node.queue_free)
+
+
+func _bolt_line(points: PackedVector2Array, color: Color) -> void:
+	var mat := _glow(color, 3.0)
+	for i in points.size() - 1:
+		var a := Vector3(points[i].x, 1.2 if i == 0 else 0.7, points[i].y)
+		var b := Vector3(points[i + 1].x, 0.7, points[i + 1].y)
+		var mid := (a + b) * 0.5 + Vector3(randf_range(-0.4, 0.4), randf_range(0, 0.6), randf_range(-0.4, 0.4))
+		_fade_free(_segment(a, mid, 0.09, mat), 0.18)
+		_fade_free(_segment(mid, b, 0.09, mat), 0.18)
+
+
+func _sky_bolt(at: Vector2, color: Color) -> void:
+	var mat := _glow(color, 3.0)
+	var top := Vector3(at.x + randf_range(-1, 1), 12.0, at.y + randf_range(-1, 1))
+	var prev := top
+	for i in 4:
+		var k := float(i + 1) / 4.0
+		var next := top.lerp(Vector3(at.x, 0, at.y), k)
+		if i < 3:
+			next += Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
+		_fade_free(_segment(prev, next, 0.14, mat), 0.22)
+		prev = next
+
+
+func _ring(at: Vector2, r: float, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.85
+	torus.outer_radius = 1.0
+	torus.rings = 32
+	torus.ring_segments = 3
+	mi.mesh = torus
+	mi.material_override = _glow(color, 2.0, 0.7)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(at.x, 0.3, at.y)
+	mi.scale = Vector3.ONE * r * 0.3
+	add_child(mi)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(r, 1.0, r), 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(mi, "scale", Vector3(r * 1.05, 0.01, r * 1.05), 0.12)
+	tw.tween_callback(mi.queue_free)
+
+
+func _thorns(at: Vector2, r: float, life: float) -> void:
+	var node := Node3D.new()
+	node.position = Vector3(at.x, 0, at.y)
+	add_child(node)
+	var disc := CylinderMesh.new()
+	disc.top_radius = r
+	disc.bottom_radius = r
+	disc.height = 0.04
+	disc.radial_segments = 24
+	disc.rings = 1
+	var base := MeshInstance3D.new()
+	base.mesh = disc
+	base.material_override = _glow(Powers.EL_COLORS[Powers.El.PLANT], 0.8, 0.35)
+	base.position.y = 0.05
+	node.add_child(base)
+	var spike_mat := _glow(Color("#9BD46A"), 1.4)
+	for i in 10:
+		var a := randf() * TAU
+		var d := sqrt(randf()) * r * 0.9
+		var spike := MeshInstance3D.new()
+		spike.mesh = Meshes.cyl(0.0, 0.12, 0.7, 4)
+		spike.material_override = spike_mat
+		spike.position = Vector3(cos(a) * d, 0.35, sin(a) * d)
+		spike.rotation = Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
+		node.add_child(spike)
+	node.scale = Vector3(1, 0.01, 1)
+	var tw := node.create_tween()
+	tw.tween_property(node, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(maxf(life - 0.5, 0.1))
+	tw.tween_property(node, "scale", Vector3(1, 0.01, 1), 0.25)
+	tw.tween_callback(node.queue_free)
+
+
+func _puff(at: Vector3, color: Color, size: float) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = true
+	p.amount = int(clampf(size * 4.0, 8, 40))
+	p.lifetime = 0.9
+	p.explosiveness = 0.9
+	p.mesh = Meshes.ball(0.25, 4)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	p.material_override = mat
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = size * 0.25
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 2.5 + size * 0.2
+	p.gravity = Vector3(0, -1.5, 0)
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
+	p.position = at + Vector3(0, 0.5, 0)
+	add_child(p)
+	p.finished.connect(p.queue_free)
