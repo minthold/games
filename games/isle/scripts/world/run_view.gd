@@ -20,12 +20,17 @@ var _glow_mats := {}
 var _blight_dirty := false
 var _time := 0.0
 var fx: FxPool
+var _villages := {}
+var _person_mesh: ArrayMesh
 const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A")]
 
 
 func _init(sim_in: Sim) -> void:
 	sim = sim_in
-	world = IslandView.new(sim.island)
+	var spots := PackedVector2Array()
+	for v in sim.villages:
+		spots.append(v.pos)
+	world = IslandView.new(sim.island, spots)
 	add_child(world)
 	enemies = EnemyView.new(sim.enemies)
 	add_child(enemies)
@@ -46,6 +51,74 @@ func _init(sim_in: Sim) -> void:
 	_projs = _multimesh(bolt, _glow(SPARK, 3.0))
 	for tp in sim.totems:
 		_add_totem(tp)
+	_person_mesh = Meshes.person()
+	for v in sim.villages:
+		_add_village(v)
+
+
+func _add_village(v: Dictionary) -> void:
+	var node := Node3D.new()
+	node.position = Vector3(v.pos.x, 0, v.pos.y)
+	node.rotation.y = float(v.id) * 1.7
+	node.scale = Vector3.ONE * 1.5
+	add_child(node)
+	var plaza := MeshInstance3D.new()
+	plaza.mesh = Meshes.cyl(2.8, 2.8, 0.04, 16)
+	var ground := StandardMaterial3D.new()
+	ground.albedo_color = Color("#9C8560")
+	ground.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	ground.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	plaza.material_override = ground
+	plaza.position.y = 0.03
+	node.add_child(plaza)
+	var huts := MeshInstance3D.new()
+	huts.mesh = Meshes.village()
+	huts.material_override = _settle_mat
+	node.add_child(huts)
+	var people: Array[MeshInstance3D] = []
+	var n: int = v.max
+	for i in n:
+		var m := MeshInstance3D.new()
+		m.mesh = _person_mesh
+		m.material_override = _settle_mat
+		var a := TAU * i / float(n) + 0.4
+		m.position = Vector3(cos(a) * 2.0, 0, sin(a) * 2.0)
+		node.add_child(m)
+		people.append(m)
+	_villages[v.id] = people
+
+
+## 성지: 토템들 가운데에 빛기둥과 큰 고리
+func _add_sacred(r: int) -> void:
+	var c := Vector2.ZERO
+	var n := 0
+	for tp in sim.totems:
+		if sim.island.region_at(tp) == r:
+			c += tp
+			n += 1
+	if n == 0:
+		return
+	c /= n
+	var node := Node3D.new()
+	node.position = Vector3(c.x, 0, c.y)
+	add_child(node)
+	var beam := MeshInstance3D.new()
+	beam.mesh = Meshes.cyl(0.35, 0.9, 12.0, 12)
+	beam.material_override = _glow(Style.SPROUT, 1.5, 0.22)
+	beam.position.y = 6.0
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(beam)
+	var torus := TorusMesh.new()
+	torus.inner_radius = 6.8
+	torus.outer_radius = 7.0
+	torus.rings = 72
+	torus.ring_segments = 3
+	var ring := MeshInstance3D.new()
+	ring.mesh = torus
+	ring.material_override = _glow(Style.SPROUT, 1.4, 0.6)
+	ring.position.y = 0.08
+	node.add_child(ring)
+	_ring(c, 7.0, Style.SPROUT)
 
 
 func _multimesh(mesh: Mesh, mat: Material) -> MultiMesh:
@@ -192,6 +265,7 @@ func draw(alpha: float, delta: float) -> void:
 	var urgency := 1.0 - clampf((sim.next_cycle - sim.t) / Sim.CYCLE, 0.0, 1.0)
 	world.show_targets(sim.card_ravage, sim.card_build, urgency, _time)
 	_draw_settlements()
+	_draw_villages()
 	_draw_orbs()
 	_draw_projs()
 	fx.update(delta)
@@ -206,6 +280,15 @@ func _draw_settlements() -> void:
 			_restage(node, s.stage)
 		var k := 1.0 + (0.12 if s.hit > 0.0 else 0.0)
 		node.scale = Vector3(k, 1.0 / k, k)
+
+
+func _draw_villages() -> void:
+	for v in sim.villages:
+		var people: Array = _villages[v.id]
+		for i in people.size():
+			var m: MeshInstance3D = people[i]
+			m.visible = i < v.people
+			m.position.y = absf(sin(_time * 4.0 + i * 1.3)) * 0.12
 
 
 func _make_settlement(s: Dictionary) -> Node3D:
@@ -299,6 +382,20 @@ func _on_event(e: Dictionary) -> void:
 			_blight_dirty = true
 			var cc: Vector2 = sim.island.region_center[e.region]
 			_puff(Vector3(cc.x, 0, cc.y), Color("#9BD46A"), 8.0)
+		&"dahan":
+			_ring(e.at, Sim.VILLAGE_R, Style.SPROUT)
+		&"dahan_hurt":
+			_puff(Vector3(e.at.x, 0, e.at.y), Color("#5A5048"), 2.0)
+		&"dahan_grow":
+			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#9BD46A"), 10, 0.18, 2.5, 0.7)
+		&"sacred":
+			_add_sacred(e.region)
+		&"evolve":
+			world.shake(0.5)
+			_ring(sim.pos, 7.0, Color("#F2C94C"))
+			fx.burst(Vector3(sim.pos.x, 1.2, sim.pos.y), Color("#F2C94C"), 40, 0.35, 6.0, 0.9)
+		&"fear_card":
+			_ring(sim.pos, 10.0, Color("#B9B4E6"))
 		&"totem":
 			_add_totem(e.at)
 			_ring(e.at, Sim.TOTEM_R, Style.SPIRIT)

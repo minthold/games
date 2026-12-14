@@ -210,3 +210,92 @@ func test_score_adds_up_and_rewards_win() -> void:
 	assert_int(lost).is_equal(sum)
 	sim.result = &"survive"
 	assert_int(sim.score()).is_equal(lost + 2000)
+
+
+func test_villages_start_and_fight() -> void:
+	var sim := Sim.new(3)
+	assert_int(sim.villages.size()).is_between(3, 4)
+	var v: Dictionary = sim.villages[0]
+	assert_int(v.people).is_between(2, 4)
+	var e := sim.enemies.spawn(EnemySim.Kind.SOLDIER, v.pos + Vector2(1, 0))
+	var before := sim.enemies.hp[e]
+	v.cd = 0.0
+	sim._villagers_fight()
+	assert_float(sim.enemies.hp[e]).is_less(before)
+
+
+func test_ravage_strikes_down_islanders() -> void:
+	var sim := Sim.new(3)
+	var v: Dictionary = sim.villages[0]
+	var land: int = sim.island.region_land[v.region]
+	sim.settlements.append({id = 99, pos = v.pos + Vector2(6, 0), stage = 2, hp = 260.0, region = v.region, spawn = 99.0, hit = 0.0})
+	var n: int = v.people
+	sim._ravage(land)
+	assert_int(v.people).is_equal(n - 1)
+
+
+func test_fear_cards_between_stages() -> void:
+	var sim := Sim.new(5)
+	sim.fear = Sim.FEAR_PER_CARD + 0.1
+	sim._check_fear()
+	assert_int(sim.cards_played).is_equal(1)
+	assert_int(sim.fear_stage).is_equal(0)
+	sim.fear = Sim.FEAR_PER_STAGE + 0.1
+	sim._check_fear()
+	assert_int(sim.cards_played).is_equal(2)
+	assert_int(sim.fear_stage).is_equal(1)
+
+
+func test_halt_card_cancels_next_build() -> void:
+	var sim := Sim.new(5)
+	var s := {id = 99, pos = sim.island.region_center[0], stage = 0, hp = 40.0, region = 0, spawn = 99.0, hit = 0.0}
+	sim.settlements.append(s)
+	sim._play_fear_card(&"halt")
+	sim.card_build = sim.island.region_land[0]
+	sim._invade()
+	assert_int(s.stage).is_equal(0)
+	assert_int(sim.skip_build).is_equal(0)
+
+
+func test_two_totems_make_sacred_site() -> void:
+	var sim := Sim.new(1)
+	var r := sim.island.region_at(sim.pos)
+	assert_int(sim.sacred[r]).is_equal(0)
+	sim.totems.append(sim.pos)
+	sim._recount_sacred()
+	assert_int(sim.sacred[r]).is_equal(1)
+	assert_bool(sim.in_sacred()).is_true()
+
+
+func test_river_wetland_totem_is_sacred() -> void:
+	for seed_value in range(1, 8):
+		var sim := Sim.new(seed_value, &"river")
+		for r in Island.REGIONS:
+			if sim.island.region_land[r] == 1:
+				var c: Vector2i = sim.island.region_cells[r][0]
+				sim.totems = PackedVector2Array([Island.center_of(c)])
+				sim._recount_sacred()
+				assert_int(sim.sacred[r]).is_equal(1)
+				return
+	fail("습지 지역이 없음")
+
+
+func test_evolution_replaces_maxed_power() -> void:
+	var sim := Sim.new(1)
+	sim.powers[0].lv = Powers.MAX_LEVEL
+	sim._add_power(&"storm_herald")
+	var found := false
+	for k in 30:
+		sim._roll_choices()
+		for i in sim.choices.size():
+			if sim.choices[i].type == &"evolve":
+				sim.pending_levelups = 1
+				sim.choose(i)
+				found = true
+				break
+		if found:
+			break
+	assert_bool(found).is_true()
+	assert_int(sim.power_level(&"sky_wrath")).is_equal(1)
+	assert_int(sim.power_level(&"bolt_chain")).is_equal(0)
+	assert_int(sim.evolved).is_equal(1)
