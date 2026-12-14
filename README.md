@@ -20,6 +20,7 @@ Minthold 인디 게임 모노레포 (Godot 4 + GDScript).
 | [hearth](games/hearth) | 장작이 꺼지기 전에 (Keep the Fire) | (준비 중) |
 | [jianghu](games/jianghu) | 강호 객잔 (Jianghu Inn) | (준비 중) |
 | [grove](games/grove) | 작은 숲 (Little Grove) | (준비 중) |
+| [isle](games/isle) | 섬의 분노 (Wrath of the Isle) | (준비 중) |
 
 ## 규칙
 
