@@ -76,3 +76,68 @@ static func invader(k: EnemySim.Kind) -> ArrayMesh:
 			parts.append({mesh = cyl(0.22, 0.12, 0.2), at = Vector3(0, 1.2, 0), color = hat, scale = Vector3(1.6, 1, 1)})
 			parts.append({mesh = cube(Vector3(0.62, 0.7, 0.06)), at = Vector3(0, 0.62, 0.22), color = Color("#7A1E1E")})
 	return merge(parts)
+
+
+static func rock() -> ArrayMesh:
+	return merge([
+		{mesh = ball(0.6, 5), at = Vector3(0, 0.25, 0), color = Color("#7D776C"), scale = Vector3(1.2, 0.7, 1.0)},
+		{mesh = ball(0.35, 5), at = Vector3(0.5, 0.15, 0.3), color = Color("#6A655B")},
+	])
+
+
+static func reeds() -> ArrayMesh:
+	var parts := []
+	for i in 5:
+		var a := i * 1.3
+		parts.append({mesh = cyl(0.01, 0.04, 0.9), at = Vector3(cos(a) * 0.25, 0.45, sin(a) * 0.25), color = Color("#6E9A5A"), rot = Vector3(cos(a) * 0.2, 0, sin(a) * 0.2)})
+	parts.append({mesh = cyl(0.05, 0.05, 0.2), at = Vector3(0.1, 0.9, 0), color = Color("#7A5A3A")})
+	return merge(parts)
+
+
+static func tree() -> ArrayMesh:
+	return merge([
+		{mesh = cyl(0.1, 0.14, 0.8), at = Vector3(0, 0.4, 0), color = Color("#6B4A2E")},
+		{mesh = cyl(0.0, 0.8, 1.2, 7), at = Vector3(0, 1.2, 0), color = Color("#2F6B35")},
+		{mesh = cyl(0.0, 0.6, 1.0, 7), at = Vector3(0, 1.85, 0), color = Color("#3C8040")},
+	])
+
+
+static func cactus() -> ArrayMesh:
+	return merge([
+		{mesh = cyl(0.14, 0.16, 1.1), at = Vector3(0, 0.55, 0), color = Color("#5E8F4A")},
+		{mesh = cyl(0.09, 0.09, 0.4), at = Vector3(0.22, 0.7, 0), color = Color("#5E8F4A"), rot = Vector3(0, 0, -0.9)},
+		{mesh = cyl(0.09, 0.09, 0.5), at = Vector3(0.32, 0.95, 0), color = Color("#5E8F4A")},
+	])
+
+
+## 정착지 단계별 모양(천막, 마을, 도시). 바닥이 y=0.
+static func settlement(stage: int) -> ArrayMesh:
+	var canvas := Color("#E8DCC0")
+	var wall := Color("#C9A97A")
+	var roof := Color("#9C3B2E")
+	var parts := []
+	match stage:
+		0:
+			parts.append({mesh = cyl(0.0, 0.9, 1.1, 5), at = Vector3(0, 0.55, 0), color = canvas})
+			parts.append({mesh = cyl(0.02, 0.02, 1.6), at = Vector3(0, 0.8, 0), color = Color("#5A4632")})
+			parts.append({mesh = cube(Vector3(0.35, 0.2, 0.02)), at = Vector3(0.18, 1.45, 0), color = Style.EMBER})
+		1:
+			for a in [Vector3(-0.8, 0, -0.4), Vector3(0.7, 0, -0.6), Vector3(0.0, 0, 0.7)]:
+				parts.append({mesh = cube(Vector3(0.9, 0.7, 0.8)), at = a + Vector3(0, 0.35, 0), color = wall})
+				parts.append({mesh = cyl(0.0, 0.75, 0.6, 4), at = a + Vector3(0, 1.0, 0), color = roof, rot = Vector3(0, PI / 4, 0)})
+		_:
+			for a in [Vector3(-1.2, 0, -0.9), Vector3(1.1, 0, -1.0), Vector3(-1.0, 0, 1.0), Vector3(1.2, 0, 0.9), Vector3(0, 0, 1.5)]:
+				parts.append({mesh = cube(Vector3(0.9, 1.0, 0.9)), at = a + Vector3(0, 0.5, 0), color = wall})
+				parts.append({mesh = cyl(0.0, 0.75, 0.6, 4), at = a + Vector3(0, 1.3, 0), color = roof, rot = Vector3(0, PI / 4, 0)})
+			parts.append({mesh = cyl(0.45, 0.55, 2.6, 8), at = Vector3(0, 1.3, -0.1), color = Color("#B8B0A0")})
+			parts.append({mesh = cyl(0.0, 0.65, 0.9, 8), at = Vector3(0, 3.05, -0.1), color = roof})
+	return merge(parts)
+
+
+## 존재 토템: 돌기둥 + 떠 있는 결정(결정은 따로 빛나므로 여기선 기둥만)
+static func totem() -> ArrayMesh:
+	return merge([
+		{mesh = cyl(0.35, 0.5, 0.3, 6), at = Vector3(0, 0.15, 0), color = Color("#6E6A60")},
+		{mesh = cyl(0.18, 0.28, 1.4, 6), at = Vector3(0, 1.0, 0), color = Color("#8A857A")},
+		{mesh = cyl(0.3, 0.2, 0.2, 6), at = Vector3(0, 1.8, 0), color = Color("#6E6A60")},
+	])

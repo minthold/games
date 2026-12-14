@@ -1,0 +1,191 @@
+extends ScreenBase
+## 한 판: 고정 틱으로 Sim을 돌리고 RunView·Hud로 보여 준다. 이동은 키보드·패드·화면 끌기.
+
+const END_TEXT := {
+	&"fear": ["승리", "침략자들이 겁에 질려 섬을 떠났습니다"],
+	&"survive": ["승리", "20분을 버텨 섬을 지켰습니다"],
+	&"death": ["패배", "정령의 빛이 꺼졌습니다"],
+	&"blight": ["패배", "섬이 오염으로 무너졌습니다"],
+}
+const LAND_TIP := "%s 지역이 붉게 빛나면 곧 약탈입니다. 그 전에 정착지를 부수세요"
+
+var sim: Sim
+var view: RunView
+var hud: Hud
+var levelup: LevelUpPanel
+var _acc := 0.0
+var _drag_from := Vector2.INF
+var _drag_to := Vector2.INF
+var _stick: Control
+var _end: Control
+var _tips := {}
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var cap := 600 if OS.has_feature("web") else 1500
+	sim = Sim.new(Game.next_seed(), &"bolt", cap)
+	view = RunView.new(sim)
+	get_tree().root.get_node("Main").add_child.call_deferred(view)
+	tree_exiting.connect(view.queue_free)
+	hud = Hud.new(sim)
+	add_child(hud)
+	_stick = _make_stick()
+	add_child(_stick)
+	levelup = LevelUpPanel.new()
+	levelup.visible = false
+	levelup.picked.connect(_on_pick)
+	add_child(levelup)
+	hud.toast("%s: 이동만 하세요. 권능은 저절로 나갑니다" % sim.spirit.name, Style.SPIRIT)
+	_warp()
+
+
+## 스크린샷용: 시작 인자 warp=초 이면 그만큼 원을 그리며 미리 돌린다(레벨업은 첫 카드).
+func _warp() -> void:
+	for a in OS.get_cmdline_user_args():
+		if not a.begins_with("warp="):
+			continue
+		var until := float(a.substr(5))
+		while sim.t < until and sim.result == &"":
+			if sim.pending_levelups > 0:
+				sim.choose(0)
+			sim.step(Vector2(cos(sim.t * 0.3), sin(sim.t * 0.3)))
+		hud.refresh_powers()
+		if sim.pending_levelups > 0:
+			levelup.show_choices(sim)
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(view) or not view.is_inside_tree():
+		return
+	_acc += minf(delta, 0.1)
+	var move := Game.move_input() + _drag_vector()
+	while _acc >= Sim.TICK:
+		_acc -= Sim.TICK
+		sim.step(move)
+		if sim.paused():
+			_acc = 0.0
+			break
+	var events := sim.events.duplicate()
+	view.draw(clampf(_acc / Sim.TICK, 0.0, 1.0), delta)
+	for e in events:
+		_on_event(e)
+
+
+func _on_event(e: Dictionary) -> void:
+	match e.type:
+		&"levelup":
+			if sim.pending_levelups == 0 or levelup.visible:
+				return
+			levelup.show_choices(sim)
+			Sfx.play(&"chime", 0.8, 1.2)
+		&"explore":
+			_tip(&"explore", "탐험가(갈색 모자)가 %s에 천막을 세우러 갑니다" % Island.LAND_NAMES[e.land])
+		&"build":
+			_tip(&"build", "건설: %s의 정착지가 커집니다" % Island.LAND_NAMES[e.land], Color("#F2C94C"))
+		&"cards":
+			if sim.card_ravage >= 0:
+				_tip(&"ravage_warn", LAND_TIP % Island.LAND_NAMES[sim.card_ravage], Style.EMBER)
+		&"ravage":
+			hud.toast("약탈: %s" % Island.LAND_NAMES[e.land], Style.EMBER)
+		&"blight":
+			Sfx.play(&"place", 0.7, 0.6)
+		&"raze":
+			Sfx.play(&"place", 0.8, 1.0 + e.stage * 0.15)
+		&"fear":
+			hud.toast(Sim.FEAR_TEXT[e.stage], Color("#B9B4E6"))
+			Sfx.play(&"chime", 1.0, 0.8)
+		&"innate":
+			hud.toast("내재 권능 %d단계: %s" % [e.tier, sim.spirit.innate[e.tier - 1].text], Style.SPIRIT)
+			hud.refresh_powers()
+		&"totem":
+			_tip(&"totem", "토템 둘레에선 적이 더 다치고 천막을 세우지 못합니다", Style.SPIRIT)
+		&"end":
+			_show_end()
+
+
+func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
+	if _tips.has(key):
+		return
+	_tips[key] = true
+	hud.toast(text, color)
+
+
+func _on_pick(i: int) -> void:
+	sim.choose(i)
+	hud.refresh_powers()
+	if sim.pending_levelups > 0:
+		levelup.show_choices(sim)
+	else:
+		levelup.visible = false
+
+
+# ── 화면 끌기 이동(터치·마우스) ─────────────────────────
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		if event.pressed:
+			_drag_from = event.position
+			_drag_to = event.position
+		else:
+			_drag_from = Vector2.INF
+		_stick.queue_redraw()
+	elif event is InputEventScreenDrag or (event is InputEventMouseMotion and _drag_from != Vector2.INF):
+		_drag_to = event.position
+		_stick.queue_redraw()
+
+
+func _drag_vector() -> Vector2:
+	if _drag_from == Vector2.INF:
+		return Vector2.ZERO
+	var off := _drag_to - _drag_from
+	return off / 120.0 if off.length() < 120.0 else off.normalized()
+
+
+func _make_stick() -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		if _drag_from == Vector2.INF:
+			return
+		c.draw_circle(_drag_from, 120, Color(1, 1, 1, 0.12))
+		c.draw_arc(_drag_from, 120, 0, TAU, 48, Color(1, 1, 1, 0.4), 4)
+		c.draw_circle(_drag_from + _drag_vector() * 120, 48, Color(Style.SPIRIT, 0.7)))
+	return c
+
+
+# ── 끝 ──────────────────────────────────────────────────
+
+func _show_end() -> void:
+	if _end:
+		return
+	levelup.visible = false
+	_end = Control.new()
+	_end.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_end)
+	var shade := ColorRect.new()
+	shade.color = Color(Style.SEA.darkened(0.4), 0.0)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end.add_child(shade)
+	shade.create_tween().tween_property(shade, "color:a", 0.75, 0.6)
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override(&"separation", Style.GAP)
+	_end.add_child(col)
+	var text: Array = END_TEXT[sim.result]
+	var won: bool = text[0] == "승리"
+	var big := _label(col, text[0], Style.SCORE * 2, Style.SPROUT if won else Style.EMBER)
+	big.pivot_offset = Vector2(400, 120)
+	big.scale = Vector2(0.3, 0.3)
+	big.create_tween().tween_property(big, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_label(col, text[1], Style.HEADLINE)
+	_label(col, "%d:%02d 버팀 · Lv %d · 침략자 %d 처치 · 정착지 %d 부숨 · 공포 %d단계" % [
+		int(sim.t) / 60, int(sim.t) % 60, sim.level, sim.kills, sim.razed, sim.fear_stage], Style.BODY, Color(Style.IVORY, 0.9))
+	var row := _row(col)
+	var again := _button(row, Art.ICON_RETRY, "다시", Game.goto.bind(&"run"), 420)
+	again.theme_type_variation = &"AccentButton"
+	_button(row, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 420)
+	again.grab_focus.call_deferred()
+	Sfx.play(&"chime", 1.0, 1.2 if won else 0.6)

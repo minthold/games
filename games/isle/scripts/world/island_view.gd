@@ -3,7 +3,7 @@ extends Node3D
 ## 섬 3D: 땅(격자 칸을 낮은 다각형 판으로), 바다, 빛, 카메라. 카메라는 비스듬히 위에서 따라간다(기획서 6.2).
 
 const CAM_PITCH := deg_to_rad(50.0)
-const CAM_DIST := 34.0
+const CAM_DIST := 40.0
 const CAM_FOV := 40.0
 
 var island: Island
@@ -25,11 +25,12 @@ func _build_environment() -> void:
 	env.background_color = Style.SEA
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#9DB4C8")
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.05
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
 	env.fog_light_color = Style.SEA.lightened(0.15)
 	env.fog_density = 0.004
@@ -38,22 +39,52 @@ func _build_environment() -> void:
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color("#FFE2B8")
-	sun.light_energy = 1.25
+	sun.light_energy = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
 	sun.rotation = Vector3(deg_to_rad(-52), deg_to_rad(-35), 0)
 	add_child(sun)
 
 
+const BLIGHT_COLOR := Color("#4A3B52")
+## 침략 카드가 고른 땅을 섬 위에 칠한다(약탈 = 붉은빛, 건설 = 노란빛)
+const RAVAGE_TINT := Color("#E0563B")
+const BUILD_TINT := Color("#F2C94C")
+
+var _land: MeshInstance3D
+var _land_mat: StandardMaterial3D
+var _overlays: Array[MeshInstance3D] = []
+var _overlay_mats: Array[StandardMaterial3D] = []
+
+
 func _build_land() -> void:
+	_land_mat = StandardMaterial3D.new()
+	_land_mat.vertex_color_use_as_albedo = true
+	_land_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	_land_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_land = MeshInstance3D.new()
+	_land.material_override = _land_mat
+	_land.position.y = -0.6
+	add_child(_land)
+	recolor(PackedInt32Array())
+	_build_overlays()
+	_build_decor()
+
+
+## 오염 정도(지역별)에 따라 땅 색을 다시 칠한다.
+func recolor(blight: PackedInt32Array) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const N := Island.N
 	var c := Island.CELL
 	for cell in island.land_cells():
 		var p := Island.center_of(cell)
+		var r := island.region[cell.y * Island.N + cell.x]
+		var base: Color = Island.LAND_COLORS[island.region_land[r]]
+		var color := base.lerp(base.darkened(0.06), float((cell.x * 7 + cell.y * 13) % 5) / 5.0)
+		var b := blight[r] if r < blight.size() else 0
+		if b > 0:
+			color = color.lerp(BLIGHT_COLOR, minf(0.55 + 0.15 * b, 0.9))
 		var h := 0.6
-		var color := Style.MOSS.lerp(Color("#6F9A55"), float((cell.x * 7 + cell.y * 13) % 5) / 8.0)
 		_quad(st, Vector3(p.x - c / 2, h, p.y - c / 2), Vector3(c, 0, 0), Vector3(0, 0, c), Vector3.UP, color)
 		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			if island.is_land_cell(cell + d):
@@ -63,16 +94,77 @@ func _build_land() -> void:
 			var corner := Vector3(p.x, h, p.y) + n * (c / 2) - side / 2
 			_quad(st, corner, side, Vector3(0, -2.0, 0), n, Color("#8A6B4A"))
 	st.generate_normals()
-	var mesh := st.commit()
+	_land.mesh = st.commit()
+
+
+func _build_overlays() -> void:
+	for land in Island.Land.size():
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var c := Island.CELL
+		for r in Island.REGIONS:
+			if island.region_land[r] != land:
+				continue
+			for cell: Vector2i in island.region_cells[r]:
+				var p := Island.center_of(cell)
+				_quad(st, Vector3(p.x - c / 2, 0.03, p.y - c / 2), Vector3(c, 0, 0), Vector3(0, 0, c), Vector3.UP, Color.WHITE)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(1, 1, 1, 0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_overlays.append(mi)
+		_overlay_mats.append(mat)
+
+
+## 침략 카드가 고른 땅 종류를 깜빡이며 보여 준다. urgency 0~1(약탈이 가까울수록 진하게)
+func show_targets(ravage: int, build: int, urgency: float, time: float) -> void:
+	for land in _overlays.size():
+		var tint := Color(0, 0, 0, 0)
+		if land == ravage:
+			tint = Color(RAVAGE_TINT, 0.12 + 0.22 * urgency * (0.6 + 0.4 * sin(time * 6.0)))
+		elif land == build:
+			tint = Color(BUILD_TINT, 0.10)
+		_overlays[land].visible = tint.a > 0.0
+		_overlay_mats[land].albedo_color = tint
+
+
+## 땅 종류마다 꾸밈(산 = 바위, 습지 = 갈대, 밀림 = 나무, 모래땅 = 선인장). 막지 않는 장식이다.
+func _build_decor() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = island.seed_value + 99
+	var meshes := [Meshes.rock(), Meshes.reeds(), Meshes.tree(), Meshes.cactus()]
+	var density := [0.12, 0.10, 0.22, 0.06]
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position.y = -0.6
-	add_child(mi)
+	for land in 4:
+		var xforms: Array[Transform3D] = []
+		for r in Island.REGIONS:
+			if island.region_land[r] != land:
+				continue
+			for cell: Vector2i in island.region_cells[r]:
+				if rng.randf() > density[land]:
+					continue
+				var p := Island.center_of(cell) + Vector2(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.8, 0.8))
+				var sc := rng.randf_range(0.7, 1.3)
+				xforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(p.x, 0, p.y)))
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[land]
+		mm.instance_count = xforms.size()
+		for i in xforms.size():
+			mm.set_instance_transform(i, xforms[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		add_child(mi)
 
 
 func _quad(st: SurfaceTool, o: Vector3, a: Vector3, b: Vector3, _n: Vector3, color: Color) -> void:

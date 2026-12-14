@@ -1,0 +1,773 @@
+class_name Sim
+extends RefCounted
+## 한 판의 규칙 전체(기획서 2·5장). 화면을 모른다: 화면은 값을 읽고 events를 받아 그린다.
+## 같은 seed와 같은 입력이면 같은 판이 나온다(고정 틱 30Hz).
+
+const TICK := 1.0 / 30.0
+const RUN_SECONDS := 20.0 * 60.0
+## 침략 카드 한 바퀴(약탈 → 건설 → 탐험 실행 후 카드가 한 칸씩 밀림)
+const CYCLE := 45.0
+const FIRST_CYCLE := 30.0
+const ISLAND_HP := 20
+const FEAR_PER_STAGE := 35.0
+const TOTEM_R := 5.5
+const MAX_TOTEMS := 6
+const SPIRIT_R := 0.6
+const ORB_CAP := 300
+## 정착지 단계: 천막, 마을, 도시
+const STAGE_NAMES: Array[String] = ["천막", "마을", "도시"]
+const STAGE_HP: Array[float] = [40.0, 110.0, 260.0]
+const STAGE_FEAR: Array[float] = [1.0, 2.5, 5.0]
+const STAGE_XP: Array[int] = [4, 10, 24]
+const SETTLE_GAP := 4.0
+
+var rng := RandomNumberGenerator.new()
+var island: Island
+var flow: FlowField
+var enemies: EnemySim
+var spirit_id: StringName
+var spirit: Dictionary
+var max_enemies := 1500
+
+var t := 0.0
+var tick_n := 0
+var result: StringName = &""
+
+var pos := Vector2.ZERO
+var prev_pos := Vector2.ZERO
+var facing := Vector2.RIGHT
+var hp := 120.0
+var max_hp := 120.0
+var hurt := 0.0
+var speed_bonus := 0.0
+var magnet := 3.0
+var dmg_bonus := 0.0
+
+var xp := 0
+var level := 1
+var xp_next := 6
+## 고를 레벨업이 남아 있으면 판이 멈춘다
+var pending_levelups := 0
+var choices: Array[Dictionary] = []
+
+## 가진 권능: {id, lv, cd}
+var powers: Array[Dictionary] = []
+## 레벨업 「깨달음」으로 더한 원소
+var bonus_el := PackedInt32Array()
+var elements := PackedInt32Array()
+var innate_tier := 0
+var _innate_cd := 6.0
+
+var totems := PackedVector2Array()
+## 정착지: {id, pos, stage, hp, region, spawn, hit}
+var settlements: Array[Dictionary] = []
+var _next_id := 1
+var region_blight := PackedInt32Array()
+var island_hp := ISLAND_HP
+
+## 침략 카드: 땅 종류(-1 = 비어 있음)
+var card_ravage := -1
+var card_build := -1
+var card_explore := -1
+var next_cycle := FIRST_CYCLE
+var cycles := 0
+var _deck: Array[int] = []
+
+var fear := 0.0
+var fear_stage := 0
+
+var orb_pos := PackedVector2Array()
+var orb_val := PackedInt32Array()
+
+var proj_pos := PackedVector2Array()
+var proj_vel := PackedVector2Array()
+var proj_dmg := PackedFloat32Array()
+var proj_life := PackedFloat32Array()
+var proj_pierce := PackedInt32Array()
+var proj_last := PackedInt32Array()
+
+## 장판: {pos, r, dps, life}
+var zones: Array[Dictionary] = []
+var _area_tick := 0.0
+
+var kills := 0
+var razed := 0
+## 화면에 알릴 일들. 화면이 take_events()로 가져간다.
+var events: Array[Dictionary] = []
+
+var _spawn_acc := 0.0
+var _flow_at := Vector2(INF, INF)
+
+
+func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500) -> void:
+	rng.seed = seed_value
+	island = Island.new(seed_value)
+	flow = FlowField.new(island)
+	enemies = EnemySim.new(island)
+	spirit_id = spirit_in
+	spirit = Powers.SPIRITS[spirit_in]
+	max_enemies = enemy_cap
+	max_hp = spirit.hp
+	hp = max_hp
+	bonus_el.resize(Powers.El.size())
+	elements.resize(Powers.El.size())
+	region_blight.resize(Island.REGIONS)
+	pos = _nearest_land(Vector2.ZERO)
+	prev_pos = pos
+	totems.append(pos)
+	_add_power(spirit.start)
+	_refill_deck()
+	card_explore = _deck.pop_back()
+	flow.build(pos)
+	_flow_at = pos
+
+
+func take_events() -> Array[Dictionary]:
+	var out := events
+	events = []
+	return out
+
+
+func paused() -> bool:
+	return pending_levelups > 0 or result != &""
+
+
+# ── 한 틱 ────────────────────────────────────────────────
+
+func step(move: Vector2) -> void:
+	if paused():
+		return
+	tick_n += 1
+	t += TICK
+	_move_spirit(move)
+	if pos.distance_squared_to(_flow_at) > 4.0 or tick_n % 15 == 0:
+		flow.build(pos)
+		_flow_at = pos
+	_spawn_chasers()
+	enemies.step(TICK, flow, pos, SPIRIT_R)
+	for at in enemies.settle_arrived(0.9):
+		_found(at)
+	_take_contact()
+	_settlement_spawns()
+	_run_powers()
+	_run_innate()
+	_move_projectiles()
+	_area_tick += TICK
+	if _area_tick >= 0.25:
+		_tick_zones(_area_tick)
+		_area_tick = 0.0
+	_sweep()
+	_move_orbs()
+	if t >= next_cycle:
+		_invade()
+	_check_end()
+
+
+func _move_spirit(move: Vector2) -> void:
+	prev_pos = pos
+	if hurt > 0.0:
+		hurt -= TICK
+	if move.length_squared() > 1.0:
+		move = move.normalized()
+	if move.length_squared() > 0.01:
+		facing = move.normalized()
+	var speed: float = spirit.speed * (1.0 + speed_bonus + (0.15 if innate_tier >= 1 else 0.0))
+	if in_blight():
+		speed *= 0.85
+	var np := pos + move * speed * TICK
+	if island.is_land(np):
+		pos = np
+	elif island.is_land(Vector2(np.x, pos.y)):
+		pos = Vector2(np.x, pos.y)
+	elif island.is_land(Vector2(pos.x, np.y)):
+		pos = Vector2(pos.x, np.y)
+	hp = minf(max_hp, hp + 1.0 * TICK)
+
+
+func in_blight() -> bool:
+	var r := island.region_at(pos)
+	return r >= 0 and region_blight[r] > 0
+
+
+func _take_contact() -> void:
+	if enemies.contact_dps <= 0.0:
+		return
+	var dps := minf(enemies.contact_dps, 30.0) * (1.25 if in_blight() else 1.0)
+	hp -= dps * TICK
+	if hurt <= 0.0:
+		hurt = 0.3
+		events.append({type = &"hurt"})
+
+
+## 시간이 갈수록 해안에서 쫓는 적이 늘어난다. 공포 1단계부터 줄어든다.
+func _spawn_chasers() -> void:
+	var minute := t / 60.0
+	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (1.0 - 0.2 * fear_stage)
+	_spawn_acc += rate * TICK
+	while _spawn_acc >= 1.0:
+		_spawn_acc -= 1.0
+		if enemies.count >= max_enemies:
+			continue
+		var brute_chance := clampf((minute - 2.0) * 0.025, 0.0, 0.15)
+		var k := EnemySim.Kind.BRUTE if rng.randf() < brute_chance else EnemySim.Kind.SOLDIER
+		enemies.spawn(k, _ring_point(), 1.0 + minute * 0.15)
+
+
+## 화면 바로 밖 둘레의 땅(없으면 해안)
+func _ring_point() -> Vector2:
+	for attempt in 8:
+		var p := pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(20.0, 25.0)
+		if island.is_land(p):
+			return p
+	return _coast_point(16.0)
+
+
+func _coast_point(min_dist: float) -> Vector2:
+	var coast := island.coast_cells_cached()
+	for attempt in 12:
+		var p := Island.center_of(coast[rng.randi() % coast.size()])
+		if p.distance_to(pos) >= min_dist:
+			return p + Vector2(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.8, 0.8))
+	return Island.center_of(coast[rng.randi() % coast.size()])
+
+
+# ── 침략(기획서 2.2) ─────────────────────────────────────
+
+func _refill_deck() -> void:
+	_deck = [0, 1, 2, 3, 0, 1, 2, 3]
+	for i in range(_deck.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var tmp := _deck[i]
+		_deck[i] = _deck[j]
+		_deck[j] = tmp
+
+
+func _invade() -> void:
+	cycles += 1
+	next_cycle = t + CYCLE
+	if card_ravage >= 0:
+		_ravage(card_ravage)
+	if card_build >= 0:
+		_build(card_build)
+	if card_explore >= 0:
+		_explore(card_explore)
+	card_ravage = card_build
+	card_build = card_explore
+	if _deck.is_empty():
+		_refill_deck()
+	card_explore = _deck.pop_back()
+	events.append({type = &"cards"})
+
+
+## 탐험: 그 땅 종류 지역으로 탐험가가 해안에서 출발한다. 닿으면 천막.
+func _explore(land: int) -> void:
+	var targets: Array[Vector2] = []
+	for r in Island.REGIONS:
+		if island.region_land[r] == land:
+			for i in 2:
+				var cells: Array = island.region_cells[r]
+				var c: Vector2i = cells[rng.randi() % cells.size()]
+				targets.append(Island.center_of(c))
+	var n := mini(3 + cycles / 2, 10)
+	for i in n:
+		var g := targets[i % targets.size()] + Vector2(rng.randf_range(-3, 3), rng.randf_range(-3, 3))
+		if not island.is_land(g):
+			g = targets[i % targets.size()]
+		var e := enemies.spawn(EnemySim.Kind.EXPLORER, _coast_point(10.0), 1.0 + t / 600.0)
+		enemies.goal[e] = g
+	events.append({type = &"explore", land = land, n = n})
+
+
+## 건설: 그 땅 종류 지역마다 정착지 둘까지 한 단계 자란다.
+func _build(land: int) -> void:
+	for r in Island.REGIONS:
+		if island.region_land[r] != land:
+			continue
+		var here: Array[Dictionary] = []
+		for s in settlements:
+			if s.region == r and s.stage < 2:
+				here.append(s)
+		here.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.stage < b.stage)
+		for s in here.slice(0, 2):
+			s.stage += 1
+			s.hp = STAGE_HP[s.stage]
+			events.append({type = &"grow", id = s.id})
+	events.append({type = &"build", land = land})
+
+
+## 약탈: 그 땅 종류의 정착지가 땅을 해친다. 지역마다 피해 2 이상이면 오염 1, 5 이상이면 하나 더.
+func _ravage(land: int) -> void:
+	var harm := PackedInt32Array()
+	harm.resize(Island.REGIONS)
+	for s in settlements:
+		if island.region_land[s.region] == land:
+			harm[s.region] += s.stage + 1
+	for r in Island.REGIONS:
+		if harm[r] >= 2:
+			_add_blight(r, 0)
+		if harm[r] >= 5:
+			_add_blight(r, 0)
+	events.append({type = &"ravage", land = land})
+
+
+## 이미 오염된 지역에 또 오염이 오면 이웃 지역 하나로 번진다(연쇄).
+func _add_blight(r: int, depth: int) -> void:
+	var cascade := region_blight[r] > 0
+	region_blight[r] += 1
+	island_hp -= 1
+	events.append({type = &"blight", region = r})
+	if cascade and depth < 1:
+		var adj := island.region_adj[r]
+		if not adj.is_empty():
+			_add_blight(adj[rng.randi() % adj.size()], depth + 1)
+
+
+func _found(at: Vector2) -> void:
+	for s in settlements:
+		if s.pos.distance_to(at) < SETTLE_GAP:
+			return
+	for tp in totems:
+		if tp.distance_to(at) < TOTEM_R:
+			return
+	var r := island.region_at(at)
+	if r < 0:
+		return
+	var s := {id = _next_id, pos = at, stage = 0, hp = STAGE_HP[0], region = r, spawn = 8.0, hit = 0.0}
+	_next_id += 1
+	settlements.append(s)
+	events.append({type = &"settle", id = s.id})
+
+
+## 마을과 도시는 쫓는 적을 내보낸다. 공포 2단계부터는 내보내지 않는다.
+func _settlement_spawns() -> void:
+	for s in settlements:
+		if s.hit > 0.0:
+			s.hit -= TICK
+		if s.stage == 0 or fear_stage >= 2:
+			continue
+		s.spawn -= TICK
+		if s.spawn <= 0.0:
+			s.spawn = 9.0 if s.stage == 1 else 5.0
+			if enemies.count < max_enemies:
+				var k := EnemySim.Kind.BRUTE if s.stage == 2 and rng.randf() < 0.3 else EnemySim.Kind.SOLDIER
+				enemies.spawn(k, s.pos + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), 1.0 + t / 400.0)
+
+
+func _damage_settlement(s: Dictionary, amount: float) -> void:
+	s.hp -= amount
+	s.hit = 0.15
+
+
+# ── 권능 ────────────────────────────────────────────────
+
+func _add_power(id: StringName) -> void:
+	powers.append({id = id, lv = 1, cd = 0.5})
+	_recount_elements()
+
+
+func power_level(id: StringName) -> int:
+	for p in powers:
+		if p.id == id:
+			return p.lv
+	return 0
+
+
+func _recount_elements() -> void:
+	for e in elements.size():
+		elements[e] = bonus_el[e]
+	for p in powers:
+		for e: int in Powers.DEFS[p.id].el:
+			elements[e] += 1
+	var tier := 0
+	var tiers: Array = spirit.innate
+	for i in tiers.size():
+		var ok := true
+		var need: Dictionary = tiers[i].need
+		for e: int in need:
+			if elements[e] < need[e]:
+				ok = false
+		if ok:
+			tier = i + 1
+		else:
+			break
+	if tier > innate_tier:
+		events.append({type = &"innate", tier = tier})
+	innate_tier = tier
+
+
+func _power_dmg(base: float, at: Vector2) -> float:
+	var m := 1.0 + dmg_bonus
+	if in_blight():
+		m *= 0.8
+	for tp in totems:
+		if tp.distance_squared_to(at) < TOTEM_R * TOTEM_R:
+			m *= 1.25
+			break
+	return base * m
+
+
+func _run_powers() -> void:
+	for p in powers:
+		p.cd -= TICK
+		if p.cd > 0.0:
+			continue
+		var id: StringName = p.id
+		var d: Dictionary = Powers.DEFS[id]
+		p.cd = Powers.level_value(id, &"cd", p.lv) * spirit.cd_mult
+		var dmg := Powers.level_value(id, &"dmg", p.lv)
+		var r := Powers.level_value(id, &"r", p.lv)
+		var n := int(Powers.level_value(id, &"n", p.lv))
+		match d.shape:
+			&"chain":
+				_chain(dmg, r, n)
+			&"burst":
+				_burst(dmg, r, 6.0)
+			&"strike":
+				_strike(id, dmg, r, n, d.range)
+			&"bolt":
+				_bolts(dmg, n, d.pierce, d.speed, d.get("aimed", false))
+			&"zone":
+				_zone(dmg, r, d.life, d.range)
+			&"aura":
+				_hit_area(pos, r, dmg * p.cd)
+			&"pulse":
+				_pulse(dmg, r, d.root)
+
+
+func _chain(dmg: float, r: float, jumps: int) -> void:
+	var from := pos
+	var hit := PackedInt32Array()
+	var points := PackedVector2Array([pos])
+	for i in jumps + 1:
+		var e := enemies.nearest(from, r if i == 0 else 5.0, hit)
+		if e < 0:
+			break
+		hit.append(e)
+		from = enemies.pos[e]
+		points.append(from)
+		enemies.damage(e, _power_dmg(dmg, from))
+	if points.size() > 1:
+		events.append({type = &"chain", points = points})
+
+
+func _burst(dmg: float, r: float, push: float) -> void:
+	for e in enemies.query_circle(pos, r):
+		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
+		var off := enemies.pos[e] - pos
+		var np := enemies.pos[e] + off.normalized() * push * 0.25
+		if island.is_land(np):
+			enemies.pos[e] = np
+	for s in settlements:
+		if s.pos.distance_to(pos) < r + 1.0:
+			_damage_settlement(s, _power_dmg(dmg, s.pos))
+	events.append({type = &"burst", at = pos, r = r, color = Powers.EL_COLORS[Powers.El.AIR]})
+
+
+func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void:
+	var targets := PackedVector2Array()
+	if id == &"roof_breaker":
+		var best: Dictionary = {}
+		var best_d := reach * reach
+		for s in settlements:
+			var d2: float = s.pos.distance_squared_to(pos)
+			if d2 < best_d:
+				best_d = d2
+				best = s
+		if not best.is_empty():
+			targets.append(best.pos)
+			fear += 0.5
+	var skip := PackedInt32Array()
+	while targets.size() < n:
+		var e := enemies.nearest(pos, reach, skip)
+		if e < 0:
+			break
+		skip.append(e)
+		targets.append(enemies.pos[e])
+	for at in targets:
+		_hit_area(at, r, dmg)
+		events.append({type = &"strike", at = at, r = r, id = id})
+
+
+func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool) -> void:
+	var base := facing
+	if aimed:
+		var e := enemies.nearest(pos, 12.0)
+		if e >= 0:
+			base = (enemies.pos[e] - pos).normalized()
+	for i in n:
+		var a := (i - (n - 1) * 0.5) * (0.18 if aimed else TAU / maxf(n, 1))
+		var dir := base.rotated(a)
+		proj_pos.append(pos)
+		proj_vel.append(dir * speed)
+		proj_dmg.append(dmg)
+		proj_life.append(1.1)
+		proj_pierce.append(pierce)
+		proj_last.append(-1)
+
+
+func _zone(dps: float, r: float, life: float, reach: float) -> void:
+	var e := enemies.nearest(pos, reach)
+	var at := enemies.pos[e] if e >= 0 else pos + facing * 3.0
+	zones.append({pos = at, r = r, dps = dps, life = life})
+	events.append({type = &"zone", at = at, r = r, life = life})
+
+
+func _pulse(dmg: float, r: float, root_s: float) -> void:
+	for e in enemies.query_circle(pos, r):
+		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
+		enemies.root[e] = root_s
+	fear += 0.3
+	events.append({type = &"burst", at = pos, r = r, color = Powers.EL_COLORS[Powers.El.MOON]})
+
+
+func _hit_area(at: Vector2, r: float, dmg: float) -> void:
+	var d := _power_dmg(dmg, at)
+	for e in enemies.query_circle(at, r):
+		enemies.damage(e, d)
+	for s in settlements:
+		if s.pos.distance_to(at) < r + 1.0:
+			_damage_settlement(s, d)
+
+
+func _tick_zones(dt: float) -> void:
+	var i := 0
+	while i < zones.size():
+		var z := zones[i]
+		z.life -= dt
+		if z.life <= 0.0:
+			zones.remove_at(i)
+			continue
+		_hit_area(z.pos, z.r, z.dps * dt)
+		i += 1
+
+
+func _move_projectiles() -> void:
+	var i := 0
+	while i < proj_pos.size():
+		proj_life[i] -= TICK
+		var p := proj_pos[i] + proj_vel[i] * TICK
+		proj_pos[i] = p
+		var e := enemies.nearest(p, 0.9)
+		if e >= 0 and e != proj_last[i]:
+			enemies.damage(e, _power_dmg(proj_dmg[i], p))
+			proj_last[i] = e
+			proj_pierce[i] -= 1
+		for s in settlements:
+			if s.pos.distance_squared_to(p) < 1.4:
+				_damage_settlement(s, _power_dmg(proj_dmg[i], p))
+				proj_pierce[i] = 0
+				break
+		if proj_life[i] <= 0.0 or proj_pierce[i] <= 0:
+			var last := proj_pos.size() - 1
+			proj_pos[i] = proj_pos[last]
+			proj_vel[i] = proj_vel[last]
+			proj_dmg[i] = proj_dmg[last]
+			proj_life[i] = proj_life[last]
+			proj_pierce[i] = proj_pierce[last]
+			proj_last[i] = proj_last[last]
+			proj_pos.resize(last)
+			proj_vel.resize(last)
+			proj_dmg.resize(last)
+			proj_life.resize(last)
+			proj_pierce.resize(last)
+			proj_last.resize(last)
+		else:
+			i += 1
+
+
+## 내재 권능 2단계부터: 존재 토템 둘레에 낙뢰
+func _run_innate() -> void:
+	if innate_tier < 2:
+		return
+	_innate_cd -= TICK
+	if _innate_cd > 0.0:
+		return
+	_innate_cd = 4.0 if innate_tier >= 3 else 6.0
+	for tp in totems:
+		var skip := PackedInt32Array()
+		for i in 3:
+			var e := enemies.nearest(tp, TOTEM_R + 1.5, skip)
+			if e < 0:
+				break
+			skip.append(e)
+			var at := enemies.pos[e]
+			_hit_area(at, 1.6, 32.0)
+			events.append({type = &"lightning", at = at})
+		if innate_tier >= 3:
+			for s in settlements:
+				if s.pos.distance_to(tp) < TOTEM_R + 3.5:
+					_damage_settlement(s, 70.0)
+					fear += 0.5
+					events.append({type = &"lightning", at = s.pos})
+
+
+# ── 죽음·구슬·레벨업 ────────────────────────────────────
+
+func _sweep() -> void:
+	for d in enemies.sweep_dead():
+		kills += 1
+		fear += 0.005
+		_drop(Vector2(d.x, d.y), EnemySim.KINDS[int(d.z)].xp)
+	var i := 0
+	while i < settlements.size():
+		var s := settlements[i]
+		if s.hp <= 0.0:
+			razed += 1
+			fear += STAGE_FEAR[s.stage]
+			for k in 3:
+				_drop(s.pos + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), STAGE_XP[s.stage] / 3 + 1)
+			events.append({type = &"raze", id = s.id, at = s.pos, stage = s.stage})
+			settlements.remove_at(i)
+		else:
+			i += 1
+	_check_fear()
+
+
+func _drop(at: Vector2, value: int) -> void:
+	if orb_pos.size() >= ORB_CAP:
+		orb_val[rng.randi() % orb_val.size()] += value
+		return
+	orb_pos.append(at)
+	orb_val.append(value)
+
+
+func _move_orbs() -> void:
+	var m2 := magnet * magnet
+	var i := 0
+	while i < orb_pos.size():
+		var off := pos - orb_pos[i]
+		var d2 := off.length_squared()
+		if d2 < 0.6:
+			_gain(orb_val[i])
+			var last := orb_pos.size() - 1
+			orb_pos[i] = orb_pos[last]
+			orb_val[i] = orb_val[last]
+			orb_pos.resize(last)
+			orb_val.resize(last)
+			continue
+		if d2 < m2:
+			orb_pos[i] += off.normalized() * minf(16.0 * TICK, sqrt(d2))
+		i += 1
+
+
+func _gain(value: int) -> void:
+	xp += value
+	while xp >= xp_next:
+		xp -= xp_next
+		level += 1
+		xp_next = 5 + level * 5 + level * level / 4
+		pending_levelups += 1
+	if pending_levelups > 0 and choices.is_empty():
+		_roll_choices()
+		events.append({type = &"levelup"})
+
+
+## 레벨업 카드 3장(기획서 2.4): 새 권능 · 권능 강화 · 존재 놓기 · 깨달음 · 회복
+func _roll_choices() -> void:
+	var pool: Array[Dictionary] = []
+	if powers.size() < Powers.SLOTS:
+		for id: StringName in Powers.DEFS:
+			var d: Dictionary = Powers.DEFS[id]
+			if power_level(id) == 0 and (d.spirit == &"" or d.spirit == spirit_id):
+				pool.append({type = &"power", id = id, weight = 3 if d.spirit == spirit_id else 2})
+	for p in powers:
+		if p.lv < Powers.MAX_LEVEL:
+			pool.append({type = &"upgrade", id = p.id, weight = 3})
+	if totems.size() < MAX_TOTEMS:
+		pool.append({type = &"totem", weight = 2})
+	for e: int in [Powers.El.FIRE, Powers.El.AIR]:
+		pool.append({type = &"element", el = e, weight = 1})
+	pool.append({type = &"vigor", weight = 1})
+	pool.append({type = &"magnet", weight = 1})
+	choices.clear()
+	while choices.size() < 3 and not pool.is_empty():
+		var total := 0
+		for c in pool:
+			total += c.weight
+		var roll := rng.randi() % total
+		for i in pool.size():
+			roll -= pool[i].weight
+			if roll < 0:
+				choices.append(pool[i])
+				pool.remove_at(i)
+				break
+
+
+func choose(i: int) -> void:
+	if i < 0 or i >= choices.size():
+		return
+	var c := choices[i]
+	match c.type:
+		&"power":
+			_add_power(c.id)
+		&"upgrade":
+			for p in powers:
+				if p.id == c.id:
+					p.lv += 1
+		&"totem":
+			totems.append(pos)
+			events.append({type = &"totem", at = pos})
+		&"element":
+			bonus_el[c.el] += 1
+			_recount_elements()
+		&"vigor":
+			max_hp += 20.0
+			hp = max_hp
+		&"magnet":
+			magnet += 1.5
+	pending_levelups -= 1
+	choices.clear()
+	if pending_levelups > 0:
+		_roll_choices()
+		events.append({type = &"levelup"})
+
+
+# ── 공포·승패 ──────────────────────────────────────────
+
+func _check_fear() -> void:
+	while fear >= FEAR_PER_STAGE * (fear_stage + 1) and fear_stage < 3:
+		fear_stage += 1
+		match fear_stage:
+			1:
+				enemies.remove_kind(EnemySim.Kind.EXPLORER)
+			2:
+				var i := 0
+				while i < settlements.size():
+					if settlements[i].stage == 0:
+						events.append({type = &"raze", id = settlements[i].id, at = settlements[i].pos, stage = 0})
+						settlements.remove_at(i)
+					else:
+						i += 1
+		events.append({type = &"fear", stage = fear_stage})
+
+
+const FEAR_TEXT: Array[String] = [
+	"",
+	"공포 1단계: 탐험가가 모두 달아나고 쫓는 적이 20% 줄어듭니다",
+	"공포 2단계: 천막이 버려지고 정착지가 적을 내보내지 않습니다",
+	"공포 3단계: 침략자들이 섬을 떠납니다",
+]
+
+
+func _check_end() -> void:
+	if fear_stage >= 3:
+		result = &"fear"
+	elif hp <= 0.0:
+		result = &"death"
+	elif island_hp <= 0:
+		result = &"blight"
+	elif t >= RUN_SECONDS:
+		result = &"survive"
+	if result != &"":
+		events.append({type = &"end", result = result})
+
+
+func _nearest_land(p: Vector2) -> Vector2:
+	var best := Vector2.ZERO
+	var best_d := INF
+	for c in island.land_cells():
+		var q := Island.center_of(c)
+		if q.distance_squared_to(p) < best_d:
+			best_d = q.distance_squared_to(p)
+			best = q
+	return best

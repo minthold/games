@@ -1,22 +1,39 @@
 extends ScreenBase
-## 제목: 섬 위에 제목과 시작 버튼.
+## 제목: 천천히 도는 섬 위에 제목과 시작 버튼.
 
 var _sound: Button
+var _world: IslandView
+var _angle := 0.0
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dim(0.35)
+	_world = IslandView.new(Island.new(Game.next_seed()))
+	get_tree().root.get_node("Main").add_child.call_deferred(_world)
+	tree_exiting.connect(_world.queue_free)
+	_dim(0.3)
 	var col := _frame()
 	_label(col, "섬의 분노", Style.SCORE)
-	_label(col, "Wrath of the Isle", Style.BODY, Color(Style.IVORY, 0.8))
+	_label(col, "섬의 정령이 되어 몰려오는 침략자를 막으세요", Style.BODY, Color(Style.IVORY, 0.9))
 	_spacer(col)
-	var bench := _button(col, Art.ICON_NEXT, "대량 적 성능 시험", Game.goto.bind(&"bench"), 640)
-	bench.theme_type_variation = &"AccentButton"
-	bench.grab_focus()
-	_sound = _button(col, Art.ICON_SOUND_ON, "", _on_toggle_sound, 640)
+	_label(col, "이동: WASD · 방향키 · 패드 · 화면 끌기    권능은 저절로", Style.BODY, Color(Style.IVORY, 0.85))
+	var row := _row(col)
+	var start := _button(row, Art.ICON_NEXT, "벼락걸음으로 시작", Game.goto.bind(&"run"), 640)
+	start.theme_type_variation = &"AccentButton"
+	start.grab_focus()
+	_button(row, Art.ICON_SETTINGS, "성능 시험", Game.goto.bind(&"bench"), 400)
+	_sound = _button(row, Art.ICON_SOUND_ON, "", _on_toggle_sound, 400)
 	_show_sound()
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_world) or not _world.is_inside_tree():
+		return
+	_angle += delta * 0.08
+	var cam := _world.camera
+	var at := Vector3(cos(_angle), 0, sin(_angle)) * 70.0 + Vector3(0, 48, 0)
+	cam.transform = Transform3D(Basis.looking_at(-at, Vector3.UP), at)
 
 
 func _show_sound() -> void:
