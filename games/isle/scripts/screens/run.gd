@@ -26,7 +26,7 @@ var _vignette: TextureRect
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var cap := 600 if OS.has_feature("web") else 1500
-	sim = Sim.new(Game.next_seed(), &"bolt", cap)
+	sim = Sim.new(Game.next_seed(), Game.spirit, cap)
 	view = RunView.new(sim)
 	get_tree().root.get_node("Main").add_child.call_deferred(view)
 	tree_exiting.connect(view.queue_free)
@@ -41,8 +41,13 @@ func _ready() -> void:
 	levelup = LevelUpPanel.new()
 	levelup.visible = false
 	levelup.picked.connect(_on_pick)
+	if Game.needs_coach() and not Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("warp=")):
+		var coach := Coach.new(sim)
+		coach.finished.connect(Game.set_coached)
+		add_child(coach)
+	else:
+		hud.toast("%s: 이동만 하세요. 권능은 저절로 나갑니다" % sim.spirit.name, Style.SPIRIT)
 	add_child(levelup)
-	hud.toast("%s: 이동만 하세요. 권능은 저절로 나갑니다" % sim.spirit.name, Style.SPIRIT)
 	_warp()
 
 
@@ -135,7 +140,7 @@ func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
 func _on_pick(i: int) -> void:
 	sim.choose(i)
 	hud.refresh_powers()
-	if sim.pending_levelups > 0:
+	if sim.pending_levelups > 0 and not OS.get_cmdline_user_args().has("autopick"):
 		levelup.show_choices(sim)
 	else:
 		levelup.visible = false
@@ -203,6 +208,8 @@ func _show_end() -> void:
 	if _end:
 		return
 	levelup.visible = false
+	hud.visible = false
+	overlay.visible = false
 	_end = Control.new()
 	_end.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_end)
@@ -218,16 +225,59 @@ func _show_end() -> void:
 	_end.add_child(col)
 	var text: Array = END_TEXT[sim.result]
 	var won: bool = text[0] == "승리"
-	var big := _label(col, text[0], Style.SCORE * 2, Style.SPROUT if won else Style.EMBER)
-	big.pivot_offset = Vector2(400, 120)
+	var big := _label(col, text[0], Style.SCORE, Style.SPROUT if won else Style.EMBER)
+	big.pivot_offset = Vector2(200, 70)
 	big.scale = Vector2(0.3, 0.3)
 	big.create_tween().tween_property(big, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_label(col, text[1], Style.HEADLINE)
-	_label(col, "%d:%02d 버팀 · Lv %d · 침략자 %d 처치 · 정착지 %d 부숨 · 공포 %d단계" % [
-		int(sim.t) / 60, int(sim.t) % 60, sim.level, sim.kills, sim.razed, sim.fear_stage], Style.BODY, Color(Style.IVORY, 0.9))
+	_label(col, "%s · %s · %d:%02d · Lv %d" % [text[1], sim.spirit.name, int(sim.t) / 60, int(sim.t) % 60, sim.level], Style.BODY, Color(Style.IVORY, 0.9))
+	_score_burst(col)
 	var row := _row(col)
 	var again := _button(row, Art.ICON_RETRY, "다시", Game.goto.bind(&"run"), 420)
 	again.theme_type_variation = &"AccentButton"
+	_button(row, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 460)
 	_button(row, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 420)
 	again.grab_focus.call_deferred()
 	Sfx.play(&"chime", 1.0, 1.2 if won else 0.6)
+
+
+## 점수 줄이 하나씩 올라가며 합계가 불어나고, 끝에 합계가 튄다.
+func _score_burst(col: VBoxContainer) -> void:
+	var center := CenterContainer.new()
+	col.add_child(center)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override(&"h_separation", 64)
+	grid.add_theme_constant_override(&"v_separation", 4)
+	center.add_child(grid)
+	var total := _label(col, "0", Style.SCORE, Color("#F2C94C"))
+	var note := _label(col, " ", Style.BODY, Style.SPROUT)
+	var score := sim.score()
+	var best := Game.best(sim.spirit_id)
+	var is_best := Game.record(sim.spirit_id, score)
+	var tw := _end.create_tween()
+	tw.tween_interval(0.6)
+	var running := 0
+	for p: Array in sim.score_parts():
+		var row: Array[Label] = [
+			_label(grid, p[0], Style.BODY - 4, Color(Style.IVORY, 0.85)),
+			_label(grid, str(p[1]), Style.BODY - 4),
+			_label(grid, "+0", Style.BODY - 4, Color("#F2C94C")),
+		]
+		for l in row:
+			l.modulate.a = 0.0
+		var base := running
+		running += int(p[2])
+		tw.tween_callback(func() -> void:
+			for l in row:
+				l.modulate.a = 1.0
+			Sfx.play(&"click", 0.6, 1.0 + base / 4000.0))
+		tw.tween_method(func(v: int) -> void:
+			row[2].text = "+%d" % v
+			total.text = str(base + v), 0, int(p[2]), 0.3)
+	tw.tween_callback(func() -> void:
+		total.text = str(score)
+		total.pivot_offset = total.size / 2.0
+		total.scale = Vector2(1.6, 1.6)
+		total.create_tween().tween_property(total, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		note.text = "최고 기록!" if is_best else "최고 기록 %d" % best
+		Sfx.play(&"chime", 1.0, 1.4))

@@ -147,3 +147,66 @@ func test_boss_lands_on_schedule_and_drops_fear() -> void:
 	assert_bool(evs.any(func(e: Dictionary) -> bool: return e.type == &"deaths")).is_true()
 	assert_float(sim.boss_hp()).is_equal(0.0)
 	assert_float(sim.fear).is_greater(fear0 + 5.0)
+
+
+func test_every_spirit_runs_with_its_own_kit() -> void:
+	for id: StringName in Powers.SPIRIT_ORDER:
+		var sim := Sim.new(5, id)
+		var sp: Dictionary = Powers.SPIRITS[id]
+		assert_str(String(sim.powers[0].id)).is_equal(String(sp.start))
+		assert_float(sim.max_hp).is_equal(sp.hp)
+		_run(sim, 900, Vector2(1, 0.4))
+		assert_int(sim.kills).is_greater(0)
+		for c in sim.choices:
+			if c.type == &"power":
+				var owner: StringName = Powers.DEFS[c.id].spirit
+				assert_bool(owner == &"" or owner == id).is_true()
+			if c.type == &"element":
+				assert_bool(sp.els.has(c.el)).is_true()
+
+
+func test_earth_innate_adds_max_hp_once() -> void:
+	var sim := Sim.new(1, &"earth")
+	sim.bonus_el[Powers.El.EARTH] += 1
+	sim._recount_elements()
+	assert_int(sim.innate_tier).is_equal(1)
+	assert_float(sim.max_hp).is_equal(210.0)
+	sim._recount_elements()
+	assert_float(sim.max_hp).is_equal(210.0)
+
+
+func test_river_wave_cleanses_totem_region() -> void:
+	var sim := Sim.new(2, &"river")
+	sim.bonus_el[Powers.El.SUN] += 2
+	sim.bonus_el[Powers.El.WATER] += 3
+	sim.bonus_el[Powers.El.PLANT] += 1
+	sim._recount_elements()
+	assert_int(sim.innate_tier).is_equal(3)
+	var r := sim.island.region_at(sim.totems[0])
+	sim.region_blight[r] = 2
+	sim._innate_cd = 0.0
+	sim.step(Vector2.ZERO)
+	assert_int(sim.region_blight[r]).is_equal(1)
+	assert_bool(sim.take_events().any(func(e: Dictionary) -> bool: return e.type == &"cleanse")).is_true()
+
+
+func test_shade_gains_more_fear() -> void:
+	var a := Sim.new(3, &"bolt")
+	var b := Sim.new(3, &"shade")
+	for sim in [a, b]:
+		sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(1, 0))
+		sim.enemies.damage(sim.enemies.count - 1, 1e9)
+		sim._sweep()
+	assert_float(b.fear).is_greater(a.fear)
+
+
+func test_score_adds_up_and_rewards_win() -> void:
+	var sim := Sim.new(4)
+	_run(sim, 300)
+	var lost := sim.score()
+	var sum := 0
+	for p in sim.score_parts():
+		sum += p[2]
+	assert_int(lost).is_equal(sum)
+	sim.result = &"survive"
+	assert_int(sim.score()).is_equal(lost + 2000)

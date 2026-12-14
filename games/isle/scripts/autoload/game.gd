@@ -7,9 +7,15 @@ const SCREENS := {
 	&"title": preload("res://scenes/screens/title.tscn"),
 	&"bench": preload("res://scenes/screens/bench.tscn"),
 	&"run": preload("res://scenes/screens/run.tscn"),
+	&"select": preload("res://scenes/screens/select.tscn"),
 }
 
+const SAVE_PATH := "user://isle.cfg"
+
 var screen: StringName = &""
+## 고른 정령(판 시작 때 씀). 시작 인자 spirit=ID 가 있으면 그것.
+var spirit: StringName = &"bolt"
+var _save := ConfigFile.new()
 var _seed_rng := RandomNumberGenerator.new()
 
 
@@ -23,7 +29,43 @@ func next_seed() -> int:
 
 func _ready() -> void:
 	_seed_rng.randomize()
+	_save.load(SAVE_PATH)
+	spirit = StringName(_save.get_value("run", "spirit", "bolt"))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("spirit="):
+			spirit = StringName(a.substr(7))
+	if not Powers.SPIRITS.has(spirit):
+		spirit = &"bolt"
 	_add_inputs()
+
+
+func pick_spirit(id: StringName) -> void:
+	spirit = id
+	_save.set_value("run", "spirit", String(id))
+	_save.save(SAVE_PATH)
+
+
+func best(id: StringName) -> int:
+	return _save.get_value("best", String(id), 0)
+
+
+## 최고 기록이면 저장하고 true
+func record(id: StringName, score: int) -> bool:
+	if score <= best(id):
+		return false
+	_save.set_value("best", String(id), score)
+	_save.save(SAVE_PATH)
+	return true
+
+
+## 처음 하는 사람 안내를 볼 차례인가(시작 인자 coach 면 늘)
+func needs_coach() -> bool:
+	return OS.get_cmdline_user_args().has("coach") or not _save.get_value("run", "coached", false)
+
+
+func set_coached() -> void:
+	_save.set_value("run", "coached", true)
+	_save.save(SAVE_PATH)
 
 
 func goto(to: StringName) -> void:

@@ -102,6 +102,16 @@ var events: Array[Dictionary] = []
 
 var _spawn_acc := 0.0
 var boss_n := 0
+var boss_kills := 0
+## 열린 내재 권능 효과(_recount_elements가 채움)
+var innate_speed := 0.0
+var innate_regen := 0.0
+var innate_contact := 1.0
+var innate_guard := 1.0
+var innate_cast: Dictionary = {}
+var fear_mult := 1.0
+var reach_mult := 1.0
+var _cleanse_cd := 0.0
 var boss_max := 0.0
 var _flow_at := Vector2(INF, INF)
 
@@ -115,6 +125,8 @@ func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500) 
 	spirit = Powers.SPIRITS[spirit_in]
 	max_enemies = enemy_cap
 	max_hp = spirit.hp
+	fear_mult = spirit.get("fear_mult", 1.0)
+	reach_mult = spirit.get("reach", 1.0)
 	hp = max_hp
 	bonus_el.resize(Powers.El.size())
 	elements.resize(Powers.El.size())
@@ -179,7 +191,7 @@ func _move_spirit(move: Vector2) -> void:
 		move = move.normalized()
 	if move.length_squared() > 0.01:
 		facing = move.normalized()
-	var speed: float = spirit.speed * (1.0 + speed_bonus + (0.15 if innate_tier >= 1 else 0.0))
+	var speed: float = spirit.speed * (1.0 + speed_bonus + innate_speed)
 	if in_blight():
 		speed *= 0.85
 	var np := pos + move * speed * TICK
@@ -192,16 +204,32 @@ func _move_spirit(move: Vector2) -> void:
 	hp = minf(max_hp, hp + 1.0 * TICK)
 
 
+func near_totem() -> bool:
+	for tp in totems:
+		if tp.distance_squared_to(pos) < TOTEM_R * TOTEM_R:
+			return true
+	return false
+
+
+## 정령 고향 땅(햇살 강: 습지) 위인가
+func on_home() -> bool:
+	var home: int = spirit.get("home", -1)
+	if home < 0:
+		return false
+	var r := island.region_at(pos)
+	return r >= 0 and island.region_land[r] == home
+
+
 func in_blight() -> bool:
 	var r := island.region_at(pos)
 	return r >= 0 and region_blight[r] > 0
 
 
 func _take_contact() -> void:
-	hp = minf(max_hp, hp + REGEN * TICK)
+	hp = minf(max_hp, hp + (REGEN + innate_regen) * TICK)
 	if enemies.contact_dps <= 0.0:
 		return
-	var dps := minf(enemies.contact_dps, 22.0) * (1.25 if in_blight() else 1.0)
+	var dps: float = minf(enemies.contact_dps, 22.0) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0)
 	hp -= dps * TICK
 	if hurt <= 0.0:
 		hurt = 0.3
@@ -419,8 +447,25 @@ func _recount_elements() -> void:
 		else:
 			break
 	if tier > innate_tier:
+		for i in range(innate_tier, tier):
+			var add: float = tiers[i].get("fx", {}).get("hp", 0.0)
+			max_hp += add
+			hp += add
 		events.append({type = &"innate", tier = tier})
 	innate_tier = tier
+	innate_speed = 0.0
+	innate_regen = 0.0
+	innate_contact = 1.0
+	innate_guard = 1.0
+	innate_cast = {}
+	for i in tier:
+		var fx: Dictionary = tiers[i].get("fx", {})
+		innate_speed += fx.get("speed", 0.0)
+		innate_regen += fx.get("regen", 0.0)
+		innate_contact *= fx.get("contact", 1.0)
+		innate_guard *= fx.get("guard", 1.0)
+		if fx.has("cast"):
+			innate_cast = fx.cast
 
 
 func _power_dmg(base: float, at: Vector2) -> float:
@@ -434,9 +479,13 @@ func _power_dmg(base: float, at: Vector2) -> float:
 	return base * m
 
 
+const HOME_BOOST := 1.0 / 0.7
+
+
 func _run_powers() -> void:
+	var rate := HOME_BOOST if on_home() else 1.0
 	for p in powers:
-		p.cd -= TICK
+		p.cd -= TICK * rate
 		if p.cd > 0.0:
 			continue
 		var id: StringName = p.id
@@ -447,15 +496,19 @@ func _run_powers() -> void:
 		var n := int(Powers.level_value(id, &"n", p.lv))
 		match d.shape:
 			&"chain":
-				_chain(dmg, r, n)
+				_chain(dmg, r * reach_mult, n)
 			&"burst":
-				_burst(dmg, r, 6.0)
+				_burst(dmg, r, 6.0, Powers.EL_COLORS[d.el[0]])
+			&"heal":
+				hp = minf(max_hp, hp + dmg)
+				_burst(dmg * 0.6, r, 3.0, Powers.EL_COLORS[d.el[0]])
+				events.append({type = &"heal", amount = dmg})
 			&"strike":
-				_strike(id, dmg, r, n, d.range)
+				_strike(id, dmg, r, n, d.range * reach_mult)
 			&"bolt":
-				_bolts(dmg, n, d.pierce, d.speed, d.get("aimed", false))
+				_bolts(dmg, n, d.pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0))
 			&"zone":
-				_zone(dmg, r, d.life, d.range)
+				_zone(dmg, r, d.life, d.range * reach_mult)
 			&"aura":
 				_hit_area(pos, r, dmg * p.cd)
 			&"pulse":
@@ -478,7 +531,7 @@ func _chain(dmg: float, r: float, jumps: int) -> void:
 		events.append({type = &"chain", points = points})
 
 
-func _burst(dmg: float, r: float, push: float) -> void:
+func _burst(dmg: float, r: float, push: float, color: Color) -> void:
 	for e in enemies.query_circle(pos, r):
 		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
 		var off := enemies.pos[e] - pos
@@ -488,12 +541,12 @@ func _burst(dmg: float, r: float, push: float) -> void:
 	for s in settlements:
 		if s.pos.distance_to(pos) < r + 1.0:
 			_damage_settlement(s, _power_dmg(dmg, s.pos))
-	events.append({type = &"burst", at = pos, r = r, color = Powers.EL_COLORS[Powers.El.AIR]})
+	events.append({type = &"burst", at = pos, r = r, color = color})
 
 
 func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void:
 	var targets := PackedVector2Array()
-	if id == &"roof_breaker":
+	if Powers.DEFS[id].get("settle", false):
 		var best: Dictionary = {}
 		var best_d := reach * reach
 		for s in settlements:
@@ -503,7 +556,7 @@ func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void
 				best = s
 		if not best.is_empty():
 			targets.append(best.pos)
-			fear += 0.5
+			fear += 0.5 * fear_mult
 	var skip := PackedInt32Array()
 	while targets.size() < n:
 		var e := enemies.nearest(pos, reach, skip)
@@ -516,14 +569,14 @@ func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void
 		events.append({type = &"strike", at = at, r = r, id = id})
 
 
-func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool) -> void:
+func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0) -> void:
 	var base := facing
 	if aimed:
 		var e := enemies.nearest(pos, 12.0)
 		if e >= 0:
 			base = (enemies.pos[e] - pos).normalized()
 	for i in n:
-		var a := (i - (n - 1) * 0.5) * (0.18 if aimed else TAU / maxf(n, 1))
+		var a := (i - (n - 1) * 0.5) * (spread if spread >= 0.0 else (0.18 if aimed else TAU / maxf(n, 1)))
 		var dir := base.rotated(a)
 		proj_pos.append(pos)
 		proj_vel.append(dir * speed)
@@ -544,7 +597,7 @@ func _pulse(dmg: float, r: float, root_s: float) -> void:
 	for e in enemies.query_circle(pos, r):
 		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
 		enemies.root[e] = root_s
-	fear += 0.3
+	fear += 0.3 * fear_mult
 	events.append({type = &"burst", at = pos, r = r, color = Powers.EL_COLORS[Powers.El.MOON]})
 
 
@@ -604,29 +657,55 @@ func _move_projectiles() -> void:
 
 
 ## 내재 권능 2단계부터: 존재 토템 둘레에 낙뢰
+const CAST_COLORS := {
+	&"wave": Color("#4FB3E8"), &"quake": Color("#D9A85B"), &"shadow": Color("#9C86E8"),
+}
+
+
+## 내재 권능의 토템 시전(정령마다 kind가 다름)
 func _run_innate() -> void:
-	if innate_tier < 2:
+	_cleanse_cd -= TICK
+	if innate_cast.is_empty():
 		return
+	var c := innate_cast
 	_innate_cd -= TICK
 	if _innate_cd > 0.0:
 		return
-	_innate_cd = 4.0 if innate_tier >= 3 else 6.0
+	_innate_cd = c.cd
+	var kind: StringName = c.kind
 	for tp in totems:
-		var skip := PackedInt32Array()
-		for i in 3:
-			var e := enemies.nearest(tp, TOTEM_R + 1.5, skip)
-			if e < 0:
-				break
-			skip.append(e)
-			var at := enemies.pos[e]
-			_hit_area(at, 1.6, 32.0)
-			events.append({type = &"lightning", at = at})
-		if innate_tier >= 3:
+		if kind == &"lightning":
+			var skip := PackedInt32Array()
+			for i in c.get("n", 3):
+				var e := enemies.nearest(tp, TOTEM_R + 1.5, skip)
+				if e < 0:
+					break
+				skip.append(e)
+				var at := enemies.pos[e]
+				_hit_area(at, c.r, c.dmg)
+				events.append({type = &"lightning", at = at})
+		else:
+			var targets := enemies.query_circle(tp, c.r)
+			var d := _power_dmg(c.dmg, tp)
+			for e in targets:
+				enemies.damage(e, d)
+				if c.has("root"):
+					enemies.root[e] = c.root
+			if kind == &"shadow":
+				fear += 0.3 * fear_mult
+			events.append({type = &"burst", at = tp, r = c.r, color = CAST_COLORS[kind]})
+		if c.has("settle"):
 			for s in settlements:
 				if s.pos.distance_to(tp) < TOTEM_R + 3.5:
-					_damage_settlement(s, 70.0)
-					fear += 0.5
-					events.append({type = &"lightning", at = s.pos})
+					_damage_settlement(s, c.settle)
+					fear += 0.5 * fear_mult
+					events.append({type = &"lightning" if kind == &"lightning" else &"strike", at = s.pos, r = 2.0, id = kind})
+		if c.get("cleanse", false) and _cleanse_cd <= 0.0:
+			var r := island.region_at(tp)
+			if r >= 0 and region_blight[r] > 0:
+				region_blight[r] -= 1
+				_cleanse_cd = 20.0
+				events.append({type = &"cleanse", region = r})
 
 
 # ── 죽음·구슬·레벨업 ────────────────────────────────────
@@ -637,17 +716,18 @@ func _sweep() -> void:
 		events.append({type = &"deaths", list = dead})
 	for d in dead:
 		if int(d.z) == EnemySim.Kind.BOSS:
-			fear += 6.0
+			fear += 6.0 * fear_mult
+			boss_kills += 1
 			events.append({type = &"boss_down", at = Vector2(d.x, d.y)})
 		kills += 1
-		fear += 0.005
+		fear += 0.005 * fear_mult
 		_drop(Vector2(d.x, d.y), EnemySim.KINDS[int(d.z)].xp)
 	var i := 0
 	while i < settlements.size():
 		var s := settlements[i]
 		if s.hp <= 0.0:
 			razed += 1
-			fear += STAGE_FEAR[s.stage]
+			fear += STAGE_FEAR[s.stage] * fear_mult
 			for k in 3:
 				_drop(s.pos + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), STAGE_XP[s.stage] / 3 + 1)
 			events.append({type = &"raze", id = s.id, at = s.pos, stage = s.stage})
@@ -709,7 +789,7 @@ func _roll_choices() -> void:
 			pool.append({type = &"upgrade", id = p.id, weight = 3})
 	if totems.size() < MAX_TOTEMS:
 		pool.append({type = &"totem", weight = 2})
-	for e: int in [Powers.El.FIRE, Powers.El.AIR]:
+	for e: int in spirit.els:
 		pool.append({type = &"element", el = e, weight = 1})
 	pool.append({type = &"vigor", weight = 1})
 	pool.append({type = &"magnet", weight = 1})
@@ -754,6 +834,31 @@ func choose(i: int) -> void:
 	if pending_levelups > 0:
 		_roll_choices()
 		events.append({type = &"levelup"})
+
+
+# ── 점수 ──────────────────────────────────────────────
+
+## 끝 화면 점수 줄: [이름, 개수, 점수]
+func score_parts() -> Array[Array]:
+	var won := result == &"fear" or result == &"survive"
+	var parts: Array[Array] = [
+		["버틴 시간(초)", int(t), int(t)],
+		["침략자 처치", kills, kills],
+		["정착지 부숨", razed, razed * 40],
+		["보스 쓰러뜨림", boss_kills, boss_kills * 500],
+		["공포 단계", fear_stage, fear_stage * 300],
+		["남은 섬 체력", maxi(island_hp, 0), maxi(island_hp, 0) * 50],
+	]
+	if won:
+		parts.append(["승리", 1, 2000])
+	return parts
+
+
+func score() -> int:
+	var sum := 0
+	for p in score_parts():
+		sum += p[2]
+	return sum
 
 
 # ── 공포·승패 ──────────────────────────────────────────

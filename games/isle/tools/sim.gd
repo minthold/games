@@ -7,10 +7,12 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var runs := int(args[0]) if args.size() > 0 else 3
 	var seed0 := int(args[1]) if args.size() > 1 else 1
+	var spirit := StringName(args[2]) if args.size() > 2 else &"bolt"
+	print("정령: ", spirit)
 	print("| seed | 결과 | 시간 | 레벨 | 처치 | 부순 정착지 | 공포 | 섬 체력 | 최대 적 | 틱 평균(ms) |")
 	print("|---|---|---|---|---|---|---|---|---|---|")
 	for r in runs:
-		var sim := Sim.new(seed0 + r)
+		var sim := Sim.new(seed0 + r, spirit)
 		var peak := 0
 		var us := 0
 		while sim.result == &"":

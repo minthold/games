@@ -83,7 +83,8 @@ func _build_spirit() -> void:
 	add_child(_spirit)
 	_spirit_mat = StandardMaterial3D.new()
 	_spirit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_spirit_mat.albedo_color = Color(1.4, 2.2, 2.4)
+	var tint: Color = sim.spirit.color
+	_spirit_mat.albedo_color = Color(tint.r * 2.2, tint.g * 2.2, tint.b * 2.2)
 	_spirit_core = MeshInstance3D.new()
 	_spirit_core.mesh = Meshes.ball(0.42, 12)
 	_spirit_core.material_override = _spirit_mat
@@ -91,7 +92,7 @@ func _build_spirit() -> void:
 	_spirit.add_child(_spirit_core)
 	var halo := MeshInstance3D.new()
 	halo.mesh = Meshes.ball(0.8, 12)
-	halo.material_override = _glow(Style.SPIRIT, 1.2, 0.25)
+	halo.material_override = _glow(tint, 1.2, 0.25)
 	halo.position.y = 1.2
 	_spirit.add_child(halo)
 	var ring := MeshInstance3D.new()
@@ -101,11 +102,11 @@ func _build_spirit() -> void:
 	torus.rings = 24
 	torus.ring_segments = 4
 	ring.mesh = torus
-	ring.material_override = _glow(Style.SPIRIT, 1.5, 0.6)
+	ring.material_override = _glow(tint, 1.5, 0.6)
 	ring.position.y = 0.05
 	_spirit.add_child(ring)
 	var light := OmniLight3D.new()
-	light.light_color = Style.SPIRIT
+	light.light_color = tint
 	light.light_energy = 2.0
 	light.omni_range = 7.0
 	light.position.y = 1.6
@@ -292,6 +293,12 @@ func _on_event(e: Dictionary) -> void:
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#E0B04A"), 60, 0.5, 7.0, 0.9)
 		&"hurt":
 			world.shake(0.25)
+		&"heal":
+			fx.burst(Vector3(sim.pos.x, 1.0, sim.pos.y), Color("#9BD46A"), 12, 0.18, 2.5, 0.7)
+		&"cleanse":
+			_blight_dirty = true
+			var cc: Vector2 = sim.island.region_center[e.region]
+			_puff(Vector3(cc.x, 0, cc.y), Color("#9BD46A"), 8.0)
 		&"totem":
 			_add_totem(e.at)
 			_ring(e.at, Sim.TOTEM_R, Style.SPIRIT)

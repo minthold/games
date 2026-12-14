@@ -27,7 +27,7 @@ const DEFS := {
 	},
 	&"roof_breaker": {
 		name = "지붕 날리기", spirit = &"bolt", shape = &"strike", el = [El.FIRE, El.AIR],
-		cd = 3.5, dmg = 50.0, r = 2.6, n = 1, n_lv = 0, range = 16.0,
+		cd = 3.5, dmg = 50.0, r = 2.6, n = 1, n_lv = 0, range = 16.0, settle = true,
 		desc = "가장 가까운 정착지(없으면 적)에 벼락을 내리칩니다. 정착지를 맞히면 공포",
 	},
 	&"storm_herald": {
@@ -60,23 +60,133 @@ const DEFS := {
 		cd = 6.0, dmg = 5.0, r = 6.0, n = 0, n_lv = 0, r_lv = 0.6, root = 1.6,
 		desc = "그림자 물결이 적을 얼어붙게 하고 공포를 줍니다",
 	},
+	# ── 햇살 강 ──
+	&"river_surge": {
+		name = "갑작스러운 범람", spirit = &"river", shape = &"bolt", el = [El.SUN, El.WATER],
+		cd = 1.4, dmg = 13.0, r = 0.9, n = 3, n_lv = 1, pierce = 99, speed = 11.0, spread = 0.3, aimed = true,
+		desc = "가까운 적 쪽으로 물결 %d줄기가 적을 모두 꿰뚫고 휩쓸어 갑니다",
+	},
+	&"river_boon": {
+		name = "강의 축복", spirit = &"river", shape = &"heal", el = [El.SUN, El.WATER, El.PLANT],
+		cd = 5.0, dmg = 12.0, r = 3.2, n = 0, n_lv = 0, r_lv = 0.3,
+		desc = "체력을 회복하고 둘레 적을 씻어 냅니다",
+	},
+	&"wash_away": {
+		name = "씻겨 내려감", spirit = &"river", shape = &"strike", el = [El.WATER, El.MOON],
+		cd = 3.2, dmg = 40.0, r = 2.4, n = 1, n_lv = 0, range = 15.0, settle = true,
+		desc = "가장 가까운 정착지(없으면 적)를 물기둥으로 씻어 냅니다. 정착지를 맞히면 공포",
+	},
+	&"river_bend": {
+		name = "굽이치는 물길", spirit = &"river", shape = &"zone", el = [El.WATER, El.EARTH],
+		cd = 4.0, dmg = 10.0, r = 3.0, n = 1, n_lv = 0, r_lv = 0.3, life = 5.0, range = 7.0,
+		desc = "적이 몰린 곳에 소용돌이를 남깁니다(초당 피해)",
+	},
+	# ── 버티는 대지 ──
+	&"stone_fist": {
+		name = "바위 주먹", spirit = &"earth", shape = &"strike", el = [El.EARTH, El.SUN],
+		cd = 1.6, dmg = 34.0, r = 2.0, n = 1, n_lv = 1, range = 6.0,
+		desc = "가까운 적 %d곳을 바위로 내리찍습니다",
+	},
+	&"mountain_wall": {
+		name = "산의 벽", spirit = &"earth", shape = &"burst", el = [El.EARTH, El.SUN],
+		cd = 3.0, dmg = 16.0, r = 4.0, n = 0, n_lv = 0, r_lv = 0.4,
+		desc = "땅이 솟아 둘레 적을 밀쳐 냅니다",
+	},
+	&"root_hold": {
+		name = "뿌리 붙잡기", spirit = &"earth", shape = &"pulse", el = [El.EARTH, El.PLANT],
+		cd = 5.0, dmg = 8.0, r = 5.0, n = 0, n_lv = 0, r_lv = 0.5, root = 2.4,
+		desc = "뿌리가 솟아 둘레 적을 붙잡고 공포를 줍니다",
+	},
+	&"deep_tremor": {
+		name = "깊은 떨림", spirit = &"earth", shape = &"aura", el = [El.EARTH, El.FIRE],
+		cd = 0.5, dmg = 10.0, r = 2.8, n = 0, n_lv = 0, r_lv = 0.4,
+		desc = "땅속 불이 끓어 둘레 적이 계속 다칩니다",
+	},
+	# ── 일렁그림자 ──
+	&"shade_blade": {
+		name = "그림자 칼날", spirit = &"shade", shape = &"bolt", el = [El.MOON, El.FIRE],
+		cd = 0.9, dmg = 11.0, r = 0.5, n = 1, n_lv = 1, pierce = 2, speed = 20.0, aimed = true,
+		desc = "가장 가까운 적에게 그림자 칼날 %d개를 던집니다",
+	},
+	&"shade_hunt": {
+		name = "그늘 사냥", spirit = &"shade", shape = &"chain", el = [El.MOON, El.AIR],
+		cd = 1.6, dmg = 12.0, r = 10.0, n = 4, n_lv = 1,
+		desc = "그림자가 적 사이를 %d번 건너뛰며 벱니다",
+	},
+	&"dread_vision": {
+		name = "끔찍한 환영", spirit = &"shade", shape = &"pulse", el = [El.MOON, El.AIR],
+		cd = 5.5, dmg = 6.0, r = 6.5, n = 0, n_lv = 0, r_lv = 0.6, root = 2.0,
+		desc = "환영이 퍼져 적을 얼어붙게 하고 공포를 줍니다",
+	},
+	&"shade_veil": {
+		name = "어둠 장막", spirit = &"shade", shape = &"zone", el = [El.MOON, El.FIRE],
+		cd = 4.0, dmg = 14.0, r = 2.8, n = 1, n_lv = 0, r_lv = 0.3, life = 4.0, range = 9.0,
+		desc = "적이 몰린 곳에 타오르는 어둠을 드리웁니다(초당 피해)",
+	},
 }
 
-## 정령(기획서 3장). 지금은 벼락걸음 하나.
+## 정령(기획서 4장). fx: 내재 권능 단계가 열리면 붙는 효과
+##   speed(이동 +비율) · regen(초당 회복) · contact(받는 피해 배수) · hp(최대 체력 +)
+##   guard(토템 근처 받는 피해 배수) · cast(토템마다 주기적으로: cd·kind·n·dmg·r·root·settle·cleanse)
+## home: 그 땅(Island.LAND_NAMES) 위에서 권능 재사용 30% 빠름. taken: 받는 피해 배수
 const SPIRITS := {
 	&"bolt": {
-		name = "벼락걸음", start = &"bolt_chain", speed = 6.4, hp = 120.0,
-		cd_mult = 0.85,
+		name = "벼락걸음", title = "빠르게 내리치는 번개", color = Color("#5FD3E0"),
+		start = &"bolt_chain", speed = 6.4, hp = 120.0, cd_mult = 0.85, els = [El.FIRE, El.AIR],
+		difficulty = 1,
 		rule = "번개처럼 빠름: 모든 권능 재사용 시간 15% 짧음",
-		## 내재 권능 단계: 원소 조건 → 효과(기획서 3.1)
 		innate_name = "천둥 파괴",
 		innate = [
-			{need = {El.AIR: 2}, text = "이동 속도 +15%"},
-			{need = {El.FIRE: 2, El.AIR: 3}, text = "6초마다 존재 토템마다 근처 적 3곳에 낙뢰"},
-			{need = {El.FIRE: 3, El.AIR: 4}, text = "낙뢰가 4초마다, 근처 정착지도 부숨(공포)"},
+			{need = {El.AIR: 2}, text = "이동 속도 +15%", fx = {speed = 0.15}},
+			{need = {El.FIRE: 2, El.AIR: 3}, text = "6초마다 존재 토템마다 근처 적 3곳에 낙뢰",
+				fx = {cast = {cd = 6.0, kind = &"lightning", n = 3, dmg = 32.0, r = 1.6}}},
+			{need = {El.FIRE: 3, El.AIR: 4}, text = "낙뢰가 4초마다, 근처 정착지도 부숨(공포)",
+				fx = {cast = {cd = 4.0, kind = &"lightning", n = 3, dmg = 32.0, r = 1.6, settle = 70.0}}},
+		],
+	},
+	&"river": {
+		name = "햇살 강", title = "섬을 적시고 되살리는 강", color = Color("#3D7FE0"),
+		start = &"river_surge", speed = 5.8, hp = 110.0, cd_mult = 1.0, els = [El.SUN, El.WATER],
+		home = 1, difficulty = 1,
+		rule = "강의 땅: 습지 위에서 모든 권능 재사용 30% 빠름",
+		innate_name = "비옥한 범람",
+		innate = [
+			{need = {El.SUN: 1, El.WATER: 2}, text = "정령 체력 초당 2 회복", fx = {regen = 2.0}},
+			{need = {El.SUN: 2, El.WATER: 3}, text = "5초마다 존재 토템마다 물결이 터짐",
+				fx = {cast = {cd = 5.0, kind = &"wave", dmg = 22.0, r = 4.0}}},
+			{need = {El.SUN: 3, El.WATER: 4, El.PLANT: 1}, text = "물결이 정착지도 부수고 토템 지역 오염을 씻음",
+				fx = {cast = {cd = 5.0, kind = &"wave", dmg = 30.0, r = 4.5, settle = 60.0, cleanse = true}}},
+		],
+	},
+	&"earth": {
+		name = "버티는 대지", title = "꿈쩍 않는 산", color = Color("#D9A85B"),
+		start = &"stone_fist", speed = 5.0, hp = 170.0, cd_mult = 1.0, taken = 0.7, els = [El.EARTH, El.SUN],
+		difficulty = 1,
+		rule = "단단한 몸: 받는 피해 30% 줄어듦, 대신 느림",
+		innate_name = "꺾이지 않는 산",
+		innate = [
+			{need = {El.EARTH: 2}, text = "최대 체력 +40", fx = {hp = 40.0}},
+			{need = {El.EARTH: 3, El.SUN: 1}, text = "존재 토템 근처에서 받는 피해 절반", fx = {guard = 0.5}},
+			{need = {El.EARTH: 4, El.SUN: 2}, text = "8초마다 토템마다 땅울림, 근처 정착지도 부숨",
+				fx = {cast = {cd = 8.0, kind = &"quake", dmg = 45.0, r = 5.0, settle = 60.0}}},
+		],
+	},
+	&"shade": {
+		name = "일렁그림자", title = "어디에나 드리우는 그림자", color = Color("#9C86E8"),
+		start = &"shade_blade", speed = 6.0, hp = 95.0, cd_mult = 1.0, fear_mult = 1.6, reach = 1.5,
+		els = [El.MOON, El.FIRE], difficulty = 2,
+		rule = "어디든 드리움: 권능 사거리 50% 늘고, 얻는 공포 60% 많음. 대신 약한 몸",
+		innate_name = "어둠에 가려",
+		innate = [
+			{need = {El.MOON: 2}, text = "받는 피해 25% 줄어듦", fx = {contact = 0.75}},
+			{need = {El.MOON: 3, El.FIRE: 1}, text = "7초마다 토템마다 그림자 물결(묶고 공포)",
+				fx = {cast = {cd = 7.0, kind = &"shadow", dmg = 14.0, r = 5.0, root = 1.5}}},
+			{need = {El.MOON: 4, El.FIRE: 2, El.AIR: 1}, text = "그림자 물결이 5초마다, 정착지도 부숨",
+				fx = {cast = {cd = 5.0, kind = &"shadow", dmg = 22.0, r = 5.5, root = 2.0, settle = 60.0}}},
 		],
 	},
 }
+const SPIRIT_ORDER: Array[StringName] = [&"bolt", &"river", &"earth", &"shade"]
 
 
 static func level_value(id: StringName, key: StringName, lv: int) -> float:
