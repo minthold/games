@@ -2,6 +2,7 @@ class_name Art
 extends RefCounted
 ## 아이콘(Kenney Game Icons, CC0).
 
+const ICON_HELP := preload("res://assets/art/kenney/icon_help.png")
 const ICON_HOME := preload("res://assets/art/kenney/icon_home.png")
 const ICON_NEXT := preload("res://assets/art/kenney/icon_next.png")
 const ICON_RETRY := preload("res://assets/art/kenney/icon_retry.png")

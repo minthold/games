@@ -31,15 +31,15 @@ func _init(sim_in: Sim) -> void:
 	_panel.add_theme_stylebox_override(&"panel", Style.box(Color(Style.SEA, 0.92), 24, Style.SPIRIT, 4))
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.custom_minimum_size = Vector2(1200, 0)
-	_panel.position = Vector2(-600, 170)
+	_panel.custom_minimum_size = Vector2(1000, 0)
+	_panel.position = Vector2(-500, 230)
 	add_child(_panel)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(col)
 	_count = _label(Style.BODY - 12, Style.SPIRIT)
 	col.add_child(_count)
-	_text = _label(Style.BODY, Style.IVORY)
+	_text = _label(Style.BODY - 6, Style.IVORY)
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_text)
 	_show()
@@ -88,5 +88,5 @@ func _show() -> void:
 	_count.text = "안내 %d / %d" % [step + 1, STEPS.size()]
 	_text.text = STEPS[step]
 	_panel.scale = Vector2(0.9, 0.9)
-	_panel.pivot_offset = Vector2(600, 60)
+	_panel.pivot_offset = Vector2(500, 50)
 	_panel.create_tween().tween_property(_panel, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

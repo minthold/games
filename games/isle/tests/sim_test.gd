@@ -299,3 +299,85 @@ func test_evolution_replaces_maxed_power() -> void:
 	assert_int(sim.power_level(&"sky_wrath")).is_equal(1)
 	assert_int(sim.power_level(&"bolt_chain")).is_equal(0)
 	assert_int(sim.evolved).is_equal(1)
+
+
+func test_power_data_is_complete() -> void:
+	var need := {
+		&"chain": [], &"burst": [], &"heal": [], &"aura": [], &"strike": [&"range"],
+		&"bolt": [&"pierce", &"speed"], &"zone": [&"life", &"range"], &"pulse": [&"root"],
+	}
+	for id: StringName in Powers.DEFS:
+		var d: Dictionary = Powers.DEFS[id]
+		assert_bool(need.has(d.shape)).override_failure_message("%s shape" % id).is_true()
+		for k: StringName in [&"name", &"spirit", &"el", &"cd", &"dmg", &"r", &"n", &"n_lv", &"desc"] + Array(need[d.shape]):
+			assert_bool(d.has(k)).override_failure_message("%s.%s" % [id, k]).is_true()
+		assert_str(Powers.describe(id, Powers.MAX_LEVEL)).is_not_empty()
+	var into := {}
+	for evo: Dictionary in Powers.EVOS:
+		assert_bool(Powers.DEFS[evo.to].get("evo", false)).is_true()
+		assert_bool(Powers.DEFS[evo.a].get("evo", false)).is_false()
+		assert_bool(Powers.DEFS[evo.b].get("evo", false)).is_false()
+		into[evo.to] = true
+	assert_int(into.size()).is_equal(Powers.EVOS.size())
+
+
+func test_common_evolution_runs() -> void:
+	var sim := Sim.new(2, &"earth")
+	sim._add_power(&"vine_lash")
+	sim._add_power(&"beast_charge")
+	for p in sim.powers:
+		if p.id == &"vine_lash":
+			p.lv = Powers.MAX_LEVEL
+	var found := false
+	for k in 40:
+		sim._roll_choices()
+		for i in sim.choices.size():
+			if sim.choices[i].type == &"evolve" and sim.choices[i].id == &"jungle_hunt":
+				sim.pending_levelups = 1
+				sim.choose(i)
+				found = true
+				break
+		if found:
+			break
+	assert_bool(found).is_true()
+	_run(sim, 300)
+	assert_int(sim.power_level(&"jungle_hunt")).is_equal(1)
+
+
+func test_relic_offer_replaces_cards() -> void:
+	var sim := Sim.new(3)
+	sim._offer_relic()
+	assert_int(sim.pending_levelups).is_equal(1)
+	assert_int(sim.choices.size()).is_equal(3)
+	for c in sim.choices:
+		assert_str(String(c.type)).is_equal("relic")
+	var id: StringName = sim.choices[0].id
+	sim.choose(0)
+	assert_bool(sim.relics.has(id)).is_true()
+	assert_int(sim.relic_offers).is_equal(0)
+	assert_int(sim.pending_levelups).is_equal(0)
+
+
+func test_relic_effects_apply() -> void:
+	var sim := Sim.new(3)
+	sim._take_relic(&"twin_totem")
+	assert_int(sim.max_totems).is_equal(Sim.MAX_TOTEMS + 2)
+	assert_int(sim.totems.size()).is_equal(2)
+	sim._take_relic(&"prism")
+	for e: int in sim.spirit.els:
+		assert_int(sim.bonus_el[e]).is_equal(1)
+	sim._take_relic(&"star_seed")
+	sim._gain(4)
+	assert_int(sim.xp).is_equal(5)
+
+
+func test_innate_gap_counts_card_elements() -> void:
+	var sim := Sim.new(1)
+	var gap := sim.innate_gap()
+	assert_bool(gap.is_empty()).is_false()
+	assert_bool(gap.missing.is_empty()).is_false()
+	var add: Array = []
+	for e: int in gap.missing:
+		for k in gap.missing[e]:
+			add.append(e)
+	assert_bool(sim.innate_gap(add).missing.is_empty()).is_true()

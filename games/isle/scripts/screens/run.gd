@@ -69,6 +69,8 @@ func _warp() -> void:
 			sim.totems.append(sim.pos)
 			sim.events.append({type = &"totem", at = sim.pos})
 			sim._recount_sacred()
+		if OS.get_cmdline_user_args().has("offer=relic"):
+			sim._offer_relic()
 		hud.refresh_powers()
 
 
@@ -128,7 +130,7 @@ func _on_event(e: Dictionary) -> void:
 			hud.toast("보스 「%s」 상륙!" % e.name, Color("#F2C94C"))
 			Sfx.play(&"place", 1.0, 0.5)
 		&"boss_down":
-			hud.toast("보스를 쓰러뜨렸습니다! 공포 +6", Color("#F2C94C"))
+			hud.toast("보스를 쓰러뜨렸습니다! 공포 +6, 유물을 고르세요", Color("#F2C94C"))
 			overlay.number(Vector3(e.at.x, 3.0, e.at.y), "+공포", Color("#B9B4E6"), 64)
 			Sfx.play(&"chime", 1.0, 0.7)
 		&"raze":
@@ -143,6 +145,10 @@ func _on_event(e: Dictionary) -> void:
 			hud.toast("진화! 「%s」" % Powers.DEFS[e.id].name, Color("#F2C94C"))
 			hud.refresh_powers()
 			Sfx.play(&"chime", 1.0, 1.5)
+		&"relic":
+			var r: Dictionary = Powers.RELICS[e.id]
+			hud.toast("유물 「%s」: %s" % [r.name, r.text], Color("#F2C94C"))
+			hud.refresh_powers()
 		&"sacred":
 			_tip(&"sacred", "성지가 생겼습니다: 안에서 체력이 빨리 차고, 천막이 서지 못하고, 섬사람이 늘어납니다", Style.SPROUT)
 		&"dahan":

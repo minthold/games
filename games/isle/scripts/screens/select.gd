@@ -27,7 +27,27 @@ func _ready() -> void:
 	_spacer(col)
 	var bottom := _row(col)
 	_button(bottom, Art.ICON_HOME, "뒤로", Game.goto.bind(&"title"), 400)
+	_button(bottom, Art.ICON_HELP, "하는 법", _open_guide.bind("닫기", Callable()), 400)
 	first.grab_focus.call_deferred()
+	if OS.get_cmdline_user_args().has("guide"):
+		_open_guide("시작", Callable())
+
+
+## 처음이면 「하는 법」을 보고 나서 판을 연다
+func _start_run() -> void:
+	if Game.needs_guide():
+		_open_guide("시작", func() -> void:
+			Game.set_guided()
+			Game.goto(&"run"))
+	else:
+		Game.goto(&"run")
+
+
+func _open_guide(button_text: String, then: Callable) -> void:
+	var g := Guide.new(button_text)
+	if then.is_valid():
+		g.closed.connect(then)
+	add_child(g)
 
 
 func _process(delta: float) -> void:
@@ -50,7 +70,7 @@ func _card(id: StringName) -> Button:
 	b.pressed.connect(func() -> void:
 		Sfx.play(&"click")
 		Game.pick_spirit(id)
-		Game.goto(&"run"))
+		_start_run())
 	b.focus_entered.connect(func() -> void: Sfx.play(&"click", 0.4, 1.4))
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)

@@ -123,7 +123,83 @@ const DEFS := {
 		cd = 4.0, dmg = 14.0, r = 2.8, n = 1, n_lv = 0, r_lv = 0.3, life = 4.0, range = 9.0,
 		desc = "적이 몰린 곳에 타오르는 어둠을 드리웁니다(초당 피해)",
 	},
+	# ── 공용 권능 ──
+	&"ember_ring": {
+		name = "불씨 고리", spirit = &"", shape = &"aura", el = [El.FIRE],
+		cd = 0.5, dmg = 10.0, r = 2.0, n = 0, n_lv = 0, r_lv = 0.3,
+		desc = "몸 둘레에 불씨가 돌며 닿는 적을 태웁니다",
+	},
+	&"hail": {
+		name = "우박", spirit = &"", shape = &"strike", el = [El.WATER, El.AIR],
+		cd = 2.4, dmg = 18.0, r = 1.2, n = 3, n_lv = 1, range = 11.0,
+		desc = "근처 적 %d곳에 우박이 쏟아집니다",
+	},
+	&"wildfire": {
+		name = "들불", spirit = &"", shape = &"zone", el = [El.FIRE, El.PLANT],
+		cd = 5.0, dmg = 14.0, r = 2.2, n = 1, n_lv = 0, r_lv = 0.25, life = 3.5, range = 9.0,
+		desc = "적이 몰린 곳에 들불을 놓습니다(초당 피해)",
+	},
+	&"beast_charge": {
+		name = "짐승 떼", spirit = &"", shape = &"bolt", el = [El.ANIMAL],
+		cd = 1.6, dmg = 16.0, r = 0.8, n = 2, n_lv = 1, pierce = 4, speed = 13.0, aimed = true,
+		desc = "짐승 %d마리가 가까운 적에게 달려들어 꿰뚫고 지나갑니다",
+	},
+	&"vine_lash": {
+		name = "덩굴 채찍", spirit = &"", shape = &"chain", el = [El.PLANT],
+		cd = 1.4, dmg = 12.0, r = 7.0, n = 2, n_lv = 1,
+		desc = "덩굴이 가까운 적을 후려치고 %d번 옮겨 갑니다",
+	},
+	&"sun_bloom": {
+		name = "햇볕 꽃", spirit = &"", shape = &"heal", el = [El.SUN, El.PLANT],
+		cd = 8.0, dmg = 10.0, r = 3.0, n = 0, n_lv = 0,
+		desc = "꽃이 피어 체력을 채우고 둘레 적을 밀어냅니다",
+	},
+	&"moon_shards": {
+		name = "달 조각", spirit = &"", shape = &"bolt", el = [El.MOON, El.AIR],
+		cd = 1.2, dmg = 10.0, r = 0.5, n = 3, n_lv = 1, pierce = 2, speed = 16.0,
+		desc = "달 조각 %d개가 사방으로 흩어집니다",
+	},
+	&"stone_rain": {
+		name = "돌비", spirit = &"", shape = &"strike", el = [El.EARTH],
+		cd = 3.0, dmg = 36.0, r = 2.0, n = 2, n_lv = 1, range = 12.0,
+		desc = "근처 %d곳에 바위가 떨어집니다",
+	},
+	&"whirlpool": {
+		name = "소용돌이", spirit = &"", shape = &"burst", el = [El.WATER],
+		cd = 3.0, dmg = 14.0, r = 3.2, n = 0, n_lv = 0, r_lv = 0.4,
+		desc = "몸 둘레로 물이 휘돌아 적을 밀어냅니다",
+	},
+	&"howl": {
+		name = "울부짖음", spirit = &"", shape = &"pulse", el = [El.ANIMAL, El.MOON],
+		cd = 7.0, dmg = 6.0, r = 5.0, n = 0, n_lv = 0, r_lv = 0.5, root = 1.2,
+		desc = "짐승의 울음이 적을 얼어붙게 하고 공포를 줍니다",
+	},
 	# ── 진화(EVOS로만 나옴) ──
+	&"maelstrom": {
+		name = "큰 소용돌이", spirit = &"", shape = &"bolt", el = [El.WATER, El.WATER, El.AIR], evo = true,
+		cd = 0.5, dmg = 22.0, r = 0.8, n = 3, n_lv = 1, pierce = 99, speed = 17.0, aimed = true,
+		desc = "적을 모두 꿰뚫는 물살 %d발을 쉬지 않고 쏩니다",
+	},
+	&"burning_wood": {
+		name = "불타는 숲", spirit = &"", shape = &"zone", el = [El.PLANT, El.FIRE, El.EARTH], evo = true,
+		cd = 2.2, dmg = 30.0, r = 3.6, n = 1, n_lv = 0, r_lv = 0.3, life = 5.0, range = 10.0,
+		desc = "적이 몰린 곳마다 불타는 숲이 번집니다(초당 피해)",
+	},
+	&"rift": {
+		name = "땅 가르기", spirit = &"", shape = &"aura", el = [El.EARTH, El.EARTH, El.ANIMAL], evo = true,
+		cd = 0.5, dmg = 24.0, r = 3.6, n = 0, n_lv = 0, r_lv = 0.4,
+		desc = "발밑 땅이 갈라져 둘레 적이 크게 다칩니다",
+	},
+	&"night_terror": {
+		name = "밤의 공포", spirit = &"", shape = &"pulse", el = [El.MOON, El.MOON, El.ANIMAL], evo = true,
+		cd = 4.0, dmg = 14.0, r = 9.0, n = 0, n_lv = 0, r_lv = 0.6, root = 2.4,
+		desc = "밤의 물결이 넓게 퍼져 적을 오래 얼리고 공포를 줍니다",
+	},
+	&"jungle_hunt": {
+		name = "밀림의 사냥", spirit = &"", shape = &"chain", el = [El.PLANT, El.ANIMAL, El.ANIMAL], evo = true,
+		cd = 0.8, dmg = 32.0, r = 10.0, n = 6, n_lv = 1,
+		desc = "덩굴과 짐승이 적 사이를 %d번 옮겨 다니며 사냥합니다",
+	},
 	&"sky_wrath": {
 		name = "하늘의 노여움", spirit = &"bolt", shape = &"chain", el = [El.FIRE, El.AIR, El.AIR], evo = true,
 		cd = 0.8, dmg = 40.0, r = 12.0, n = 8, n_lv = 1,
@@ -151,6 +227,25 @@ const DEFS := {
 	},
 }
 
+## 유물(기획서 2.4 보강): 보스·도시를 부수면 3개 가운데 하나. icon: 원소(int) 또는 Icon 종류
+## fx: dmg(피해 +비율) cd(재사용 배수) speed regen taken(받는 피해 배수) fear reach xp magnet hp
+##     island(섬 체력 +) totems(최대 토템 +) place(지금 자리에 토템) people(마을마다 섬사람 +) els(정령 원소마다 +)
+const RELICS := {
+	&"ember_heart": {name = "불씨 심장", icon = El.FIRE, text = "모든 권능 피해 +20%", fx = {dmg = 0.2}},
+	&"tide_pearl": {name = "물결 진주", icon = El.WATER, text = "권능 재사용 -12%", fx = {cd = 0.88}},
+	&"swift_feather": {name = "바람 깃털", icon = El.AIR, text = "이동 속도 +12%", fx = {speed = 0.12}},
+	&"old_root": {name = "오래된 뿌리", icon = El.PLANT, text = "초당 체력 회복 +1.5", fx = {regen = 1.5}},
+	&"stone_skin": {name = "돌 껍질", icon = El.EARTH, text = "받는 피해 -20%", fx = {taken = 0.8}},
+	&"moon_mirror": {name = "달 거울", icon = El.MOON, text = "얻는 공포 +30%", fx = {fear = 0.3}},
+	&"long_vine": {name = "긴 덩굴", icon = El.PLANT, text = "권능 사거리 +20%", fx = {reach = 0.2}},
+	&"star_seed": {name = "별 씨앗", icon = El.SUN, text = "얻는 경험치 +25%", fx = {xp = 0.25}},
+	&"lodestone": {name = "자석 돌", icon = &"orb", text = "빛 구슬을 훨씬 멀리서 당깁니다", fx = {magnet = 3.0}},
+	&"spirit_drum": {name = "정령 북", icon = &"heart", text = "최대 체력 +40", fx = {hp = 40.0}},
+	&"guardian_mask": {name = "지킴이 탈", icon = &"villager", text = "마을마다 섬사람 +1, 섬 체력 +5", fx = {people = 1, island = 5}},
+	&"twin_totem": {name = "쌍둥이 토템", icon = &"totem", text = "지금 자리에 토템, 최대 토템 +2", fx = {totems = 2, place = 1}},
+	&"prism": {name = "무지개 조각", icon = &"relic", text = "정령의 원소마다 +1 (내재 권능에 보탬)", fx = {els = 1}},
+}
+
 ## 진화: a가 최대 레벨이고 짝 b를 가지면 레벨업 카드에 나온다. a 자리를 to가 차지한다.
 const EVOS: Array[Dictionary] = [
 	{a = &"bolt_chain", b = &"storm_herald", to = &"sky_wrath"},
@@ -158,6 +253,11 @@ const EVOS: Array[Dictionary] = [
 	{a = &"stone_fist", b = &"mountain_wall", to = &"landslide"},
 	{a = &"shade_blade", b = &"shade_hunt", to = &"nightmare_blade"},
 	{a = &"sun_flare", b = &"gale", to = &"firestorm"},
+	{a = &"tide_shot", b = &"whirlpool", to = &"maelstrom"},
+	{a = &"thorns", b = &"wildfire", to = &"burning_wood"},
+	{a = &"quake", b = &"stone_rain", to = &"rift"},
+	{a = &"moon_dread", b = &"howl", to = &"night_terror"},
+	{a = &"vine_lash", b = &"beast_charge", to = &"jungle_hunt"},
 ]
 
 ## 정령(기획서 4장). fx: 내재 권능 단계가 열리면 붙는 효과

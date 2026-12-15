@@ -1,15 +1,19 @@
 class_name LevelUpPanel
 extends Control
 ## 레벨업 카드 3장(기획서 2.4). 판은 멈춘다. 마우스·터치·1/2/3·패드로 고른다.
+## 원소가 붙은 카드는 다음 내재 권능 단계까지 얼마나 가까워지는지 보여 준다.
 
 signal picked(i: int)
 
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
 	&"element": "깨달음", &"evolve": "진화", &"vigor": "정령의 숨", &"magnet": "끌어당김",
+	&"relic": "유물", &"hone": "권능 단련",
 }
+const GOLD := Color("#F2C94C")
 
 var _row: HBoxContainer
+var _title: Label
 var _buttons: Array[Button] = []
 
 
@@ -24,12 +28,8 @@ func _init() -> void:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override(&"separation", 48)
 	add_child(col)
-	var title := Label.new()
-	title.text = "레벨 업! 하나를 고르세요"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override(&"font", Style.bold())
-	title.add_theme_font_size_override(&"font_size", Style.HEADLINE)
-	col.add_child(title)
+	_title = _text("", Style.HEADLINE, Style.IVORY)
+	col.add_child(_title)
 	_row = HBoxContainer.new()
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_row.add_theme_constant_override(&"separation", Style.GAP)
@@ -40,6 +40,9 @@ func show_choices(sim: Sim) -> void:
 	for b in _buttons:
 		b.queue_free()
 	_buttons.clear()
+	var offer: bool = not sim.choices.is_empty() and sim.choices[0].get("offer", false)
+	_title.text = "유물! 하나를 고르세요" if offer else "레벨 업! 하나를 고르세요"
+	_title.add_theme_color_override(&"font_color", GOLD if offer else Style.IVORY)
 	for i in sim.choices.size():
 		var b := _card(sim, sim.choices[i], i)
 		_row.add_child(b)
@@ -54,6 +57,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	var name := ""
 	var desc := ""
 	var els: Array = []
+	var icon: Variant = &"orb"
 	match c.type:
 		&"power":
 			var d: Dictionary = Powers.DEFS[c.id]
@@ -67,7 +71,8 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			var lv := sim.power_level(c.id)
 			name = "%s Lv%d" % [d.name, lv + 1]
 			desc = "피해 +30%, 재사용 -7%\n" + Powers.describe(c.id, lv + 1)
-			els = d.el
+			icon = d.el[0]
+			color = Powers.EL_COLORS[d.el[0]]
 		&"evolve":
 			var d: Dictionary = Powers.DEFS[c.id]
 			name = d.name
@@ -75,22 +80,36 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			els = d.el
 		&"totem":
 			name = "존재 토템"
-			desc = "지금 자리에 토템을 세웁니다\n둘레 적 피해 +25%, 탐험가가 정착하지 못함\n한 지역에 둘이면 성지"
+			desc = "지금 자리에 토템을 세웁니다\n둘레 적 피해 +25%, 천막이 서지 못함\n한 땅에 둘이면 성지"
+			icon = &"totem"
 		&"element":
 			name = "%s의 깨달음" % Powers.EL_NAMES[c.el]
-			desc = "%s 원소 +1\n내재 권능 단계에 보탭니다" % Powers.EL_NAMES[c.el]
+			desc = "%s 원소 +1" % Powers.EL_NAMES[c.el]
 			els = [c.el]
 		&"vigor":
 			name = "정령의 숨"
 			desc = "최대 체력 +20, 모두 회복"
 			color = Style.SPROUT
+			icon = &"heart"
 		&"magnet":
 			name = "끌어당김"
-			desc = "에너지 구슬을 더 멀리서 당깁니다"
+			desc = "빛 구슬을 더 멀리서 당깁니다"
+		&"hone":
+			name = "권능 단련"
+			desc = "모든 권능 피해 +%d%%" % int(Sim.HONE * 100)
+			color = Style.EMBER
+			icon = &"ravage"
+		&"relic":
+			var r: Dictionary = Powers.RELICS[c.id]
+			name = r.name
+			desc = r.text
+			color = GOLD
+			icon = r.icon
 	if not els.is_empty():
 		color = Powers.EL_COLORS[els[0]]
+		icon = els[0]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(480, 600)
+	b.custom_minimum_size = Vector2(480, 640)
 	b.focus_mode = Control.FOCUS_ALL
 	b.add_theme_stylebox_override(&"normal", Style.box(Color(color.darkened(0.6), 0.95), 28, color, 4, 12))
 	b.add_theme_stylebox_override(&"hover", Style.box(Color(color.darkened(0.45), 0.98), 28, Style.IVORY, 6, 16))
@@ -101,34 +120,78 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		picked.emit(i))
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 32
-	v.offset_right = -32
-	v.offset_top = 32
-	v.offset_bottom = -32
-	v.add_theme_constant_override(&"separation", 24)
+	v.offset_left = 28
+	v.offset_right = -28
+	v.offset_top = 24
+	v.offset_bottom = -24
+	v.add_theme_constant_override(&"separation", 14)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	v.add_child(_text("%d  %s" % [i + 1, KIND_TEXT[c.type]], Style.BODY - 4, Color(color.lightened(0.3), 1.0)))
-	var n := _text(name, Style.HEADLINE, Style.IVORY)
+	v.add_child(_text("%d  %s" % [i + 1, KIND_TEXT[c.type]], Style.BODY - 8, Color(color.lightened(0.3), 1.0)))
+	var big := Icon.make(icon, 112, GOLD if c.type == &"relic" and not (icon is int) else Color(0, 0, 0, 0))
+	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(big)
+	var n := _text(name, Style.HEADLINE - 8, Style.IVORY)
 	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(n)
 	if not els.is_empty():
 		var chips := HBoxContainer.new()
 		chips.alignment = BoxContainer.ALIGNMENT_CENTER
-		chips.add_theme_constant_override(&"separation", 12)
+		chips.add_theme_constant_override(&"separation", 14)
 		chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for e: int in els:
-			var chip := PanelContainer.new()
-			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			chip.add_theme_stylebox_override(&"panel", Style.box(Color(Powers.EL_COLORS[e].darkened(0.4), 1), 24, Powers.EL_COLORS[e], 3))
-			chip.add_child(_text("  %s  " % Powers.EL_NAMES[e], Style.BODY - 4, Style.IVORY))
-			chips.add_child(chip)
+			chips.add_child(Icon.make(e, 44))
+			chips.add_child(_text(Powers.EL_NAMES[e], 30, Powers.EL_COLORS[e].lightened(0.3)))
 		v.add_child(chips)
-	var d_label := _text(desc, Style.BODY - 4, Color(Style.IVORY, 0.9))
+	var d_label := _text(desc, 32, Color(Style.IVORY, 0.9))
 	d_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(d_label)
+	var hint := _hint(sim, els)
+	if hint:
+		v.add_child(hint)
 	return b
+
+
+## 원소 카드: 다음 내재 권능 단계를 여는지, 얼마나 남는지
+func _hint(sim: Sim, els: Array) -> Control:
+	if els.is_empty():
+		return null
+	var now := sim.innate_gap()
+	if now.is_empty():
+		return null
+	var helps := false
+	for e: int in els:
+		if now.missing.has(e):
+			helps = true
+	if not helps:
+		return null
+	var after := sim.innate_gap(els)
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var opens: bool = after.missing.is_empty()
+	var tint := GOLD if opens else Style.SPIRIT
+	panel.add_theme_stylebox_override(&"panel", Style.box(Color(0, 0, 0, 0.35), 16, tint, 3))
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override(&"separation", 2)
+	panel.add_child(col)
+	if opens:
+		col.add_child(_text("내재 권능 %d단계가 깨어납니다!" % now.tier, 28, GOLD))
+	else:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override(&"separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(_text("내재 %d단계까지" % now.tier, 26, tint))
+		for e: int in after.missing:
+			row.add_child(Icon.make(e, 30))
+			row.add_child(_text("%d" % after.missing[e], 26, Style.IVORY))
+		col.add_child(row)
+	var fx := _text(now.text, 24, Color(Style.IVORY, 0.8))
+	fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(fx)
+	return panel
 
 
 func _text(t: String, size: int, color: Color) -> Label:

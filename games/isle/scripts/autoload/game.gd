@@ -63,6 +63,16 @@ func needs_coach() -> bool:
 	return OS.get_cmdline_user_args().has("coach") or not _save.get_value("run", "coached", false)
 
 
+## 처음 판 앞에 「하는 법」 그림 안내를 볼 차례인가
+func needs_guide() -> bool:
+	return not _save.get_value("run", "guided", false)
+
+
+func set_guided() -> void:
+	_save.set_value("run", "guided", true)
+	_save.save(SAVE_PATH)
+
+
 func set_coached() -> void:
 	_save.set_value("run", "coached", true)
 	_save.save(SAVE_PATH)
