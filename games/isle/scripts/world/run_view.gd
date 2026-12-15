@@ -14,6 +14,7 @@ var _settlements := {}
 var _chests := {}
 var _totem_mesh: ArrayMesh
 var _orbs: MultiMesh
+var _trail: MultiMesh
 var _projs: MultiMesh
 var _zone_nodes: Array[Node3D] = []
 var _settle_mat: StandardMaterial3D
@@ -51,6 +52,7 @@ func _init(sim_in: Sim) -> void:
 	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	orb_mat.vertex_color_use_as_albedo = true
 	_orbs = _multimesh(Meshes.ball(0.18, 4), orb_mat, true)
+	_trail = _multimesh(Meshes.cyl(Sim.RIVER_R, Sim.RIVER_R, 0.05, 12), _glow(Color("#3D9FE0"), 0.9, 0.3))
 	var bolt := CapsuleMesh.new()
 	bolt.radius = 0.12
 	bolt.height = 0.9
@@ -297,6 +299,10 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_villages()
 	_draw_orbs()
 	_draw_projs()
+	_draw_trail()
+	_spirit.scale = Vector3.ONE * (1.0 + 0.2 * sim.stand / Sim.EARTH_STAND_MAX)
+	if sim.veil > 0.0:
+		_spirit_mat.albedo_color = Color(0.5, 0.35, 1.2)
 	fx.update(delta)
 
 
@@ -339,6 +345,17 @@ func _restage(node: Node3D, stage: int) -> void:
 	node.set_meta(&"stage", stage)
 	(node.get_node(^"Body") as MeshInstance3D).mesh = Meshes.settlement(stage)
 	_puff(node.position, Color("#E8DCC0"), 1.0 + stage)
+
+
+func _draw_trail() -> void:
+	var n := sim.trail.size()
+	if _trail.instance_count < n:
+		_trail.instance_count = Sim.RIVER_MAX + 4
+	for i in n:
+		var w: Dictionary = sim.trail[i]
+		var k := clampf(w.life / 1.0, 0.3, 1.0)
+		_trail.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(k, 1, k)), Vector3(w.at.x, 0.06, w.at.y)))
+	_trail.visible_instance_count = n
 
 
 func _draw_orbs() -> void:
@@ -420,6 +437,16 @@ func _on_event(e: Dictionary) -> void:
 			world.shake(1.0)
 			_ring(e.at, 8.0, Color("#E0B04A"))
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#E0B04A"), 60, 0.5, 7.0, 0.9)
+		&"overcharge":
+			world.shake(0.3)
+			_ring(e.at, Sim.BOLT_NOVA_R, Color("#9FEFF5"))
+			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#9FEFF5"), 30, 0.3, 6.0, 0.5)
+		&"earth_slam":
+			world.shake(0.4)
+			_ring(e.at, e.r, Color("#D9A85B"))
+			fx.burst(Vector3(e.at.x, 0.4, e.at.y), Color("#8A6A44"), 26, 0.35, 6.0, 0.5)
+		&"quake":
+			_ring(e.at, e.r, Color("#D9A85B"))
 		&"dash":
 			fx.burst(Vector3(e.at.x, 0.8, e.at.y), sim.spirit.color, 16, 0.2, 4.0, 0.35)
 		&"hurt":
