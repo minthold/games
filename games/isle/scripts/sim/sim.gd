@@ -38,6 +38,8 @@ const FEAR_CARDS := {
 const VILLAGE_R := 4.0
 ## 성지(한 지역 토템 2개) 안에서 정령 초당 회복
 const SACRED_REGEN := 2.5
+## 「권능 단련」 카드: 모든 권능 피해 +
+const HONE := 0.08
 
 var rng := RandomNumberGenerator.new()
 var island: Island
@@ -135,6 +137,15 @@ var cards_played := 0
 var skip_build := 0
 var evolved := 0
 var _card_rng := RandomNumberGenerator.new()
+## 유물(보스·도시를 부수면 3개 가운데 하나, 레벨업 카드로도 가끔)
+var relics: Array[StringName] = []
+var relic_offers := 0
+var max_totems := MAX_TOTEMS
+var cd_relic := 1.0
+var regen_relic := 0.0
+var taken_relic := 1.0
+var xp_mult := 1.0
+var _xp_carry := 0.0
 
 
 func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500) -> void:
@@ -258,10 +269,10 @@ func in_blight() -> bool:
 
 func _take_contact() -> void:
 	var holy := in_sacred()
-	hp = minf(max_hp, hp + (REGEN + innate_regen + (SACRED_REGEN if holy else 0.0)) * TICK)
+	hp = minf(max_hp, hp + (REGEN + innate_regen + regen_relic + (SACRED_REGEN if holy else 0.0)) * TICK)
 	if enemies.contact_dps <= 0.0:
 		return
-	var dps: float = minf(enemies.contact_dps, 22.0) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0)
+	var dps: float = minf(enemies.contact_dps, 22.0) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0) * taken_relic
 	if holy:
 		dps *= spirit.get("sacred_guard", 1.0)
 	hp -= dps * TICK
@@ -535,7 +546,7 @@ func _run_powers() -> void:
 			continue
 		var id: StringName = p.id
 		var d: Dictionary = Powers.DEFS[id]
-		p.cd = Powers.level_value(id, &"cd", p.lv) * spirit.cd_mult
+		p.cd = Powers.level_value(id, &"cd", p.lv) * spirit.cd_mult * cd_relic
 		var dmg := Powers.level_value(id, &"dmg", p.lv)
 		var r := Powers.level_value(id, &"r", p.lv)
 		var n := int(Powers.level_value(id, &"n", p.lv))
@@ -553,7 +564,7 @@ func _run_powers() -> void:
 			&"bolt":
 				_bolts(dmg, n, d.pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0))
 			&"zone":
-				_zone(dmg, r, d.life, d.range * reach_mult)
+				_zone(id, dmg, r, d.life, d.range * reach_mult)
 			&"aura":
 				_hit_area(pos, r, dmg * p.cd)
 			&"pulse":
@@ -631,11 +642,11 @@ func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread :
 		proj_last.append(-1)
 
 
-func _zone(dps: float, r: float, life: float, reach: float) -> void:
+func _zone(id: StringName, dps: float, r: float, life: float, reach: float) -> void:
 	var e := enemies.nearest(pos, reach)
 	var at := enemies.pos[e] if e >= 0 else pos + facing * 3.0
 	zones.append({pos = at, r = r, dps = dps, life = life})
-	events.append({type = &"zone", at = at, r = r, life = life})
+	events.append({type = &"zone", at = at, r = r, life = life, id = id})
 
 
 func _pulse(dmg: float, r: float, root_s: float) -> void:
@@ -763,6 +774,7 @@ func _sweep() -> void:
 		if int(d.z) == EnemySim.Kind.BOSS:
 			fear += 6.0 * fear_mult
 			boss_kills += 1
+			_offer_relic()
 			events.append({type = &"boss_down", at = Vector2(d.x, d.y)})
 		kills += 1
 		fear += 0.005 * fear_mult
@@ -773,6 +785,8 @@ func _sweep() -> void:
 		if s.hp <= 0.0:
 			razed += 1
 			fear += STAGE_FEAR[s.stage] * fear_mult
+			if s.stage == 2:
+				_offer_relic()
 			for k in 3:
 				_drop(s.pos + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), STAGE_XP[s.stage] / 3 + 1)
 			events.append({type = &"raze", id = s.id, at = s.pos, stage = s.stage})
@@ -810,7 +824,10 @@ func _move_orbs() -> void:
 
 
 func _gain(value: int) -> void:
-	xp += value
+	var gained := value * xp_mult + _xp_carry
+	var whole := int(gained)
+	_xp_carry = gained - whole
+	xp += whole
 	while xp >= xp_next:
 		xp -= xp_next
 		level += 1
@@ -912,24 +929,36 @@ func _recount_sacred() -> void:
 
 ## 레벨업 카드 3장(기획서 2.4): 새 권능 · 권능 강화 · 존재 놓기 · 깨달음 · 회복
 func _roll_choices() -> void:
+	choices.clear()
+	var free := _free_relics()
+	if relic_offers > 0 and not free.is_empty():
+		for k in mini(3, free.size()):
+			var j := rng.randi() % free.size()
+			choices.append({type = &"relic", id = free[j], offer = true})
+			free.remove_at(j)
+		return
 	var pool: Array[Dictionary] = []
 	if powers.size() < Powers.SLOTS:
 		for id: StringName in Powers.DEFS:
 			var d: Dictionary = Powers.DEFS[id]
 			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id):
-				pool.append({type = &"power", id = id, weight = 3 if d.spirit == spirit_id else 2})
+				pool.append({type = &"power", id = id, weight = 3 if d.spirit == spirit_id else 1})
 	for p in powers:
 		if p.lv < Powers.MAX_LEVEL:
 			pool.append({type = &"upgrade", id = p.id, weight = 3})
 	for evo: Dictionary in Powers.EVOS:
 		if power_level(evo.a) >= Powers.MAX_LEVEL and power_level(evo.b) > 0:
 			pool.append({type = &"evolve", id = evo.to, from = evo.a, weight = 8})
-	if totems.size() < MAX_TOTEMS:
+	if totems.size() < max_totems:
 		pool.append({type = &"totem", weight = 2})
 	for e: int in spirit.els:
 		pool.append({type = &"element", el = e, weight = 1})
 	pool.append({type = &"vigor", weight = 1})
 	pool.append({type = &"magnet", weight = 1})
+	var growth := pool.any(func(c: Dictionary) -> bool: return c.type in [&"power", &"upgrade", &"evolve"])
+	pool.append({type = &"hone", weight = 1 if growth else 4})
+	if not free.is_empty():
+		pool.append({type = &"relic", id = free[rng.randi() % free.size()], weight = 1 if growth else 5})
 	choices.clear()
 	while choices.size() < 3 and not pool.is_empty():
 		var total := 0
@@ -976,11 +1005,80 @@ func choose(i: int) -> void:
 			hp = max_hp
 		&"magnet":
 			magnet += 1.5
+		&"hone":
+			dmg_bonus += HONE
+		&"relic":
+			_take_relic(c.id)
+			if c.get("offer", false):
+				relic_offers -= 1
 	pending_levelups -= 1
 	choices.clear()
 	if pending_levelups > 0:
 		_roll_choices()
 		events.append({type = &"levelup"})
+
+
+func _free_relics() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for id: StringName in Powers.RELICS:
+		if not relics.has(id):
+			out.append(id)
+	return out
+
+
+func _offer_relic() -> void:
+	if _free_relics().is_empty():
+		return
+	relic_offers += 1
+	pending_levelups += 1
+	if choices.is_empty():
+		_roll_choices()
+		events.append({type = &"levelup"})
+
+
+func _take_relic(id: StringName) -> void:
+	relics.append(id)
+	var fx: Dictionary = Powers.RELICS[id].fx
+	dmg_bonus += fx.get("dmg", 0.0)
+	cd_relic *= fx.get("cd", 1.0)
+	speed_bonus += fx.get("speed", 0.0)
+	regen_relic += fx.get("regen", 0.0)
+	taken_relic *= fx.get("taken", 1.0)
+	fear_mult += fx.get("fear", 0.0)
+	reach_mult += fx.get("reach", 0.0)
+	xp_mult += fx.get("xp", 0.0)
+	magnet += fx.get("magnet", 0.0)
+	var more_hp: float = fx.get("hp", 0.0)
+	max_hp += more_hp
+	hp += more_hp
+	island_hp += int(fx.get("island", 0))
+	max_totems += int(fx.get("totems", 0))
+	for v in villages:
+		v.people += int(fx.get("people", 0))
+	if fx.has("place"):
+		totems.append(pos)
+		events.append({type = &"totem", at = pos})
+		_recount_sacred()
+	if fx.has("els"):
+		for e: int in spirit.els:
+			bonus_el[e] += int(fx.els)
+		_recount_elements()
+	events.append({type = &"relic", id = id})
+
+
+## 다음 내재 권능 단계까지 모자란 원소. add: 카드로 얻을 원소들. 다 열렸으면 빈 사전.
+func innate_gap(add: Array = []) -> Dictionary:
+	var tiers: Array = spirit.innate
+	if innate_tier >= tiers.size():
+		return {}
+	var tier: Dictionary = tiers[innate_tier]
+	var need: Dictionary = tier.need
+	var missing := {}
+	for e: int in need:
+		var have: int = elements[e] + add.count(e)
+		if have < need[e]:
+			missing[e] = need[e] - have
+	return {tier = innate_tier + 1, missing = missing, need = need, text = tier.text}
 
 
 # ── 점수 ──────────────────────────────────────────────
@@ -996,6 +1094,7 @@ func score_parts() -> Array[Array]:
 		["공포 단계", fear_stage, fear_stage * 300],
 		["살린 섬사람", alive(), alive() * 60],
 		["진화", evolved, evolved * 200],
+		["유물", relics.size(), relics.size() * 100],
 		["남은 섬 체력", maxi(island_hp, 0), maxi(island_hp, 0) * 50],
 	]
 	if won:

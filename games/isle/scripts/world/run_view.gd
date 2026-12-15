@@ -345,14 +345,14 @@ func _on_event(e: Dictionary) -> void:
 		&"burst":
 			_ring(e.at, e.r, e.color)
 		&"strike":
-			var color := Powers.EL_COLORS[Powers.El.SUN] if e.id == &"sun_flare" else SPARK
+			var color := _power_color(e.id)
 			_sky_bolt(e.at, color)
 			_ring(e.at, e.r, color)
 		&"lightning":
 			_sky_bolt(e.at, Color("#D9F7FF"))
 			_ring(e.at, 1.6, Color("#D9F7FF"))
 		&"zone":
-			_thorns(e.at, e.r, e.life)
+			_thorns(e.at, e.r, e.life, _power_color(e.id))
 		&"raze":
 			var node: Node3D = _settlements.get(e.id)
 			if node:
@@ -469,7 +469,15 @@ func _ring(at: Vector2, r: float, color: Color) -> void:
 	tw.tween_callback(mi.queue_free)
 
 
-func _thorns(at: Vector2, r: float, life: float) -> void:
+## 벼락걸음 권능은 번개 빛, 나머지는 첫 원소 빛
+func _power_color(id: StringName) -> Color:
+	var d: Dictionary = Powers.DEFS.get(id, {})
+	if d.is_empty() or d.spirit == &"bolt":
+		return SPARK
+	return Powers.EL_COLORS[d.el[0]]
+
+
+func _thorns(at: Vector2, r: float, life: float, color: Color) -> void:
 	var node := Node3D.new()
 	node.position = Vector3(at.x, 0, at.y)
 	add_child(node)
@@ -481,10 +489,10 @@ func _thorns(at: Vector2, r: float, life: float) -> void:
 	disc.rings = 1
 	var base := MeshInstance3D.new()
 	base.mesh = disc
-	base.material_override = _glow(Powers.EL_COLORS[Powers.El.PLANT], 0.8, 0.35)
+	base.material_override = _glow(color, 0.8, 0.35)
 	base.position.y = 0.05
 	node.add_child(base)
-	var spike_mat := _glow(Color("#9BD46A"), 1.4)
+	var spike_mat := _glow(color.lightened(0.3), 1.4)
 	for i in 10:
 		var a := randf() * TAU
 		var d := sqrt(randf()) * r * 0.9
