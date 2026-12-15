@@ -16,6 +16,8 @@ var _settlements := {}
 var _chests := {}
 var _sites := {}
 var _escort: Node3D
+var _sprouts := {}
+var _warriors: Array[Node3D] = []
 var _totem_mesh: ArrayMesh
 var _orbs: MultiMesh
 var _trail: MultiMesh
@@ -186,6 +188,10 @@ const SPIRIT_LOOKS := {
 	&"river": {model = "animals/SeaOtter.glb", scale = 0.62},
 	&"earth": {model = "animals/SunBear.glb", scale = 0.7},
 	&"shade": {model = "animals/BlackWolf.glb", scale = 0.62},
+	&"green": {model = "animals/Boar.glb", scale = 0.62},
+	&"thunder": {model = "animals/SacredIbis.glb", scale = 0.62},
+	&"ocean": {model = "animals/Axolotl.glb", scale = 0.7},
+	&"dream": {model = "animals/Owl.glb", scale = 0.62},
 }
 
 
@@ -407,6 +413,7 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_shards()
 	_draw_sites()
 	_draw_trail()
+	_draw_spirit_extras()
 	_draw_orbits()
 	_draw_auras()
 	_draw_zones(delta)
@@ -534,6 +541,51 @@ func _draw_trail() -> void:
 		var k := clampf(w.life / 1.0, 0.3, 1.0)
 		_trail.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(k, 1, k)), Vector3(w.at.x, 0.06, w.at.y)))
 	_trail.visible_instance_count = n
+
+
+## 새 정령 조작: 싹(푸른 숲), 섬사람 전사(천둥), 해안 빛(바다), 악몽 고리(꿈)
+func _draw_spirit_extras() -> void:
+	var live := {}
+	for s: Dictionary in sim.sprouts:
+		live[s.id] = true
+		var node: Node3D = _sprouts.get(s.id)
+		if node == null:
+			node = Models.spawn("nature/Bush_Common.gltf")
+			node.position = Vector3(s.at.x, 0, s.at.y)
+			node.scale = Vector3.ONE * 0.2
+			add_child(node)
+			_sprouts[s.id] = node
+		var k: float = clampf(s.life / 1.5, 0.0, 1.0) * clampf((Sim.GREEN_SPROUT_LIFE - s.life) * 3.0, 0.2, 1.0)
+		node.scale = Vector3.ONE * 0.8 * k
+		fx.glow(&"rune", Vector3(s.at.x, 0.07, s.at.y), Color(sim.spirit.color, 0.45 * k), Sim.GREEN_SPROUT_R * 2.2, SpriteFx.Face.GROUND, Vector3.ZERO, _time * 0.6 + s.id)
+	for id: int in _sprouts.keys():
+		if not live.has(id):
+			_puff((_sprouts[id] as Node3D).position, Color("#9BD46A"), 1.2)
+			_sprouts[id].queue_free()
+			_sprouts.erase(id)
+	while _warriors.size() < sim.warriors:
+		var w := _islander(_warriors.size())
+		w.scale = Vector3.ONE * 1.3
+		w.position = _spirit.position
+		var ap := w.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap and ap.has_animation(&"walk"):
+			ap.play(&"walk")
+		add_child(w)
+		_warriors.append(w)
+	while _warriors.size() > sim.warriors:
+		_warriors.pop_back().queue_free()
+	for i in _warriors.size():
+		var wp := sim.warrior_pos(i)
+		var target := Vector3(wp.x, 0, wp.y)
+		var w := _warriors[i]
+		var step := target - w.position
+		w.position = w.position.lerp(target, 0.2)
+		if step.length_squared() > 0.0004:
+			w.look_at(w.position - step, Vector3.UP)
+		fx.glow(&"soft", Vector3(wp.x, 0.06, wp.y), Color(sim.spirit.color, 0.3), 1.2, SpriteFx.Face.GROUND)
+	if sim.coastal:
+		var p := Vector3(sim.pos.x, 0.08, sim.pos.y)
+		fx.glow(&"ring", p, Color(sim.spirit.color, 0.55), 3.4, SpriteFx.Face.GROUND, Vector3.ZERO, _time * 1.5)
 
 
 func _draw_orbits() -> void:
@@ -708,6 +760,37 @@ func _on_event(e: Dictionary) -> void:
 			_scorch(e.at, e.r * 0.6)
 		&"quake":
 			_ring(e.at, e.r, Color("#D9A85B"))
+		&"sprout":
+			fx.burst(Vector3(e.at.x, 0.4, e.at.y), Color("#9BD46A"), 8, 0.2, 2.5, 0.5)
+		&"blocked":
+			_ring(e.at, 3.0, Color("#9BD46A"))
+			_puff(Vector3(e.at.x, 0, e.at.y), Color("#9BD46A"), 3.0)
+		&"rally":
+			world.shake(0.25)
+			_ring(e.at, e.r, Color("#E8C547"))
+			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#E8C547"), 18, 0.3, 5.0, 0.5)
+		&"warrior_hit":
+			fx.streak(&"trail", Vector3(e.from.x, 0.9, e.from.y), Vector3(e.at.x, 0.7, e.at.y), Color("#F2E3A0"), 0.6, 0.15)
+			fx.burst(Vector3(e.at.x, 0.7, e.at.y), Color("#F2E3A0"), 4, 0.15, 3.0, 0.3)
+		&"warrior_down":
+			_puff(Vector3(e.at.x, 0, e.at.y), Color("#E8DCC0"), 1.5)
+		&"warriors_back":
+			_ring(e.at, 2.5, Color("#E8C547"))
+		&"ocean_pull":
+			world.shake(0.35)
+			_ring(e.at, e.r, Color("#2BB3A3"))
+			fx.spawn(&"twirl", Vector3(e.at.x, 0.15, e.at.y), Color("#7FE0D4"), e.r * 1.6, 0.6, SpriteFx.Face.GROUND, 0.4, Vector3.ZERO, -8.0)
+			fx.burst(Vector3(e.at.x, 0.6, e.at.y), Color("#7FE0D4"), 24, 0.3, 6.0, 0.6)
+		&"ocean_bite":
+			fx.burst(Vector3(e.at.x, 0.4, e.at.y), Color("#7FE0D4"), 6, 0.25, 4.0, 0.4)
+			fx.spawn(&"ring", Vector3(e.at.x, 0.12, e.at.y), Color("#7FE0D4"), 1.2, 0.35, SpriteFx.Face.GROUND, 2.0)
+		&"dream_blink":
+			_puff(Vector3(e.from.x, 0, e.from.y), Color("#E07BB8"), 2.0)
+			fx.streak(&"trail", Vector3(e.from.x, 0.8, e.from.y), Vector3(e.at.x, 0.8, e.at.y), Color("#F2A8D8"), 1.2, 0.3)
+			_ring(e.at, e.r, Color("#E07BB8"))
+			fx.burst(Vector3(e.at.x, 0.8, e.at.y), Color("#F2A8D8"), 20, 0.3, 5.0, 0.5)
+		&"dread_pulse":
+			_ring(e.at, e.r, Color("#E07BB8"))
 		&"dash":
 			fx.burst(Vector3(e.at.x, 0.8, e.at.y), sim.spirit.color, 12, 0.2, 4.0, 0.35)
 			fx.spawn(&"twirl", Vector3(e.at.x, 0.15, e.at.y), sim.spirit.color, 4.0, 0.4, SpriteFx.Face.GROUND, 1.6, Vector3.ZERO, 6.0)

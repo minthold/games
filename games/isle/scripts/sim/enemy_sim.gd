@@ -40,6 +40,10 @@ var kind := PackedByteArray()
 var goal := PackedVector2Array()
 ## 묶임 남은 초
 var root := PackedFloat32Array()
+## 겁먹은 시간(꿈과 악몽): 남아 있는 동안 정령에게서 도망친다
+var dread := PackedFloat32Array()
+## 이번 틱까지 준 피해 합(정령이 읽고 비운다)
+var dealt := 0.0
 ## 맞은 뒤 반짝임 남은 초(화면용)
 var hit := PackedFloat32Array()
 ## 종류별로 쓰는 값: 궁수 쏘기 남은 초, 보스 종류(0~2)
@@ -74,6 +78,7 @@ func spawn(k: Kind, at: Vector2, hp_scale := 1.0) -> int:
 		hp.resize(cap)
 		kind.resize(cap)
 		root.resize(cap)
+		dread.resize(cap)
 		hit.resize(cap)
 		cd.resize(cap)
 		aux.resize(cap)
@@ -84,6 +89,7 @@ func spawn(k: Kind, at: Vector2, hp_scale := 1.0) -> int:
 	hp[i] = KINDS[k].hp * hp_scale
 	kind[i] = k
 	root[i] = 0.0
+	dread[i] = 0.0
 	hit[i] = 0.0
 	cd[i] = 1.5
 	aux[i] = 0
@@ -113,7 +119,10 @@ func step(dt: float, flow: FlowField, spirit: Vector2, spirit_radius: float) -> 
 			root[i] -= dt
 			continue
 		var d: Vector2
-		if scatter > 0.0 and k != Kind.BOSS:
+		var scared := dread[i] > 0.0
+		if scared:
+			dread[i] -= dt
+		if (scatter > 0.0 or scared) and k != Kind.BOSS:
 			d = -to_spirit.normalized()
 		elif touching:
 			d = Vector2.ZERO
@@ -174,6 +183,7 @@ func damage(i: int, amount: float) -> void:
 	elif kind[i] == Kind.SHIELD and root[i] <= 0.0:
 		amount *= SHIELD_GUARD
 	hp[i] -= amount
+	dealt += amount
 	hit[i] = 0.12
 
 
@@ -201,6 +211,7 @@ func _remove(i: int) -> void:
 		hp[i] = hp[last]
 		kind[i] = kind[last]
 		root[i] = root[last]
+		dread[i] = dread[last]
 		hit[i] = hit[last]
 		cd[i] = cd[last]
 		aux[i] = aux[last]

@@ -141,6 +141,86 @@ const DEFS := {
 		desc = "적이 몰린 곳에 타오르는 어둠을 드리웁니다(초당 피해)",
 	},
 	# ── 공용 권능 ──
+	&"tangle_vines": {
+		name = "얽히는 덩굴", spirit = &"green", shape = &"zone", el = [El.PLANT, El.WATER],
+		cd = 4.0, dmg = 11.0, r = 3.0, n = 1, n_lv = 0, r_lv = 0.3, life = 5.0, range = 7.0,
+		desc = "적이 몰린 곳에 덩굴이 엉켜 자랍니다(초당 피해)",
+	},
+	&"root_snare": {
+		name = "뿌리 올가미", spirit = &"green", shape = &"pulse", el = [El.PLANT, El.EARTH],
+		cd = 5.0, dmg = 8.0, r = 5.0, n = 0, n_lv = 0, r_lv = 0.5, root = 2.2,
+		desc = "땅속 뿌리가 솟아 둘레 적을 붙잡고 공포를 줍니다",
+	},
+	&"thorn_seeds": {
+		name = "가시 씨앗", spirit = &"green", shape = &"orbit", el = [El.PLANT, El.SUN],
+		cd = 0.2, dmg = 14.0, r = 0.9, n = 2, n_lv = 1, dist = 3.0, spin = 2.6,
+		desc = "가시 씨앗 %d개가 몸 둘레를 돌며 적을 찌릅니다",
+	},
+	&"lush_growth": {
+		name = "싱그러운 생장", spirit = &"green", shape = &"heal", el = [El.PLANT, El.SUN, El.WATER],
+		cd = 5.0, dmg = 12.0, r = 3.4, n = 0, n_lv = 0, r_lv = 0.3,
+		desc = "새잎이 돋아 체력을 채우고 둘레 적을 다치게 합니다",
+	},
+	&"thunder_call": {
+		name = "천둥 소리", spirit = &"thunder", shape = &"chain", el = [El.AIR, El.SUN],
+		cd = 1.2, dmg = 13.0, r = 9.0, n = 3, n_lv = 1,
+		desc = "천둥소리가 적 사이를 %d번 울려 퍼집니다",
+	},
+	&"war_march": {
+		name = "진군", spirit = &"thunder", shape = &"strike", el = [El.SUN, El.FIRE],
+		cd = 3.8, dmg = 48.0, r = 2.6, n = 1, n_lv = 0, range = 16.0, settle = true,
+		desc = "섬사람들이 가장 가까운 정착지(없으면 적)로 쳐들어갑니다. 정착지를 맞히면 공포",
+	},
+	&"war_cry": {
+		name = "함성", spirit = &"thunder", shape = &"burst", el = [El.AIR, El.FIRE],
+		cd = 2.8, dmg = 12.0, r = 3.6, n = 0, n_lv = 0, r_lv = 0.5,
+		desc = "함성이 터져 둘레 적을 밀어냅니다",
+	},
+	&"spear_throw": {
+		name = "창 던지기", spirit = &"thunder", shape = &"bolt", el = [El.AIR],
+		cd = 1.4, dmg = 13.0, r = 0.6, n = 2, n_lv = 1, pierce = 2, speed = 18.0,
+		desc = "섬사람 창 %d자루를 던집니다",
+	},
+	&"hungry_grip": {
+		name = "굶주린 손", spirit = &"ocean", shape = &"orbit", el = [El.WATER, El.MOON],
+		cd = 0.2, dmg = 15.0, r = 1.0, n = 2, n_lv = 1, dist = 3.0, spin = -2.6,
+		desc = "바닷물 손 %d개가 몸 둘레를 돌며 적을 움켜쥡니다",
+	},
+	&"drag_under": {
+		name = "물밑으로", spirit = &"ocean", shape = &"strike", el = [El.WATER, El.EARTH],
+		cd = 2.6, dmg = 34.0, r = 1.8, n = 2, n_lv = 1, range = 10.0,
+		desc = "근처 적 %d곳을 물밑으로 끌어내립니다",
+	},
+	&"high_tide": {
+		name = "밀물", spirit = &"ocean", shape = &"zone", el = [El.WATER, El.MOON],
+		cd = 4.2, dmg = 12.0, r = 3.0, n = 1, n_lv = 0, r_lv = 0.3, life = 5.0, range = 8.0,
+		desc = "적이 몰린 곳에 밀물이 차오릅니다(초당 피해)",
+	},
+	&"sea_spray": {
+		name = "물보라", spirit = &"ocean", shape = &"bolt", el = [El.WATER],
+		cd = 1.3, dmg = 12.0, r = 0.7, n = 3, n_lv = 1, pierce = 1, speed = 16.0,
+		desc = "물보라 %d줄기를 흩뿌립니다",
+	},
+	&"nightmare_whisper": {
+		name = "악몽 속삭임", spirit = &"dream", shape = &"pulse", el = [El.MOON, El.AIR],
+		cd = 5.0, dmg = 6.0, r = 6.0, n = 0, n_lv = 0, r_lv = 0.6, root = 1.6,
+		desc = "악몽이 속삭여 둘레 적을 얼어붙게 하고 공포를 줍니다",
+	},
+	&"dream_arrow": {
+		name = "꿈 화살", spirit = &"dream", shape = &"bolt", el = [El.MOON],
+		cd = 1.2, dmg = 14.0, r = 0.6, n = 2, n_lv = 1, pierce = 3, speed = 20.0, aimed = true,
+		desc = "꿈 화살 %d발을 쏩니다",
+	},
+	&"restless_night": {
+		name = "뒤척이는 밤", spirit = &"dream", shape = &"chain", el = [El.MOON, El.AIR],
+		cd = 1.3, dmg = 12.0, r = 9.0, n = 3, n_lv = 1,
+		desc = "뒤척이는 꿈이 적 사이를 %d번 옮겨 다닙니다",
+	},
+	&"dream_haze": {
+		name = "몽롱한 안개", spirit = &"dream", shape = &"aura", el = [El.MOON, El.WATER],
+		cd = 0.5, dmg = 8.0, r = 2.6, n = 0, n_lv = 0, r_lv = 0.4,
+		desc = "몽롱한 안개가 몸을 감싸 둘레 적이 계속 다칩니다",
+	},
 	&"ember_ring": {
 		name = "불씨 고리", spirit = &"", shape = &"aura", el = [El.FIRE],
 		cd = 0.5, dmg = 10.0, r = 2.0, n = 0, n_lv = 0, r_lv = 0.3,
@@ -358,6 +438,26 @@ const DEFS := {
 		cd = 0.6, dmg = 30.0, r = 0.6, n = 4, n_lv = 1, pierce = 5, speed = 22.0, aimed = true,
 		desc = "적을 꿰뚫는 악몽 칼날 %d개를 던집니다",
 	},
+	&"overgrowth": {
+		name = "우거진 밀림", spirit = &"green", shape = &"zone", el = [El.PLANT, El.PLANT, El.EARTH], evo = true,
+		cd = 2.5, dmg = 26.0, r = 4.0, n = 2, n_lv = 1, r_lv = 0.3, life = 6.0, range = 9.0,
+		desc = "적이 몰린 곳 %d군데가 밀림으로 뒤덮입니다(초당 피해)",
+	},
+	&"island_fury": {
+		name = "섬의 분노", spirit = &"thunder", shape = &"chain", el = [El.AIR, El.AIR, El.SUN], evo = true,
+		cd = 0.8, dmg = 38.0, r = 12.0, n = 8, n_lv = 1,
+		desc = "섬 전체가 분노해 천둥이 적 사이를 %d번 튑니다",
+	},
+	&"abyss_maw": {
+		name = "심연의 아가리", spirit = &"ocean", shape = &"orbit", el = [El.WATER, El.WATER, El.MOON], evo = true,
+		cd = 0.2, dmg = 36.0, r = 1.5, n = 4, n_lv = 1, dist = 3.8, spin = -3.2,
+		desc = "심연의 아가리 %d개가 몸 둘레를 돌며 적을 삼킵니다",
+	},
+	&"endless_dream": {
+		name = "끝없는 악몽", spirit = &"dream", shape = &"pulse", el = [El.MOON, El.MOON, El.AIR], evo = true,
+		cd = 3.0, dmg = 20.0, r = 8.0, n = 0, n_lv = 0, r_lv = 0.6, root = 2.4,
+		desc = "끝나지 않는 악몽이 넓게 퍼져 적을 얼리고 공포를 줍니다",
+	},
 	&"firestorm": {
 		name = "불폭풍", spirit = &"", shape = &"strike", el = [El.SUN, El.FIRE, El.AIR], evo = true,
 		cd = 1.6, dmg = 70.0, r = 2.4, n = 5, n_lv = 1, range = 12.0,
@@ -479,6 +579,10 @@ const EVOS: Array[Dictionary] = [
 	{a = &"river_surge", b = &"river_bend", to = &"great_flood"},
 	{a = &"stone_fist", b = &"mountain_wall", to = &"landslide"},
 	{a = &"shade_blade", b = &"shade_hunt", to = &"nightmare_blade"},
+	{a = &"tangle_vines", b = &"root_snare", to = &"overgrowth"},
+	{a = &"thunder_call", b = &"spear_throw", to = &"island_fury"},
+	{a = &"hungry_grip", b = &"high_tide", to = &"abyss_maw"},
+	{a = &"nightmare_whisper", b = &"dream_haze", to = &"endless_dream"},
 	{a = &"sun_flare", b = &"gale", to = &"firestorm"},
 	{a = &"tide_shot", b = &"whirlpool", to = &"maelstrom"},
 	{a = &"thorns", b = &"wildfire", to = &"burning_wood"},
@@ -572,8 +676,76 @@ const SPIRITS := {
 				fx = {cast = {cd = 5.0, kind = &"shadow", dmg = 22.0, r = 5.5, root = 2.0, settle = 60.0}}},
 		],
 	},
+	&"green": {
+		name = "퍼지는 푸른 숲", title = "섬을 뒤덮는 덩굴", color = Color("#5DBB4A"),
+		start = &"tangle_vines", speed = 5.6, hp = 130.0, cd_mult = 1.0, els = [El.PLANT, El.SUN],
+		home = 2, difficulty = 1, play_icon = El.PLANT,
+		dash_name = "가시덤불 도약", dash_text = "Space: 앞으로 뛰며 지나간 길에 싹을 심고 체력 6 회복",
+		play_name = "싹 틔우기", play_text = "2.5초마다 발밑에 싹이 돋아 20초 동안 남습니다. 싹은 둘레 적을 묶고 다치게 하며, 싹 근처 정착지는 자라지 못합니다",
+		rule = "밀림의 정령: 밀림 위에서 권능 재사용 30% 빠름, 싹이 정착지가 자라는 것을 막음",
+		perks = [[&"cd", "밀림 -30%"], [&"build", "싹이 막음"]],
+		innate_name = "넘치는 생장",
+		innate = [
+			{need = {El.PLANT: 2}, text = "초당 체력 회복 +1.5", fx = {regen = 1.5}},
+			{need = {El.PLANT: 3, El.SUN: 1}, text = "6초마다 토템마다 덩굴이 터져 적을 묶음",
+				fx = {cast = {cd = 6.0, kind = &"bloom", dmg = 18.0, r = 4.5, root = 1.5}}},
+			{need = {El.PLANT: 4, El.SUN: 2, El.WATER: 1}, text = "덩굴이 4초마다, 정착지도 부숨",
+				fx = {cast = {cd = 4.0, kind = &"bloom", dmg = 26.0, r = 5.0, root = 2.0, settle = 55.0}}},
+		],
+	},
+	&"thunder": {
+		name = "천둥의 대변자", title = "섬사람과 함께 싸우는 목소리", color = Color("#E8C547"),
+		start = &"thunder_call", speed = 6.0, hp = 115.0, cd_mult = 1.0, els = [El.AIR, El.SUN],
+		difficulty = 2, play_icon = &"villager", fx = {people = 1},
+		dash_name = "함성 돌진", dash_text = "Space: 전사들과 함께 돌진하며 둘레 적을 치고 공포를 줍니다",
+		play_name = "섬사람 전사", play_text = "섬사람 전사 3명이 따라다니며 가까운 적을 칩니다. 피해를 받으면 전사가 쓰러질 수 있고, 섬사람 마을에 들르면 다시 채워집니다",
+		rule = "섬사람의 벗: 마을마다 섬사람 +1, 전사 3명이 따라다님",
+		perks = [[&"villager", "+1"], [&"dmg", "전사 3명"]],
+		innate_name = "전쟁의 부름",
+		innate = [
+			{need = {El.AIR: 2}, text = "이동 속도 +10%", fx = {speed = 0.1}},
+			{need = {El.AIR: 3, El.SUN: 1}, text = "7초마다 토템마다 함성(적을 묶고 공포)",
+				fx = {cast = {cd = 7.0, kind = &"rally", dmg = 20.0, r = 5.0, root = 0.8}}},
+			{need = {El.AIR: 4, El.SUN: 2, El.FIRE: 1}, text = "함성이 5초마다, 정착지도 부숨",
+				fx = {cast = {cd = 5.0, kind = &"rally", dmg = 30.0, r = 5.5, root = 1.0, settle = 65.0}}},
+		],
+	},
+	&"ocean": {
+		name = "바다의 굶주린 손아귀", title = "해안을 삼키는 바다", color = Color("#2BB3A3"),
+		start = &"hungry_grip", speed = 5.6, hp = 125.0, cd_mult = 1.0, els = [El.WATER, El.MOON],
+		difficulty = 2, play_icon = El.WATER,
+		dash_name = "파도 끌기", dash_text = "Space: 둘레 6m 적을 끌어모은 뒤 파도로 덮칩니다",
+		play_name = "굶주린 해안", play_text = "해안 가까이에 있으면 권능 피해 +40%. 1초마다 근처 해안에 선 적을 바다가 물어뜯습니다",
+		rule = "바다의 힘: 해안에서 강하고, 내륙에서는 평범함",
+		perks = [[&"dmg", "해안 +40%"], [&"range", "해안 물기"]],
+		innate_name = "바다의 아가리",
+		innate = [
+			{need = {El.WATER: 2}, text = "받는 피해 15% 줄어듦", fx = {contact = 0.85}},
+			{need = {El.WATER: 3, El.MOON: 1}, text = "6초마다 토템마다 소용돌이",
+				fx = {cast = {cd = 6.0, kind = &"tide", dmg = 24.0, r = 4.5}}},
+			{need = {El.WATER: 4, El.MOON: 2, El.EARTH: 1}, text = "소용돌이가 4초마다, 정착지도 부숨",
+				fx = {cast = {cd = 4.0, kind = &"tide", dmg = 32.0, r = 5.0, settle = 60.0}}},
+		],
+	},
+	&"dream": {
+		name = "꿈과 악몽을 부르는 자", title = "잠든 섬을 걷는 꿈", color = Color("#E07BB8"),
+		start = &"dream_arrow", speed = 5.8, hp = 100.0, cd_mult = 1.0, fear_mult = 1.3, els = [El.MOON, El.AIR],
+		difficulty = 3, play_icon = El.MOON,
+		dash_name = "꿈 걷기", dash_text = "Space: 바라보는 쪽으로 6m 순간이동하고, 그 자리 적이 겁먹고 도망칩니다",
+		play_name = "악몽", play_text = "주는 피해 일부가 공포로 바뀝니다. 4초마다 둘레 적이 겁먹고 2초 동안 도망칩니다",
+		rule = "꿈의 몸: 얻는 공포 30% 많음, 대신 약한 몸",
+		perks = [[&"fear", "+30%"], [&"heart", "약함"]],
+		innate_name = "깨지 않는 잠",
+		innate = [
+			{need = {El.MOON: 2}, text = "받는 피해 20% 줄어듦", fx = {contact = 0.8}},
+			{need = {El.MOON: 3, El.AIR: 1}, text = "7초마다 토템마다 악몽(묶고 공포)",
+				fx = {cast = {cd = 7.0, kind = &"dread", dmg = 12.0, r = 5.5, root = 1.5}}},
+			{need = {El.MOON: 4, El.AIR: 2, El.WATER: 1}, text = "악몽이 4초마다, 정착지도 부숨",
+				fx = {cast = {cd = 4.0, kind = &"dread", dmg = 20.0, r = 6.0, root = 2.0, settle = 55.0}}},
+		],
+	},
 }
-const SPIRIT_ORDER: Array[StringName] = [&"bolt", &"river", &"earth", &"shade"]
+const SPIRIT_ORDER: Array[StringName] = [&"bolt", &"river", &"earth", &"shade", &"green", &"thunder", &"ocean", &"dream"]
 
 
 static func level_value(id: StringName, key: StringName, lv: int) -> float:

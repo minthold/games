@@ -35,6 +35,36 @@ const SHADE_ROOT := 1.5
 const SHADE_VEIL := 1.5
 const SHADE_CRIT := 2.5
 const SHADE_ROOT_FEAR := 0.015
+const GREEN_SPROUT_EVERY := 2.5
+const GREEN_SPROUT_LIFE := 20.0
+const GREEN_SPROUT_MAX := 10
+const GREEN_SPROUT_R := 1.8
+const GREEN_SPROUT_DMG := 8.0
+const GREEN_BLOCK_R := 4.0
+const GREEN_DASH_HEAL := 6.0
+const THUNDER_WARRIORS := 3
+const THUNDER_HIT_EVERY := 0.6
+const THUNDER_HIT_DMG := 11.0
+const THUNDER_REACH := 2.6
+const THUNDER_RING := 1.8
+const THUNDER_FALL := 0.15
+const THUNDER_DASH_R := 3.0
+const THUNDER_DASH_DMG := 25.0
+const OCEAN_COAST := 3.0
+const OCEAN_BOOST := 1.4
+const OCEAN_BITE_DMG := 22.0
+const OCEAN_BITE_R := 12.0
+const OCEAN_PULL_R := 6.0
+const OCEAN_DASH_R := 3.2
+const OCEAN_DASH_DMG := 40.0
+const DREAM_BLINK := 6.0
+const DREAM_BLINK_R := 4.0
+const DREAM_BLINK_DMG := 20.0
+const DREAM_DREAD := 2.0
+const DREAM_PULSE_EVERY := 4.0
+const DREAM_PULSE_R := 5.0
+const DREAM_FEAR_PER_DMG := 0.00025
+const DREAM_VEIL := 0.5
 const RUN_SECONDS := 20.0 * 60.0
 ## 연습 섬: 10분, 쫓는 적 60%·체력 75%, 보스는 5분에 한 번(약하게)
 const PRACTICE_SECONDS := 10.0 * 60.0
@@ -161,6 +191,14 @@ var veil := 0.0
 var _trail_acc := 0.0
 var _quake_acc := 0.0
 var _river_cleanse_cd := 0.0
+var sprouts: Array[Dictionary] = []
+var _sprout_acc := 0.0
+var _sprout_id := 0
+var warriors := 0
+var _warrior_acc := 0.0
+var coastal := false
+var _bite_acc := 0.0
+var _dread_acc := 0.0
 var speed_bonus := 0.0
 var magnet := 3.0
 var dmg_bonus := 0.0
@@ -326,6 +364,8 @@ func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, 
 	dash_charges = dash_max
 	if spirit_in == &"shade":
 		enemies.crit_rooted = SHADE_CRIT
+	if spirit_in == &"thunder":
+		warriors = THUNDER_WARRIORS
 	hp = max_hp
 	bonus_el.resize(Powers.El.size())
 	elements.resize(Powers.El.size())
@@ -337,6 +377,8 @@ func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, 
 	totems.append(pos)
 	_place_villages(seed_value)
 	_recount_sacred()
+	if spirit.has("fx"):
+		_apply_fx(spirit.fx)
 	_add_power(spirit.start)
 	_refill_deck()
 	card_explore = _deck.pop_back()
@@ -425,6 +467,36 @@ func dash() -> bool:
 		&"river":
 			dash_t = DASH_TIME
 			hp = minf(max_hp, hp + RIVER_DASH_HEAL)
+		&"green":
+			dash_t = DASH_TIME
+			hp = minf(max_hp, hp + GREEN_DASH_HEAL)
+		&"thunder":
+			dash_t = DASH_TIME
+			_shock(THUNDER_DASH_R, THUNDER_DASH_DMG * (1.0 + 0.25 * warriors), 1.5, 0.0)
+			fear += 0.2 * fear_mult
+			events.append({type = &"rally", at = pos, r = THUNDER_DASH_R})
+		&"ocean":
+			dash_t = EARTH_SLAM_GUARD
+			dash_dir = Vector2.ZERO
+			for e in enemies.query_circle(pos, OCEAN_PULL_R):
+				if enemies.kind[e] != EnemySim.Kind.BOSS:
+					enemies.pos[e] = enemies.pos[e].lerp(pos, 0.7)
+			_shock(OCEAN_DASH_R, OCEAN_DASH_DMG, 0.0, 0.6)
+			events.append({type = &"ocean_pull", at = pos, r = OCEAN_PULL_R})
+			return true
+		&"dream":
+			var from := pos
+			for k in 12:
+				var p := from + facing * DREAM_BLINK * (k + 1) / 12.0
+				if island.is_land(p):
+					pos = p
+			veil = DREAM_VEIL
+			for e in enemies.query_circle(pos, DREAM_BLINK_R):
+				enemies.damage(e, _power_dmg(DREAM_BLINK_DMG, enemies.pos[e]))
+				enemies.dread[e] = DREAM_DREAD
+			fear += 0.3 * fear_mult
+			events.append({type = &"dream_blink", from = from, at = pos, r = DREAM_BLINK_R})
+			return true
 		_:
 			dash_t = DASH_TIME
 	dash_dir = facing
@@ -879,6 +951,9 @@ func _build(land: int) -> void:
 				here.append(s)
 		here.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.stage < b.stage)
 		for s in here.slice(0, 2):
+			if sprout_near(s.pos, GREEN_BLOCK_R):
+				events.append({type = &"blocked", at = s.pos})
+				continue
 			s.stage += 1
 			s.hp = STAGE_HP[s.stage]
 			events.append({type = &"grow", id = s.id})
@@ -1048,6 +1123,8 @@ func _power_dmg(base: float, at: Vector2) -> float:
 		if tp.distance_squared_to(at) < TOTEM_R * TOTEM_R:
 			m *= 1.25
 			break
+	if coastal:
+		m *= OCEAN_BOOST
 	return base * m
 
 
@@ -1311,6 +1388,100 @@ func _run_style() -> void:
 			if enemies.rooted_kills > 0:
 				fear += SHADE_ROOT_FEAR * enemies.rooted_kills * fear_mult
 				enemies.rooted_kills = 0
+		&"green":
+			_run_sprouts()
+		&"thunder":
+			_run_warriors()
+		&"ocean":
+			if tick_n % 6 == 0:
+				coastal = near_sea(pos, OCEAN_COAST)
+			_bite_acc += TICK
+			if _bite_acc >= 1.0:
+				_bite_acc = 0.0
+				var shown := 0
+				for e in enemies.query_circle(pos, OCEAN_BITE_R):
+					if near_sea(enemies.pos[e], 1.6):
+						enemies.damage(e, _power_dmg(OCEAN_BITE_DMG, enemies.pos[e]))
+						if shown < 6:
+							shown += 1
+							events.append({type = &"ocean_bite", at = enemies.pos[e]})
+		&"dream":
+			fear += enemies.dealt * DREAM_FEAR_PER_DMG * fear_mult
+			_dread_acc += TICK
+			if _dread_acc >= DREAM_PULSE_EVERY:
+				_dread_acc = 0.0
+				for e in enemies.query_circle(pos, DREAM_PULSE_R * reach_mult):
+					enemies.dread[e] = DREAM_DREAD
+				events.append({type = &"dread_pulse", at = pos, r = DREAM_PULSE_R * reach_mult})
+	enemies.dealt = 0.0
+
+
+## 퍼지는 푸른 숲: 싹을 심고, 싹 둘레 적을 묶고 다치게 한다
+func _run_sprouts() -> void:
+	_sprout_acc += TICK
+	if _sprout_acc >= GREEN_SPROUT_EVERY or (dash_t > 0.0 and _sprout_acc >= 0.08):
+		_sprout_acc = 0.0
+		_sprout_id += 1
+		sprouts.append({id = _sprout_id, at = pos, life = GREEN_SPROUT_LIFE})
+		if sprouts.size() > GREEN_SPROUT_MAX:
+			sprouts.pop_front()
+		events.append({type = &"sprout", at = pos})
+	var pulse := tick_n % 15 == 0
+	var i := 0
+	while i < sprouts.size():
+		var s := sprouts[i]
+		s.life -= TICK
+		if s.life <= 0.0:
+			sprouts.remove_at(i)
+			continue
+		if pulse:
+			var d := _power_dmg(GREEN_SPROUT_DMG, s.at)
+			for e in enemies.query_circle(s.at, GREEN_SPROUT_R):
+				enemies.damage(e, d)
+				enemies.root[e] = maxf(enemies.root[e], 0.5)
+		i += 1
+
+
+func sprout_near(p: Vector2, r: float) -> bool:
+	for s in sprouts:
+		if s.at.distance_squared_to(p) < r * r:
+			return true
+	return false
+
+
+## 천둥의 대변자: 섬사람 전사가 정령 둘레를 돌며 가까운 적을 친다
+func warrior_pos(i: int) -> Vector2:
+	return pos + Vector2.from_angle(t * 1.1 + TAU * i / maxf(warriors, 1)) * THUNDER_RING
+
+
+func _run_warriors() -> void:
+	if warriors < THUNDER_WARRIORS:
+		for v in villages:
+			if v.people > 0 and pos.distance_squared_to(v.pos) < VILLAGE_R * VILLAGE_R:
+				warriors = THUNDER_WARRIORS
+				events.append({type = &"warriors_back", at = pos})
+				break
+	if warriors > 0 and enemies.contact_dps > 0.0 and dash_t <= 0.0 and rng.randf() < THUNDER_FALL * TICK:
+		warriors -= 1
+		events.append({type = &"warrior_down", at = warrior_pos(warriors)})
+	_warrior_acc += TICK
+	if _warrior_acc < THUNDER_HIT_EVERY:
+		return
+	_warrior_acc = 0.0
+	for i in warriors:
+		var wp := warrior_pos(i)
+		var e := enemies.nearest(wp, THUNDER_REACH)
+		if e >= 0:
+			enemies.damage(e, _power_dmg(THUNDER_HIT_DMG, enemies.pos[e]))
+			events.append({type = &"warrior_hit", from = wp, at = enemies.pos[e]})
+
+
+## 둘레 8방향 중 하나라도 d 안에 바다가 있나
+func near_sea(p: Vector2, d: float) -> bool:
+	for k in 8:
+		if not island.is_land(p + Vector2.from_angle(TAU * k / 8.0) * d):
+			return true
+	return false
 
 
 ## 정령 조작 게이지(0~1, 화면용)
@@ -1324,6 +1495,14 @@ func style_gauge() -> float:
 			return stand / EARTH_STAND_MAX
 		&"shade":
 			return veil / SHADE_VEIL
+		&"green":
+			return float(sprouts.size()) / GREEN_SPROUT_MAX
+		&"thunder":
+			return float(warriors) / THUNDER_WARRIORS
+		&"ocean":
+			return 1.0 if coastal else 0.0
+		&"dream":
+			return _dread_acc / DREAM_PULSE_EVERY
 	return 0.0
 
 
@@ -1403,6 +1582,7 @@ func _move_projectiles() -> void:
 ## 내재 권능 2단계부터: 존재 토템 둘레에 낙뢰
 const CAST_COLORS := {
 	&"wave": Color("#4FB3E8"), &"quake": Color("#D9A85B"), &"shadow": Color("#9C86E8"),
+	&"bloom": Color("#5DBB4A"), &"rally": Color("#E8C547"), &"tide": Color("#2BB3A3"), &"dread": Color("#E07BB8"),
 }
 
 
@@ -1435,7 +1615,7 @@ func _run_innate() -> void:
 				enemies.damage(e, d)
 				if c.has("root"):
 					enemies.root[e] = c.root
-			if kind == &"shadow":
+			if kind == &"shadow" or kind == &"dread" or kind == &"rally":
 				fear += 0.3 * fear_mult
 			events.append({type = &"burst", at = tp, r = c.r, color = CAST_COLORS[kind]})
 		if c.has("settle"):

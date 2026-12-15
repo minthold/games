@@ -145,6 +145,8 @@ func _on_event(e: Dictionary) -> void:
 			Sfx.play(&"chime", 0.8, 1.2)
 		&"explore":
 			_tip(&"explore", "탐험가(갈색 모자)가 %s에 천막을 세우러 갑니다" % Island.LAND_NAMES[e.land])
+		&"blocked":
+			_tip(&"blocked", "싹이 정착지가 자라는 것을 막았습니다", Style.SPROUT)
 		&"build":
 			_tip(&"build", "건설: %s의 정착지가 커집니다" % Island.LAND_NAMES[e.land], Color("#F2C94C"))
 		&"cards":
@@ -436,7 +438,7 @@ func _build_panel(parent: Control) -> void:
 		h.custom_minimum_size.x = 390
 		h.add_theme_constant_override(&"separation", 12)
 		h.mouse_filter = Control.MOUSE_FILTER_PASS
-		h.tooltip_text = Hud.power_tip(p.id, p.lv)
+		Tips.attach(h, Tips.power_card.bind(p.id, p.lv))
 		var ic := Icon.medal(p.id, 64, color, "", el)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(ic)
@@ -464,7 +466,8 @@ func _build_panel(parent: Control) -> void:
 	info.add_child(row)
 	for id: StringName in sim.relics:
 		var r: Dictionary = Powers.RELICS[id]
-		var ic := Icon.medal(id, 56, Color("#F2C94C"), Powers.relic_tip(id, sim.relics), r.icon)
+		var ic := Icon.medal(id, 56, Color("#F2C94C"), "", r.icon)
+		Tips.attach(ic, Tips.relic_card.bind(id, sim.relics.duplicate()))
 		row.add_child(ic)
 	if not sim.relics.is_empty():
 		var gap := Control.new()
