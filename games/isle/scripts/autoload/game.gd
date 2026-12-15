@@ -15,6 +15,8 @@ const SAVE_PATH := "user://isle.cfg"
 var screen: StringName = &""
 ## 고른 정령(판 시작 때 씀). 시작 인자 spirit=ID 가 있으면 그것.
 var spirit: StringName = &"bolt"
+## 연습 섬으로 할지(처음이면 정령 고르기에서 켜 둔다). 연습 판은 최고 기록에 넣지 않는다.
+var practice := false
 var _save := ConfigFile.new()
 var _seed_rng := RandomNumberGenerator.new()
 

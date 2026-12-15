@@ -5,6 +5,10 @@ extends RefCounted
 
 const TICK := 1.0 / 30.0
 const RUN_SECONDS := 20.0 * 60.0
+## 연습 섬: 10분, 쫓는 적 60%·체력 75%, 보스는 5분에 한 번(약하게)
+const PRACTICE_SECONDS := 10.0 * 60.0
+const PRACTICE_RATE := 0.6
+const PRACTICE_HP := 0.75
 ## 침략 카드 한 바퀴(약탈 → 건설 → 탐험 실행 후 카드가 한 칸씩 밀림)
 const CYCLE := 45.0
 const FIRST_CYCLE := 30.0
@@ -116,6 +120,8 @@ var razed := 0
 var events: Array[Dictionary] = []
 
 var _spawn_acc := 0.0
+var practice := false
+var run_seconds := RUN_SECONDS
 var boss_n := 0
 var boss_kills := 0
 ## 열린 내재 권능 효과(_recount_elements가 채움)
@@ -148,8 +154,10 @@ var xp_mult := 1.0
 var _xp_carry := 0.0
 
 
-func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500) -> void:
+func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, practice_in := false) -> void:
 	rng.seed = seed_value
+	practice = practice_in
+	run_seconds = PRACTICE_SECONDS if practice else RUN_SECONDS
 	island = Island.new(seed_value)
 	flow = FlowField.new(island)
 	enemies = EnemySim.new(island)
@@ -284,7 +292,7 @@ func _take_contact() -> void:
 ## 시간이 갈수록 해안에서 쫓는 적이 늘어난다. 공포 1단계부터 줄어든다.
 func _spawn_chasers() -> void:
 	var minute := t / 60.0
-	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (1.0 - 0.2 * fear_stage)
+	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (1.0 - 0.2 * fear_stage) * (PRACTICE_RATE if practice else 1.0)
 	_spawn_acc += rate * TICK
 	while _spawn_acc >= 1.0:
 		_spawn_acc -= 1.0
@@ -292,13 +300,13 @@ func _spawn_chasers() -> void:
 			continue
 		var brute_chance := clampf((minute - 2.0) * 0.025, 0.0, 0.15)
 		var k := EnemySim.Kind.BRUTE if rng.randf() < brute_chance else EnemySim.Kind.SOLDIER
-		enemies.spawn(k, _ring_point(), 1.0 + minute * 0.15)
+		enemies.spawn(k, _ring_point(), (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0))
 
 
 func _spawn_boss() -> void:
-	if boss_n >= BOSS_TIMES.size() or t < BOSS_TIMES[boss_n]:
+	if boss_n >= (1 if practice else BOSS_TIMES.size()) or t < BOSS_TIMES[boss_n]:
 		return
-	var scale := 1.0 + boss_n * 0.9
+	var scale := (1.0 + boss_n * 0.9) * (0.6 if practice else 1.0)
 	enemies.spawn(EnemySim.Kind.BOSS, _ring_point(), scale)
 	boss_max = EnemySim.KINDS[EnemySim.Kind.BOSS].hp * scale
 	events.append({type = &"boss", n = boss_n, name = BOSS_NAMES[boss_n]})
@@ -1181,7 +1189,7 @@ func _check_end() -> void:
 		result = &"death"
 	elif island_hp <= 0:
 		result = &"blight"
-	elif t >= RUN_SECONDS:
+	elif t >= run_seconds:
 		result = &"survive"
 	if result != &"":
 		events.append({type = &"end", result = result})

@@ -1,6 +1,6 @@
 extends SceneTree
 ## 화면 없이 한 판 돌리기(밸런스 확인). 봇: 가장 가까운 정착지로 가고, 없으면 원을 그리며 돈다. 레벨업은 첫 카드.
-## godot --headless --path games/isle -s tools/sim.gd -- [판 수] [seed]
+## godot --headless --path games/isle -s tools/sim.gd -- [판 수] [seed] [정령] [practice]
 
 
 func _init() -> void:
@@ -8,11 +8,12 @@ func _init() -> void:
 	var runs := int(args[0]) if args.size() > 0 else 3
 	var seed0 := int(args[1]) if args.size() > 1 else 1
 	var spirit := StringName(args[2]) if args.size() > 2 else &"bolt"
+	var practice := args.size() > 3 and args[3] == "practice"
 	print("정령: ", spirit)
 	print("| seed | 결과 | 시간 | 레벨 | 처치 | 부순 정착지 | 공포 | 섬 체력 | 최대 적 | 틱 평균(ms) |")
 	print("|---|---|---|---|---|---|---|---|---|---|")
 	for r in runs:
-		var sim := Sim.new(seed0 + r, spirit)
+		var sim := Sim.new(seed0 + r, spirit, 1500, practice)
 		var peak := 0
 		var us := 0
 		while sim.result == &"":

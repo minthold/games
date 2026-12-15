@@ -28,9 +28,26 @@ func _ready() -> void:
 	var bottom := _row(col)
 	_button(bottom, Art.ICON_HOME, "뒤로", Game.goto.bind(&"title"), 400)
 	_button(bottom, Art.ICON_HELP, "하는 법", _open_guide.bind("닫기", Callable()), 400)
+	if Game.needs_guide():
+		Game.practice = true
+	var practice := Button.new()
+	practice.toggle_mode = true
+	practice.button_pressed = Game.practice
+	practice.custom_minimum_size = Vector2(560, Style.BUTTON_H)
+	practice.add_theme_font_override(&"font", Style.bold())
+	practice.text = _practice_text()
+	practice.toggled.connect(func(on: bool) -> void:
+		Sfx.play(&"click")
+		Game.practice = on
+		practice.text = _practice_text())
+	bottom.add_child(practice)
 	first.grab_focus.call_deferred()
 	if OS.get_cmdline_user_args().has("guide"):
 		_open_guide("시작", Callable())
+
+
+func _practice_text() -> String:
+	return "연습 섬 %s · 10분, 적 적음" % ["켜짐" if Game.practice else "꺼짐"]
 
 
 ## 처음이면 「하는 법」을 보고 나서 판을 연다
@@ -92,6 +109,7 @@ func _card(id: StringName) -> Button:
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(chips)
 	for e: int in sp.els:
+		chips.add_child(Icon.make(e, 40))
 		chips.add_child(_chip(Powers.EL_NAMES[e], Powers.EL_COLORS[e]))
 	chips.add_child(_chip("★".repeat(sp.difficulty) + "☆".repeat(3 - sp.difficulty), Color("#3A4A5C")))
 	_wrap(col, sp.rule, Style.BODY - 12, Style.IVORY)

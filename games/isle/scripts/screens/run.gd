@@ -26,7 +26,7 @@ var _vignette: TextureRect
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var cap := 600 if OS.has_feature("web") else 1500
-	sim = Sim.new(Game.next_seed(), Game.spirit, cap)
+	sim = Sim.new(Game.next_seed(), Game.spirit, cap, Game.practice)
 	view = RunView.new(sim)
 	get_tree().root.get_node("Main").add_child.call_deferred(view)
 	tree_exiting.connect(view.queue_free)
@@ -281,7 +281,7 @@ func _score_burst(col: VBoxContainer) -> void:
 	var note := _label(col, " ", Style.BODY, Style.SPROUT)
 	var score := sim.score()
 	var best := Game.best(sim.spirit_id)
-	var is_best := Game.record(sim.spirit_id, score)
+	var is_best := not sim.practice and Game.record(sim.spirit_id, score)
 	var tw := _end.create_tween()
 	tw.tween_interval(0.6)
 	var running := 0
