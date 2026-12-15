@@ -75,7 +75,7 @@ func _card(id: StringName) -> Button:
 	v.add_theme_constant_override(&"separation", 4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	var icon := Icon.make(u.icon, 52, Color(0, 0, 0, 0), u.text)
+	var icon := Icon.medal(id, 64, Icon.default_color(u.icon), u.text, u.icon)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(icon)

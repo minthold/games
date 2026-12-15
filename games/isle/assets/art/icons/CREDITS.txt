@@ -1,0 +1,11 @@
+Icons from https://game-icons.net, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Source: https://github.com/game-icons/icons
+
+badges: fire
+caro-asercion: barn-owl, boar, ricochet
+darkzaitzev: whirlpool-shuriken
+delapouite: ancient-ruins, aztec-calendar-sun, biceps, bison, bolt-spell-cast, burning-forest, ceremonial-mask, charging-bull, drum, falling-rocks, falling-star, fire-gem, holy-water, invisible, moon-orbit, oyster-pearl, plant-roots, plant-seed, prism, rock-golem, rolling-dices, running-shoe, shinto-shrine-mirror, sparkles, stone-wall, sun-spear, sunflower, sunrise, swamp, tiger-head, totem, tree-roots
+lorc: arrow-cluster, arrowhead, bat-blade, big-wave, book-aura, checked-shield, crescent-blade, crystal-cluster, curling-vines, dust-cloud, earth-crack, eclipse, evil-moon, expanded-rays, falling-boulder, feather, fire-ray, flame-spin, focused-lightning, frostfire, ghost, grim-reaper, heavy-lightning, heavy-thorny-triskelion, hourglass, leaf-swirl, lightning-storm, lightning-tear, locked-chest, magnet, magnet-blast, mailed-fist, meteor-impact, muscle-up, quake-stomp, quicksand, sands-of-time, shadow-grasp, snowflake-2, spark-spirit, spider-web, splashy-stream, sprint, stone-spear, sun-radiations, target-arrows, terror, thorn-helix, thorny-vine, thunder-struck, vine-whip, vortex, water-bolt, wave-crest, wave-strike, waves, whirlwind, wolf-howl
+skoll: siege-ram
+willdabeast: chain-lightning
+zeromancer: heart-plus
