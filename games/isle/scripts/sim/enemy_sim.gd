@@ -38,6 +38,9 @@ var hit := PackedFloat32Array()
 var contact_dps := 0.0
 ## 공포 카드: 남은 초 동안 보스 말고 모두 정령에게서 달아난다
 var scatter := 0.0
+## 일렁그림자: 묶인 적에게 주는 피해 배수, 묶인 채 쓰러진 수(Sim이 가져가며 0으로)
+var crit_rooted := 1.0
+var rooted_kills := 0
 
 ## 균일 격자 공간 해시: 칸마다 첫 적, 적마다 같은 칸 다음 적(-1 = 끝)
 var _head := PackedInt32Array()
@@ -147,6 +150,10 @@ func step(dt: float, flow: FlowField, spirit: Vector2, spirit_radius: float) -> 
 
 
 func damage(i: int, amount: float) -> void:
+	if crit_rooted > 1.0 and root[i] > 0.0:
+		amount *= crit_rooted
+		if hp[i] > 0.0 and hp[i] <= amount:
+			rooted_kills += 1
 	hp[i] -= amount
 	hit[i] = 0.12
 

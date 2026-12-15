@@ -40,6 +40,8 @@ var _fear: ProgressBar
 var _fear_pips: Array[Icon] = []
 var _dash: ProgressBar
 var _dash_icon: Icon
+var _dash_n: Label
+var _style: ProgressBar
 var _slots: HBoxContainer
 var _relics: HBoxContainer
 var _elements: HBoxContainer
@@ -176,14 +178,24 @@ func _build_left() -> void:
 		fear_row.add_child(pip)
 	var dash_row := _hrow(col, 6)
 	dash_row.mouse_filter = Control.MOUSE_FILTER_PASS
-	dash_row.tooltip_text = "대시 (Space · 패드 A): 짧게 돌진, 그동안 피해를 받지 않습니다"
+	dash_row.tooltip_text = "%s (Space · 패드 A)\n%s" % [sim.spirit.dash_name, sim.spirit.dash_text]
 	_dash_icon = Icon.make(&"speed", 30)
 	_dash_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dash_row.add_child(_dash_icon)
 	_dash = _bar(Color("#9FEFF5"), 12)
 	_dash.max_value = Sim.DASH_CD
 	dash_row.add_child(_dash)
-	dash_row.add_child(_label("Space", 22, Color(Style.IVORY, 0.7)))
+	_dash_n = _label("Space", 22, Color(Style.IVORY, 0.7))
+	dash_row.add_child(_dash_n)
+	var style_row := _hrow(col, 6)
+	style_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	style_row.tooltip_text = "%s\n%s" % [sim.spirit.play_name, sim.spirit.play_text]
+	var style_icon := Icon.make(sim.spirit.play_icon, 30)
+	style_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	style_row.add_child(style_icon)
+	_style = _bar(sim.spirit.color, 12)
+	_style.max_value = 1.0
+	style_row.add_child(_style)
 
 
 func _build_cards() -> void:
@@ -442,8 +454,11 @@ func _process(_delta: float) -> void:
 		_boss_bar.value = bh
 		if bh <= 0.0:
 			_boss.visible = false
-	_dash.value = Sim.DASH_CD - sim.dash_cd
-	var ready := sim.dash_cd <= 0.0
+	_dash.value = Sim.DASH_CD if sim.dash_charges >= sim.dash_max else Sim.DASH_CD - sim.dash_cd
+	var ready := sim.dash_charges > 0
+	if sim.dash_max > 1:
+		_dash_n.text = "Space ×%d" % sim.dash_charges
+	_style.value = sim.style_gauge()
 	if _dash_icon.dim == ready:
 		_dash_icon.dim = not ready
 		_dash_icon.queue_redraw()

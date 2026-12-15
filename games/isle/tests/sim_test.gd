@@ -419,7 +419,7 @@ func test_stat_rows_cover_powers_and_relics() -> void:
 
 
 func test_dash_moves_fast_and_has_cooldown() -> void:
-	var sim := Sim.new(3)
+	var sim := Sim.new(3, &"river")
 	var start := sim.pos
 	sim.facing = Vector2.RIGHT
 	assert_bool(sim.dash()).is_true()
@@ -529,3 +529,53 @@ func test_orbs_merge_into_nearest_when_full() -> void:
 	assert_int(sim.orb_val[10]).is_equal(8)
 	assert_int(Sim.orb_tier(8)).is_equal(1)
 	assert_int(Sim.orb_tier(60)).is_equal(3)
+
+
+func test_bolt_dash_has_two_charges_and_charge_bursts() -> void:
+	var sim := Sim.new(3, &"bolt")
+	assert_bool(sim.dash()).is_true()
+	assert_bool(sim.dash()).is_true()
+	assert_bool(sim.dash()).is_false()
+	sim.charge = 99.9
+	sim.prev_pos = sim.pos - Vector2(0.1, 0)
+	sim._run_style()
+	assert_float(sim.charge).is_less(1.0)
+
+
+func test_river_leaves_trail_that_hurts() -> void:
+	var sim := Sim.new(3, &"river")
+	for i in 20:
+		sim.step(Vector2.RIGHT)
+	assert_int(sim.trail.size()).is_greater(1)
+	var at: Vector2 = sim.trail[0].at
+	var e := sim.enemies.spawn(EnemySim.Kind.BRUTE, at)
+	var hp0: float = sim.enemies.hp[e]
+	for i in 16:
+		sim._run_style()
+		sim.tick_n += 1
+	assert_float(sim.enemies.hp[e]).is_less(hp0)
+
+
+func test_earth_stands_firm_and_slams() -> void:
+	var sim := Sim.new(3, &"earth")
+	for i in 60:
+		sim.step(Vector2.ZERO)
+	assert_float(sim.stand).is_greater(1.5)
+	var e := sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(1.0, 0))
+	var start := sim.pos
+	assert_bool(sim.dash()).is_true()
+	assert_float(sim.enemies.pos[e].distance_to(sim.pos)).is_greater(2.5)
+	sim.step(Vector2.ZERO)
+	assert_float(sim.pos.distance_to(start)).is_less(0.01)
+
+
+func test_shade_crits_rooted_and_veils() -> void:
+	var sim := Sim.new(3, &"shade")
+	var e := sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(20, 0))
+	sim.enemies.damage(e, 10.0)
+	var after_plain: float = sim.enemies.hp[e]
+	sim.enemies.root[e] = 1.0
+	sim.enemies.damage(e, 10.0)
+	assert_float(after_plain - sim.enemies.hp[e]).is_equal_approx(25.0, 0.01)
+	sim.dash()
+	assert_float(sim.veil).is_greater(1.0)

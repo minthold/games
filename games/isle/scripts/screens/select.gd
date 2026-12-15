@@ -1,7 +1,7 @@
 extends ScreenBase
 ## 정령 고르기: 정령 카드 4장. 고르면 바로 판을 시작한다.
 
-const CARD := Vector2(410, 640)
+const CARD := Vector2(410, 660)
 
 var _world: IslandView
 var _angle := 0.0
@@ -98,7 +98,7 @@ func _card(id: StringName) -> Button:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override(&"separation", 14)
 	b.add_child(col)
-	var orb := _label(col, "●", 96, Color(color.r * 1.3, color.g * 1.3, color.b * 1.3))
+	var orb := _label(col, "●", 56, Color(color.r * 1.3, color.g * 1.3, color.b * 1.3))
 	orb.add_theme_constant_override(&"outline_size", 18)
 	orb.add_theme_color_override(&"font_outline_color", Color(color, 0.35))
 	_label(col, sp.name, Style.HEADLINE - 8, color.lightened(0.35))
@@ -118,6 +118,11 @@ func _card(id: StringName) -> Button:
 	for p: Array in sp.perks:
 		perks.append([p[0], p[1], sp.rule])
 	col.add_child(Icon.row(perks, 40, Style.BODY - 10))
+	var play_rows: Array = [
+		[&"speed", sp.dash_name, "Space · 패드 A: " + sp.dash_text, ""],
+		[sp.play_icon, sp.play_name, sp.play_text, ""],
+	]
+	col.add_child(Icon.row(play_rows, 36, Style.BODY - 12, sp.color.lightened(0.4)))
 	var start: Dictionary = Powers.DEFS[sp.start]
 	var start_row: Array = [[start.el[0], start.name, "시작 권능: " + Powers.describe(sp.start, 1), ""]]
 	col.add_child(Icon.row(start_row, 36, Style.BODY - 12, Color(Style.IVORY, 0.85)))

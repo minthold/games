@@ -7,6 +7,34 @@ const TICK := 1.0 / 30.0
 const DASH_CD := 3.0
 const DASH_TIME := 0.2
 const DASH_MULT := 3.5
+## 정령마다 다른 조작
+const BOLT_CHARGE_PER_M := 4.0
+const BOLT_NOVA_DMG := 60.0
+const BOLT_NOVA_R := 7.0
+const BOLT_NOVA_N := 12
+const BOLT_DASH_R := 1.5
+const BOLT_DASH_DMG := 12.0
+const RIVER_DROP := 0.3
+const RIVER_LIFE := 5.0
+const RIVER_MAX := 30
+const RIVER_R := 1.4
+const RIVER_DPS := 12.0
+const RIVER_STILL_REGEN := 6.0
+const RIVER_DASH_HEAL := 10.0
+const RIVER_CLEANSE_CD := 15.0
+const EARTH_STAND_MAX := 3.0
+const EARTH_GUARD := 0.4
+const EARTH_QUAKE_EVERY := 2.0
+const EARTH_SLAM_R := 4.5
+const EARTH_SLAM_DMG := 45.0
+const EARTH_SLAM_PUSH := 3.0
+const EARTH_SLAM_GUARD := 0.3
+const SHADE_DASH_TIME := 0.35
+const SHADE_DASH_R := 1.6
+const SHADE_ROOT := 1.5
+const SHADE_VEIL := 1.5
+const SHADE_CRIT := 2.5
+const SHADE_ROOT_FEAR := 0.04
 const RUN_SECONDS := 20.0 * 60.0
 ## 연습 섬: 10분, 쫓는 적 60%·체력 75%, 보스는 5분에 한 번(약하게)
 const PRACTICE_SECONDS := 10.0 * 60.0
@@ -87,6 +115,15 @@ var hurt := 0.0
 var dash_cd := 0.0
 var dash_t := 0.0
 var dash_dir := Vector2.RIGHT
+var dash_max := 1
+var dash_charges := 1
+var charge := 0.0
+var trail: Array[Dictionary] = []
+var stand := 0.0
+var veil := 0.0
+var _trail_acc := 0.0
+var _quake_acc := 0.0
+var _river_cleanse_cd := 0.0
 var speed_bonus := 0.0
 var magnet := 3.0
 var dmg_bonus := 0.0
@@ -206,6 +243,10 @@ func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, 
 	max_hp = spirit.hp
 	fear_mult = spirit.get("fear_mult", 1.0)
 	reach_mult = spirit.get("reach", 1.0)
+	dash_max = spirit.get("dash_max", 1)
+	dash_charges = dash_max
+	if spirit_in == &"shade":
+		enemies.crit_rooted = SHADE_CRIT
 	hp = max_hp
 	bonus_el.resize(Powers.El.size())
 	elements.resize(Powers.El.size())
@@ -258,6 +299,7 @@ func step(move: Vector2) -> void:
 	_settlement_spawns()
 	_villagers_fight()
 	_run_powers()
+	_run_style()
 	_run_innate()
 	_move_projectiles()
 	_area_tick += TICK
@@ -273,10 +315,26 @@ func step(move: Vector2) -> void:
 
 ## Space·패드 A: 바라보는 쪽으로 짧게 돌진, 그동안 접촉 피해 없음.
 func dash() -> bool:
-	if dash_cd > 0.0 or paused() or result != &"":
+	if dash_charges <= 0 or paused() or result != &"":
 		return false
-	dash_cd = DASH_CD
-	dash_t = DASH_TIME
+	dash_charges -= 1
+	if dash_cd <= 0.0:
+		dash_cd = DASH_CD
+	match spirit_id:
+		&"earth":
+			dash_t = EARTH_SLAM_GUARD
+			dash_dir = Vector2.ZERO
+			_shock(EARTH_SLAM_R, EARTH_SLAM_DMG, EARTH_SLAM_PUSH, 0.8)
+			events.append({type = &"earth_slam", at = pos, r = EARTH_SLAM_R})
+			return true
+		&"shade":
+			dash_t = SHADE_DASH_TIME
+			veil = SHADE_VEIL
+		&"river":
+			dash_t = DASH_TIME
+			hp = minf(max_hp, hp + RIVER_DASH_HEAL)
+		_:
+			dash_t = DASH_TIME
 	dash_dir = facing
 	events.append({type = &"dash", at = pos})
 	return true
@@ -293,12 +351,16 @@ func _move_spirit(move: Vector2) -> void:
 	var speed: float = spirit.speed * (1.0 + speed_bonus + innate_speed)
 	if in_blight():
 		speed *= 0.85
-	if dash_cd > 0.0:
+	if dash_charges < dash_max:
 		dash_cd -= TICK
+		if dash_cd <= 0.0:
+			dash_charges += 1
+			dash_cd = DASH_CD if dash_charges < dash_max else 0.0
 	if dash_t > 0.0:
 		dash_t -= TICK
-		move = dash_dir
-		speed *= DASH_MULT
+		if dash_dir != Vector2.ZERO:
+			move = dash_dir
+			speed *= DASH_MULT
 	var np := pos + move * speed * TICK
 	if island.is_land(np):
 		pos = np
@@ -338,11 +400,12 @@ func in_blight() -> bool:
 func _take_contact() -> void:
 	var holy := in_sacred()
 	hp = minf(max_hp, hp + (REGEN + innate_regen + regen_relic + (SACRED_REGEN if holy else 0.0)) * TICK)
-	if enemies.contact_dps <= 0.0 or dash_t > 0.0:
+	if enemies.contact_dps <= 0.0 or dash_t > 0.0 or veil > 0.0:
 		return
 	var dps: float = minf(enemies.contact_dps, 22.0) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0) * taken_relic
 	if holy:
 		dps *= spirit.get("sacred_guard", 1.0)
+	dps *= 1.0 - EARTH_GUARD * stand / EARTH_STAND_MAX
 	hp -= dps * TICK
 	if hurt <= 0.0:
 		hurt = 0.3
@@ -836,6 +899,97 @@ func _pulse(dmg: float, r: float, root_s: float) -> void:
 		enemies.root[e] = root_s
 	fear += 0.3 * fear_mult
 	events.append({type = &"burst", at = pos, r = r, color = Powers.EL_COLORS[Powers.El.MOON]})
+
+
+## 정령마다 다른 조작: 벼락걸음 전하, 햇살 강 물길, 버티는 대지 버티기, 일렁그림자 묶기
+func _run_style() -> void:
+	if veil > 0.0:
+		veil -= TICK
+	var moving := pos.distance_squared_to(prev_pos) > 0.0004
+	match spirit_id:
+		&"bolt":
+			charge = minf(charge + pos.distance_to(prev_pos) * BOLT_CHARGE_PER_M, 100.0)
+			if dash_t > 0.0:
+				_hit_area(pos, BOLT_DASH_R, BOLT_DASH_DMG)
+			if charge >= 100.0:
+				charge = 0.0
+				_chain(BOLT_NOVA_DMG, BOLT_NOVA_R * reach_mult, BOLT_NOVA_N)
+				events.append({type = &"overcharge", at = pos})
+		&"river":
+			_trail_acc += TICK
+			if moving and (_trail_acc >= RIVER_DROP or dash_t > 0.0):
+				_trail_acc = 0.0
+				trail.append({at = pos, life = RIVER_LIFE})
+				if trail.size() > RIVER_MAX:
+					trail.pop_front()
+			if not moving:
+				hp = minf(max_hp, hp + RIVER_STILL_REGEN * TICK)
+			var pulse := tick_n % 15 == 0
+			var i := 0
+			while i < trail.size():
+				var w := trail[i]
+				w.life -= TICK
+				if w.life <= 0.0:
+					trail.remove_at(i)
+					continue
+				if pulse:
+					var d := _power_dmg(RIVER_DPS * 0.5, w.at)
+					for e in enemies.query_circle(w.at, RIVER_R):
+						enemies.damage(e, d)
+						enemies.root[e] = maxf(enemies.root[e], 0.25)
+				i += 1
+			_river_cleanse_cd -= TICK
+			if _river_cleanse_cd <= 0.0 and trail.size() >= RIVER_MAX - 5 and in_blight():
+				var r := island.region_at(pos)
+				region_blight[r] -= 1
+				_river_cleanse_cd = RIVER_CLEANSE_CD
+				events.append({type = &"cleanse", region = r})
+		&"earth":
+			if moving:
+				stand = maxf(stand - TICK * 3.0, 0.0)
+				_quake_acc = 0.0
+			else:
+				stand = minf(stand + TICK, EARTH_STAND_MAX)
+				_quake_acc += TICK
+				if _quake_acc >= EARTH_QUAKE_EVERY:
+					_quake_acc = 0.0
+					var k := stand / EARTH_STAND_MAX
+					_shock(2.5 + 2.0 * k, 15.0 + 25.0 * k, 1.5, 0.0)
+					events.append({type = &"quake", at = pos, r = 2.5 + 2.0 * k})
+		&"shade":
+			if dash_t > 0.0:
+				for e in enemies.query_circle(pos, SHADE_DASH_R):
+					enemies.root[e] = maxf(enemies.root[e], SHADE_ROOT)
+			if enemies.rooted_kills > 0:
+				fear += SHADE_ROOT_FEAR * enemies.rooted_kills * fear_mult
+				enemies.rooted_kills = 0
+
+
+## 정령 조작 게이지(0~1, 화면용)
+func style_gauge() -> float:
+	match spirit_id:
+		&"bolt":
+			return charge / 100.0
+		&"river":
+			return float(trail.size()) / RIVER_MAX
+		&"earth":
+			return stand / EARTH_STAND_MAX
+		&"shade":
+			return veil / SHADE_VEIL
+	return 0.0
+
+
+func _shock(r: float, dmg: float, push: float, root_s: float) -> void:
+	for e in enemies.query_circle(pos, r):
+		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
+		var np := enemies.pos[e] + (enemies.pos[e] - pos).normalized() * push
+		if island.is_land(np):
+			enemies.pos[e] = np
+		if root_s > 0.0:
+			enemies.root[e] = maxf(enemies.root[e], root_s)
+	for s in settlements:
+		if s.pos.distance_to(pos) < r + 1.0:
+			_damage_settlement(s, _power_dmg(dmg, s.pos))
 
 
 func _hit_area(at: Vector2, r: float, dmg: float) -> void:

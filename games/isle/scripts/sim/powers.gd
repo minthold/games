@@ -288,7 +288,9 @@ const SPIRITS := {
 	&"bolt": {
 		name = "벼락걸음", title = "빠르게 내리치는 번개", color = Color("#5FD3E0"),
 		start = &"bolt_chain", speed = 6.4, hp = 120.0, cd_mult = 0.85, els = [El.FIRE, El.AIR],
-		difficulty = 1,
+		difficulty = 1, dash_max = 2, play_icon = El.AIR,
+		dash_name = "번개 걸음 ×2", dash_text = "Space: 번개처럼 돌진. 2번까지 모아 두고, 지나간 길의 적에게 피해",
+		play_name = "전하", play_text = "달린 거리만큼 전하가 차고, 가득 차면 둘레 적에게 연쇄 번개가 터집니다",
 		rule = "번개처럼 빠름: 모든 권능 재사용 시간 15% 짧음",
 		perks = [[&"cd", "-15%"]],
 		innate_name = "천둥 파괴",
@@ -303,7 +305,9 @@ const SPIRITS := {
 	&"river": {
 		name = "햇살 강", title = "섬을 적시고 되살리는 강", color = Color("#3D7FE0"),
 		start = &"river_surge", speed = 5.8, hp = 110.0, cd_mult = 1.0, els = [El.SUN, El.WATER],
-		home = 1, sacred_land = 1, difficulty = 1,
+		home = 1, sacred_land = 1, difficulty = 1, play_icon = El.WATER,
+		dash_name = "물보라 돌진", dash_text = "Space: 돌진하며 물길을 촘촘히 남기고 체력 10 회복",
+		play_name = "물길", play_text = "지나간 자리에 5초 동안 물길이 남아 적을 느리게 하고 피해를 줍니다. 멈춰 있으면 체력이 빨리 찹니다",
 		rule = "강의 땅: 습지 위에서 권능 재사용 30% 빠름, 습지는 토템 하나로 성지",
 		perks = [[&"cd", "습지 -30%"], [&"sacred", "습지 토템 1개"]],
 		innate_name = "비옥한 범람",
@@ -318,7 +322,9 @@ const SPIRITS := {
 	&"earth": {
 		name = "버티는 대지", title = "꿈쩍 않는 산", color = Color("#D9A85B"),
 		start = &"stone_fist", speed = 5.0, hp = 170.0, cd_mult = 1.0, taken = 0.7, sacred_guard = 0.5, els = [El.EARTH, El.SUN],
-		difficulty = 1,
+		difficulty = 1, play_icon = El.EARTH,
+		dash_name = "내려찍기", dash_text = "Space: 제자리에서 땅을 내리쳐 둘레 적을 밀어내고 묶습니다",
+		play_name = "버티기", play_text = "가만히 서 있을수록 단단해지고(받는 피해 최대 -40%), 2초마다 땅울림이 점점 커집니다",
 		rule = "단단한 몸: 받는 피해 30% 줄어듦(성지에선 절반 더), 대신 느림",
 		perks = [[&"guard", "-30%"], [&"heart", "튼튼"], [&"speed", "느림"]],
 		innate_name = "꺾이지 않는 산",
@@ -332,7 +338,9 @@ const SPIRITS := {
 	&"shade": {
 		name = "일렁그림자", title = "어디에나 드리우는 그림자", color = Color("#9C86E8"),
 		start = &"shade_blade", speed = 6.0, hp = 95.0, cd_mult = 1.0, fear_mult = 1.6, reach = 1.5,
-		els = [El.MOON, El.FIRE], difficulty = 2,
+		els = [El.MOON, El.FIRE], difficulty = 2, play_icon = El.MOON,
+		dash_name = "그림자 걸음", dash_text = "Space: 길게 미끄러지며 지나간 적을 묶고, 1.5초 동안 투명해져 피해를 받지 않습니다",
+		play_name = "그림자 사냥", play_text = "묶인 적에게 주는 피해 2.5배. 묶인 적을 쓰러뜨리면 공포가 오릅니다",
 		rule = "어디든 드리움: 권능 사거리 50% 늘고, 얻는 공포 60% 많음. 대신 약한 몸",
 		perks = [[&"range", "+50%"], [&"fear", "+60%"], [&"heart", "약함"]],
 		innate_name = "어둠에 가려",
