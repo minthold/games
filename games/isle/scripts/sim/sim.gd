@@ -72,6 +72,7 @@ var dash_dir := Vector2.RIGHT
 var speed_bonus := 0.0
 var magnet := 3.0
 var dmg_bonus := 0.0
+var mod_lv := {}
 
 var xp := 0
 var level := 1
@@ -497,7 +498,7 @@ func _settlement_spawns() -> void:
 
 
 func _damage_settlement(s: Dictionary, amount: float) -> void:
-	s.hp -= amount
+	s.hp -= amount * (1.0 + Powers.MOD_SIEGE * mod(&"siege"))
 	s.hit = 0.15
 
 
@@ -506,6 +507,10 @@ func _damage_settlement(s: Dictionary, amount: float) -> void:
 func _add_power(id: StringName) -> void:
 	powers.append({id = id, lv = 1, cd = 0.5})
 	_recount_elements()
+
+
+func mod(id: StringName) -> int:
+	return mod_lv.get(id, 0)
 
 
 func power_level(id: StringName) -> int:
@@ -577,10 +582,15 @@ func _run_powers() -> void:
 			continue
 		var id: StringName = p.id
 		var d: Dictionary = Powers.DEFS[id]
-		p.cd = Powers.level_value(id, &"cd", p.lv) * spirit.cd_mult * cd_relic
-		var dmg := Powers.level_value(id, &"dmg", p.lv)
-		var r := Powers.level_value(id, &"r", p.lv)
+		var focus: int = p.get("focus", 0)
+		p.cd = Powers.level_value(id, &"cd", p.lv) * spirit.cd_mult * cd_relic * pow(Powers.MOD_HASTE, mod(&"haste")) * pow(Powers.FOCUS_CD, focus)
+		var dmg := Powers.level_value(id, &"dmg", p.lv) * (1.0 + Powers.FOCUS_DMG * focus)
+		var r := Powers.level_value(id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
 		var n := int(Powers.level_value(id, &"n", p.lv))
+		if d.shape in [&"bolt", &"strike"]:
+			n += mod(&"volley")
+		elif d.shape == &"chain":
+			n += mod(&"bounce")
 		match d.shape:
 			&"chain":
 				_chain(dmg, r * reach_mult, n)
@@ -593,7 +603,7 @@ func _run_powers() -> void:
 			&"strike":
 				_strike(id, dmg, r, n, d.range * reach_mult)
 			&"bolt":
-				_bolts(dmg, n, d.pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0))
+				_bolts(dmg, n, d.pierce + mod(&"pierce"), d.speed, d.get("aimed", false), d.get("spread", -1.0))
 			&"zone":
 				_zone(id, dmg, r, d.life, d.range * reach_mult)
 			&"aura":
@@ -1003,6 +1013,17 @@ func _roll_choices() -> void:
 		pool.append({type = &"totem", weight = 2})
 	for e: int in spirit.els:
 		pool.append({type = &"element", el = e, weight = 1})
+	var shapes := {}
+	for p in powers:
+		shapes[Powers.DEFS[p.id].shape] = true
+	for id: StringName in Powers.MODS:
+		var m: Dictionary = Powers.MODS[id]
+		var fits: bool = not m.has("shapes") or (m.shapes as Array).any(func(s: StringName) -> bool: return shapes.has(s))
+		if mod(id) < m.max and fits:
+			pool.append({type = &"mod", id = id, weight = 2})
+	var focusable := powers.filter(func(p: Dictionary) -> bool: return p.get("focus", 0) < Powers.FOCUS_MAX)
+	if not focusable.is_empty():
+		pool.append({type = &"focus", id = focusable[rng.randi() % focusable.size()].id, weight = 2})
 	pool.append({type = &"vigor", weight = 1})
 	pool.append({type = &"magnet", weight = 1})
 	var growth := pool.any(func(c: Dictionary) -> bool: return c.type in [&"power", &"upgrade", &"evolve"])
@@ -1057,6 +1078,16 @@ func choose(i: int) -> void:
 			magnet += 1.5
 		&"hone":
 			dmg_bonus += HONE
+		&"mod":
+			mod_lv[c.id] = mod(c.id) + 1
+			if c.id == &"dread":
+				fear_mult += Powers.MOD_DREAD
+			elif c.id == &"far":
+				reach_mult += Powers.MOD_FAR
+		&"focus":
+			for p in powers:
+				if p.id == c.id:
+					p.focus = p.get("focus", 0) + 1
 		&"relic":
 			_take_relic(c.id)
 			if c.get("offer", false):

@@ -8,7 +8,7 @@ signal picked(i: int)
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
 	&"element": "깨달음", &"evolve": "진화", &"vigor": "정령의 숨", &"magnet": "끌어당김",
-	&"relic": "유물", &"hone": "단련",
+	&"relic": "유물", &"hone": "단련", &"mod": "수정", &"focus": "집중",
 }
 const GOLD := Color("#F2C94C")
 
@@ -110,6 +110,18 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			rows = [[&"dmg", "+%d%%" % int(Sim.HONE * 100), "모든 권능 피해 +%d%%" % int(Sim.HONE * 100)]]
 			color = Style.EMBER
 			icon = &"dmg"
+		&"mod":
+			var m: Dictionary = Powers.MODS[c.id]
+			name = m.name
+			rows = m.rows
+			icon = m.icon
+			kind_text += " %d/%d" % [sim.mod(c.id) + 1, m.max]
+		&"focus":
+			var d: Dictionary = Powers.DEFS[c.id]
+			name = "%s 집중" % d.name
+			rows = [[&"cd", "-%d%%" % roundi((1.0 - Powers.FOCUS_CD) * 100.0), "이 권능만 재사용 시간 감소"], [&"dmg", "+%d%%" % roundi(Powers.FOCUS_DMG * 100.0), "이 권능만 피해 증가"]]
+			icon = d.el[0]
+			color = Powers.EL_COLORS[d.el[0]]
 		&"relic":
 			var r: Dictionary = Powers.RELICS[c.id]
 			name = r.name

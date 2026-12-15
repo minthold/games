@@ -430,3 +430,39 @@ func test_dash_moves_fast_and_has_cooldown() -> void:
 	for i in int(Sim.DASH_CD / Sim.TICK):
 		sim.step(Vector2.ZERO)
 	assert_bool(sim.dash()).is_true()
+
+
+func test_mods_change_power_shape() -> void:
+	var sim := Sim.new(3)
+	sim.powers.clear()
+	sim._add_power(&"shade_blade")
+	sim.powers[0].cd = 0.0
+	var before := sim.proj_pos.size()
+	sim._run_powers()
+	var base := sim.proj_pos.size() - before
+	var base_cd: float = sim.powers[0].cd
+	sim.mod_lv[&"volley"] = 2
+	sim.mod_lv[&"haste"] = 1
+	sim.powers[0].cd = 0.0
+	before = sim.proj_pos.size()
+	sim._run_powers()
+	assert_int(sim.proj_pos.size() - before).is_equal(base + 2)
+	assert_float(sim.powers[0].cd).is_less(base_cd)
+
+
+func test_mod_cards_offered_and_applied() -> void:
+	var sim := Sim.new(3)
+	var seen := false
+	for i in 40:
+		sim._roll_choices()
+		for j in sim.choices.size():
+			if sim.choices[j].type == &"mod":
+				sim.pending_levelups = 1
+				var id: StringName = sim.choices[j].id
+				sim.choose(j)
+				assert_int(sim.mod(id)).is_equal(1)
+				seen = true
+				break
+		if seen:
+			break
+	assert_bool(seen).is_true()
