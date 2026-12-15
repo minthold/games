@@ -741,3 +741,38 @@ func test_threatened_villages_match_ravage_and_spread_has_source() -> void:
 	var spread := sim.events.filter(func(e: Dictionary) -> bool: return e.type == &"blight" and e.from >= 0)
 	assert_int(spread.size()).is_greater(0)
 	assert_int(spread[0].from).is_equal(v.region)
+
+
+func test_volley_forks_chain() -> void:
+	var sim := Sim.new(3)
+	sim.powers.clear()
+	sim._add_power(&"bolt_chain")
+	for k in 12:
+		sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2.from_angle(TAU * k / 12.0) * 3.0)
+	for v in [0, 2]:
+		sim.mod_lv[&"volley"] = v
+		sim.events.clear()
+		sim.powers[0].cd = 0.0
+		sim._run_powers()
+		var forks := 0
+		for e: Dictionary in sim.events:
+			if e.type == &"chain" and e.get("id", &"") == &"bolt_chain":
+				forks += 1
+		assert_int(forks).is_equal(1 + v)
+
+
+func test_bounce_jumps_from_strikes() -> void:
+	var sim := Sim.new(3)
+	sim.powers.clear()
+	sim._add_power(&"bolt_strike" if Powers.DEFS.has(&"bolt_strike") else Powers.DEFS.keys().filter(func(k: StringName) -> bool: return Powers.DEFS[k].shape == &"strike" and not Powers.DEFS[k].get("evo", false))[0])
+	for k in 12:
+		sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2.from_angle(TAU * k / 12.0) * 3.0)
+	sim.mod_lv[&"bounce"] = 2
+	sim.events.clear()
+	sim.powers[0].cd = 0.0
+	sim._run_powers()
+	var jumps := 0
+	for e: Dictionary in sim.events:
+		if e.type == &"chain":
+			jumps += 1
+	assert_int(jumps).is_greater(0)

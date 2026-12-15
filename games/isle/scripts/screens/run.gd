@@ -52,7 +52,7 @@ func _ready() -> void:
 		coach.finished.connect(Game.set_coached)
 		add_child(coach)
 	else:
-		hud.toast("%s: 이동만 하세요. 권능은 저절로 나갑니다" % sim.spirit.name, Style.SPIRIT)
+		hud.toast("%s · 움직이면 권능이 저절로 나갑니다" % sim.spirit.name, Style.SPIRIT)
 	add_child(levelup)
 	_warp()
 
@@ -164,12 +164,12 @@ func _on_event(e: Dictionary) -> void:
 			_vignette.modulate.a = 1.0
 			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 0.35)
 		&"boss_warn":
-			hud.toast("5초 뒤 보스 「%s」 상륙! %s · 붉은 원은 Space로 피하세요" % [e.name, e.skills], Style.EMBER)
+			hud.toast("5초 뒤 보스 상륙: %s · %s · 붉은 원은 Space로 피하기" % [e.name, e.skills], Style.EMBER)
 			Sfx.play(&"place", 1.0, 0.4)
 			_vignette.modulate.a = 1.0
 			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 1.5)
 		&"elite":
-			hud.toast("금빛 엘리트 등장! 잡으면 보물상자", Color("#F2C94C"))
+			hud.toast("금빛 엘리트 출현 · 잡으면 보물상자", Color("#F2C94C"))
 		&"chest_open":
 			hud.toast("보물상자: 유물을 고르세요" if e.relic else "보물상자: 체력 회복 + 빛 구슬", Color("#F2C94C"))
 			Sfx.play(&"chime", 1.0, 1.5)
@@ -177,27 +177,27 @@ func _on_event(e: Dictionary) -> void:
 			Sfx.play(&"place", 0.8, 0.7)
 		&"boss":
 			hud.show_boss(e.name)
-			hud.toast("보스 「%s」 상륙!" % e.name, Color("#F2C94C"))
+			hud.toast("보스 상륙: %s" % e.name, Color("#F2C94C"))
 			Sfx.play(&"place", 1.0, 0.5)
 		&"boss_down":
-			hud.toast("보스를 쓰러뜨렸습니다! 공포 +6, 유물을 고르세요", Color("#F2C94C"))
+			hud.toast("보스 처치 · 공포 +6, 유물 하나 고르기", Color("#F2C94C"))
 			overlay.number(Vector3(e.at.x, 3.0, e.at.y), "+공포", Color("#B9B4E6"), 64)
 			Sfx.play(&"chime", 1.0, 0.7)
 		&"raze":
 			overlay.number(Vector3(e.at.x, 2.5, e.at.y), "+공포 %s" % String.num(Sim.STAGE_FEAR[e.stage], 1), Color("#B9B4E6"), 52)
 			Sfx.play(&"place", 0.8, 1.0 + e.stage * 0.15)
 		&"fear_card":
-			hud.toast("공포 카드 「%s」: %s" % [e.name, e.text], Color("#B9B4E6"))
+			hud.toast("공포 카드 %s · %s" % [e.name, e.text], Color("#B9B4E6"))
 			Sfx.play(&"chime", 0.8, 0.9)
 		&"build_halt":
 			hud.toast("건설 취소: %s" % Island.LAND_NAMES[e.land], Color("#B9B4E6"))
 		&"evolve", &"fuse":
-			hud.toast("%s! 「%s」" % ["진화" if e.type == &"evolve" else "합성", Powers.DEFS[e.id].name], Color("#F2C94C"))
+			hud.toast("%s: %s" % ["진화" if e.type == &"evolve" else "합성", Powers.DEFS[e.id].name], Color("#F2C94C"))
 			hud.refresh_powers()
 			Sfx.play(&"chime", 1.0, 1.5)
 		&"relic":
 			var r: Dictionary = Powers.RELICS[e.id]
-			hud.toast("유물 「%s」: %s" % [r.name, r.text], Color("#F2C94C"))
+			hud.toast("유물 %s · %s" % [r.name, r.text], Color("#F2C94C"))
 			hud.refresh_powers()
 		&"sacred":
 			_tip(&"sacred", "성지가 생겼습니다: 안에서 체력이 빨리 차고, 천막이 서지 못하고, 섬사람이 늘어납니다", Style.SPROUT)
@@ -419,7 +419,7 @@ func _build_panel(parent: Control) -> void:
 	info.add_child(row)
 	for id: StringName in sim.relics:
 		var r: Dictionary = Powers.RELICS[id]
-		var ic := Icon.medal(id, 56, Color("#F2C94C"), "유물 「%s」\n%s" % [r.name, r.text], r.icon)
+		var ic := Icon.medal(id, 56, Color("#F2C94C"), "%s\n%s" % [r.name, r.text], r.icon)
 		row.add_child(ic)
 	if not sim.relics.is_empty():
 		var gap := Control.new()
@@ -518,8 +518,8 @@ func _score_burst(col: VBoxContainer) -> void:
 		total.pivot_offset = total.size / 2.0
 		total.scale = Vector2(1.5, 1.5)
 		total.create_tween().tween_property(total, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		best_line.text = "최고 기록!" if is_best else "최고 기록 %d" % best
-		memory_line.text = "◆ 기억 +%d  (모두 %d)" % [gained, Game.memory()]
+		best_line.text = "최고 기록 경신" if is_best else "최고 기록 %d" % best
+		memory_line.text = "기억 +%d · 보유 %d" % [gained, Game.memory()]
 		opened_line.text = _opened_text(opened)
 		Sfx.play(&"chime", 1.0, 1.4))
 

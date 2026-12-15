@@ -162,27 +162,20 @@ func show_targets(ravage: int, build: int, urgency: float, time: float) -> void:
 ## [모델, 칸마다 나올 확률, 최소 크기, 최대 크기, 그림자]
 const DECOR := [
 	[
-		["nature/Rock_Medium_1.gltf", 0.05, 0.45, 0.8, true], ["nature/Rock_Medium_2.gltf", 0.05, 0.45, 0.8, true],
-		["nature/Rock_Medium_3.gltf", 0.04, 0.4, 0.7, true], ["nature/Pine_1.gltf", 0.04, 0.38, 0.5, true],
-		["nature/Pine_3.gltf", 0.04, 0.38, 0.5, true], ["nature/Pebble_Round_1.gltf", 0.18, 1.2, 2.2, false],
-		["nature/Pebble_Round_3.gltf", 0.12, 1.2, 2.2, false], ["nature/Grass_Wispy_Short.gltf", 0.25, 0.6, 0.9, false],
+		["nature/Rock_Medium_1.gltf", 0.035, 0.5, 0.85, true], ["nature/Rock_Medium_2.gltf", 0.03, 0.5, 0.85, true],
+		["nature/Pine_1.gltf", 0.025, 0.4, 0.5, true], ["nature/Pine_3.gltf", 0.02, 0.4, 0.5, true],
 	],
 	[
-		["nature/Grass_Wispy_Tall.gltf", 0.22, 0.6, 1.0, false], ["nature/Fern_1.gltf", 0.1, 0.6, 0.9, false],
-		["nature/Plant_1.gltf", 0.06, 0.6, 0.9, false], ["nature/Mushroom_Common.gltf", 0.03, 1.0, 1.6, false],
-		["nature/Clover_1.gltf", 0.08, 0.8, 1.2, false], ["nature/Pine_2.gltf", 0.015, 0.35, 0.45, true],
+		["nature/Grass_Wispy_Tall.gltf", 0.03, 0.6, 1.0, false], ["nature/Fern_1.gltf", 0.02, 0.6, 0.9, false],
+		["nature/Pine_2.gltf", 0.012, 0.35, 0.45, true],
 	],
 	[
-		["nature/CommonTree_1.gltf", 0.05, 0.38, 0.55, true], ["nature/CommonTree_2.gltf", 0.05, 0.38, 0.55, true],
-		["nature/CommonTree_3.gltf", 0.04, 0.32, 0.45, true], ["nature/CommonTree_5.gltf", 0.05, 0.38, 0.55, true],
-		["nature/TwistedTree_1.gltf", 0.006, 0.16, 0.2, true], ["nature/Bush_Common_Flowers.gltf", 0.1, 0.6, 0.9, true],
-		["nature/Fern_1.gltf", 0.1, 0.6, 1.0, false], ["nature/Grass_Common_Tall.gltf", 0.18, 0.7, 1.1, false],
-		["nature/Flower_3_Group.gltf", 0.08, 0.6, 0.9, false], ["nature/Flower_4_Group.gltf", 0.06, 0.6, 0.9, false],
+		["nature/CommonTree_1.gltf", 0.022, 0.42, 0.58, true], ["nature/CommonTree_2.gltf", 0.02, 0.42, 0.58, true],
+		["nature/CommonTree_5.gltf", 0.02, 0.42, 0.58, true], ["nature/Bush_Common.gltf", 0.02, 0.6, 0.9, true],
 	],
 	[
-		["pirate/palm-straight.glb", 0.03, 0.6, 0.8, true], ["pirate/palm-bend.glb", 0.03, 0.6, 0.8, true],
-		["pirate/rocks-sand-a.glb", 0.02, 0.22, 0.35, true], ["pirate/rocks-sand-b.glb", 0.015, 0.22, 0.35, true],
-		["nature/Grass_Wispy_Short.gltf", 0.08, 0.5, 0.8, false], ["nature/Pebble_Round_2.gltf", 0.08, 1.2, 2.0, false],
+		["pirate/palm-straight.glb", 0.018, 0.6, 0.8, true], ["pirate/palm-bend.glb", 0.018, 0.6, 0.8, true],
+		["pirate/rocks-sand-a.glb", 0.012, 0.22, 0.35, true],
 	],
 ]
 const SWAY := {

@@ -51,7 +51,7 @@ func _ready() -> void:
 	var start := _menu(col, Art.ICON_NEXT, "정령 고르기", Game.goto.bind(&"select"), 620, 112)
 	start.theme_type_variation = &"AccentButton"
 	start.grab_focus()
-	_menu(col, Art.ICON_SETTINGS, "성장  ◆ %d" % Game.memory(), Game.goto.bind(&"grow"), 560, 96)
+	_menu(col, Art.ICON_SETTINGS, "성장 · 기억 %d" % Game.memory(), Game.goto.bind(&"grow"), 560, 96)
 	_menu(col, Art.ICON_HELP, "도감", Game.goto.bind(&"codex"), 560, 96)
 	_menu(col, Art.ICON_HELP, "하는 법", func() -> void: add_child(Guide.new("닫기")), 560, 96)
 	var small := _row(col, 16)

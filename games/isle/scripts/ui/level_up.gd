@@ -52,7 +52,7 @@ func show_choices(sim: Sim) -> void:
 		b.queue_free()
 	_buttons.clear()
 	var offer: bool = not sim.choices.is_empty() and sim.choices[0].get("offer", false)
-	_title.text = "유물! 하나를 고르세요" if offer else "레벨 업! 하나를 고르세요"
+	_title.text = "유물 고르기" if offer else "레벨 업"
 	_title.add_theme_color_override(&"font_color", GOLD if offer else Style.IVORY)
 	for i in sim.choices.size():
 		var b := _card(sim, sim.choices[i], i)
@@ -152,13 +152,13 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		color = Powers.EL_COLORS[els[0]]
 		icon = els[0]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(460, 740)
+	b.custom_minimum_size = Vector2(460, 790)
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = tip if tip != "" else desc
-	b.add_theme_stylebox_override(&"normal", Style.box(Color(color.darkened(0.6), 0.95), 28, color, 4, 12))
-	b.add_theme_stylebox_override(&"hover", Style.box(Color(color.darkened(0.45), 0.98), 28, Style.IVORY, 6, 16))
+	b.add_theme_stylebox_override(&"normal", Style.box(Color(Style.SEA.darkened(0.45).lerp(color, 0.16), 0.96), 28, Color(color, 0.85), 4, 12))
+	b.add_theme_stylebox_override(&"hover", Style.box(Color(Style.SEA.darkened(0.3).lerp(color, 0.24), 0.98), 28, Style.IVORY, 6, 16))
 	b.add_theme_stylebox_override(&"focus", Style.box(Color(0, 0, 0, 0), 28, Style.IVORY, 6))
-	b.add_theme_stylebox_override(&"pressed", Style.box(Color(color.darkened(0.3), 1.0), 28, Style.IVORY, 6))
+	b.add_theme_stylebox_override(&"pressed", Style.box(Color(Style.SEA.darkened(0.2).lerp(color, 0.32), 1.0), 28, Style.IVORY, 6))
 	b.pressed.connect(func() -> void:
 		Sfx.play(&"chime")
 		picked.emit(i))
@@ -181,6 +181,8 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	v.add_child(big)
 	var n := _text(name, Style.HEADLINE - 10, Style.IVORY)
 	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	n.custom_minimum_size.y = 64
+	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	v.add_child(n)
 	if show_els and not els.is_empty():
 		var chips := HBoxContainer.new()
@@ -193,10 +195,11 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	if desc != "":
 		var d_label := _text(desc, 28, Color(Style.IVORY, 0.85))
 		d_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d_label.custom_minimum_size.y = 120
+		d_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		v.add_child(d_label)
 	if not rows.is_empty():
 		v.add_child(Icon.row(rows, 38, 30))
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	var hint := _hint(sim, els)
 	if hint:
 		v.add_child(hint)
@@ -227,7 +230,7 @@ func _hint(sim: Sim, els: Array) -> Control:
 	col.add_theme_constant_override(&"separation", 2)
 	panel.add_child(col)
 	if opens:
-		col.add_child(_text("내재 권능 %d단계가 깨어납니다!" % now.tier, 28, GOLD))
+		col.add_child(_text("내재 권능 %d단계 깨어남" % now.tier, 28, GOLD))
 	else:
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER

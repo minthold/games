@@ -52,10 +52,7 @@ func _init(ids: Array, height: float, spin := 0.0, zoom := 1.0) -> void:
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	var back := (3.0 + GAP * (ids.size() - 1) * 1.1) / zoom
-	if ids.size() == 1:
-		cam.transform = Transform3D(Basis(), Vector3(0, 0.75, back)).looking_at(Vector3(0, 0.3, 0))
-	else:
-		cam.transform = Transform3D(Basis.looking_at(Vector3(0, -0.35, -1.0)), Vector3(0, 1.2 * back / 3.0, back))
+	cam.transform = Transform3D(Basis.looking_at(Vector3(0, -0.35, -1.0)), Vector3(0, 1.2 * back / 3.0, back))
 	vp.add_child(cam)
 
 

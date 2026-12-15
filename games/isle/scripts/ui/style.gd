@@ -23,6 +23,7 @@ const BUTTON_H := 160
 const GAP := 32
 
 static var _bold: Font
+static var _regular: Font
 static var _title: FontFile
 static var _frames := {}
 
@@ -33,17 +34,25 @@ static func bold() -> Font:
 	return _bold
 
 
-## 제목용 명조체(고운바탕, 자주 쓰는 한글 2350자만). 없는 글자는 Pretendard로.
+static func regular() -> Font:
+	if _regular == null:
+		_regular = load("res://assets/fonts/Pretendard-Regular.otf")
+	return _regular
+
+
+## 제목·큰 숫자용(도현체). 없는 글자는 Pretendard로.
 static func title() -> Font:
 	if _title == null:
-		_title = load("res://assets/fonts/GowunBatang-Bold.ttf")
+		_title = load("res://assets/fonts/DoHyeon-Regular.ttf")
 		_title.fallbacks = [bold()]
 	return _title
 
 
-## 글자 크기에 맞는 글꼴: 제목 크기면 명조체
+## 글자 크기에 맞는 글꼴: 제목은 도현체, 본문 크기는 굵게, 작은 설명은 보통
 static func font_for(size: int) -> Font:
-	return title() if size >= HEADLINE - 12 else bold()
+	if size >= HEADLINE - 12:
+		return title()
+	return bold() if size >= 30 else regular()
 
 
 ## 테두리가 있는 판은 장식 테두리(FrameBox), 없는 판은 단색 판.
@@ -153,7 +162,7 @@ static func make_theme() -> Theme:
 	var tip := frame(Color(SEA.darkened(0.3), 0.97), Color(GOLD, 0.85), &"chip")
 	tip.set_content_margin_all(16)
 	t.set_stylebox(&"panel", &"TooltipPanel", tip)
-	t.set_font(&"font", &"TooltipLabel", bold())
+	t.set_font(&"font", &"TooltipLabel", regular())
 	t.set_font_size(&"font_size", &"TooltipLabel", 28)
 	t.set_color(&"font_color", &"TooltipLabel", IVORY)
 	return t
