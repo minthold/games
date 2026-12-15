@@ -174,6 +174,127 @@ const DEFS := {
 		cd = 7.0, dmg = 6.0, r = 5.0, n = 0, n_lv = 0, r_lv = 0.5, root = 1.2,
 		desc = "짐승의 울음이 적을 얼어붙게 하고 공포를 줍니다",
 	},
+	&"firefly_ring": {
+		name = "반딧불 고리", spirit = &"", shape = &"orbit", el = [El.FIRE, El.ANIMAL],
+		cd = 0.2, dmg = 16.0, r = 0.9, n = 2, n_lv = 1, dist = 2.6, spin = 3.2,
+		desc = "반딧불 %d마리가 몸 둘레를 돌며 닿는 적을 태웁니다",
+	},
+	&"moon_halo": {
+		name = "달무리", spirit = &"", shape = &"orbit", el = [El.MOON, El.WATER],
+		cd = 0.2, dmg = 12.0, r = 1.1, n = 3, n_lv = 1, dist = 3.6, spin = -2.0,
+		desc = "달빛 구슬 %d개가 넓게 돌며 적을 벱니다",
+	},
+	&"leaf_storm": {
+		name = "잎보라", spirit = &"", shape = &"bolt", el = [El.PLANT, El.AIR],
+		cd = 1.8, dmg = 9.0, r = 0.5, n = 6, n_lv = 2, pierce = 1, speed = 14.0,
+		desc = "잎사귀 %d장이 사방으로 흩날립니다",
+	},
+	&"sand_spear": {
+		name = "모래 창", spirit = &"", shape = &"bolt", el = [El.EARTH, El.SUN],
+		cd = 1.3, dmg = 22.0, r = 0.5, n = 1, n_lv = 1, pierce = 6, speed = 24.0, aimed = true,
+		desc = "가장 가까운 적에게 길게 꿰뚫는 모래 창 %d개를 던집니다",
+	},
+	&"stampede": {
+		name = "짐승 몰이", spirit = &"", shape = &"bolt", el = [El.ANIMAL, El.EARTH],
+		cd = 2.4, dmg = 20.0, r = 1.0, n = 3, n_lv = 1, pierce = 8, speed = 10.0, spread = 0.35, aimed = true,
+		desc = "짐승 %d마리가 부채꼴로 달려 나가 적을 짓밟습니다",
+	},
+	&"spark_chain": {
+		name = "불똥 사슬", spirit = &"", shape = &"chain", el = [El.FIRE],
+		cd = 1.0, dmg = 9.0, r = 8.0, n = 4, n_lv = 1,
+		desc = "불똥이 적 사이를 %d번 튀어 다닙니다",
+	},
+	&"owl_hunt": {
+		name = "올빼미 사냥", spirit = &"", shape = &"chain", el = [El.ANIMAL, El.MOON],
+		cd = 2.2, dmg = 26.0, r = 12.0, n = 2, n_lv = 1,
+		desc = "올빼미가 멀리 있는 적을 낚아채고 %d번 더 덮칩니다",
+	},
+	&"tide_crash": {
+		name = "해일", spirit = &"", shape = &"burst", el = [El.WATER, El.MOON],
+		cd = 5.0, dmg = 30.0, r = 4.6, n = 0, n_lv = 0, r_lv = 0.5,
+		desc = "큰 물결이 몸 둘레를 덮쳐 적을 멀리 밀어냅니다",
+	},
+	&"sunburst": {
+		name = "햇무리", spirit = &"", shape = &"burst", el = [El.SUN],
+		cd = 2.2, dmg = 12.0, r = 3.0, n = 0, n_lv = 0, r_lv = 0.35,
+		desc = "몸 둘레로 햇빛이 번쩍 터집니다",
+	},
+	&"meteor": {
+		name = "별똥", spirit = &"", shape = &"strike", el = [El.FIRE, El.SUN],
+		cd = 5.5, dmg = 90.0, r = 3.0, n = 1, n_lv = 0, r_lv = 0.3, range = 13.0,
+		desc = "적이 가장 가까운 곳에 커다란 별똥이 떨어집니다",
+	},
+	&"sky_pillar": {
+		name = "번개 기둥", spirit = &"", shape = &"strike", el = [El.AIR],
+		cd = 2.8, dmg = 30.0, r = 1.6, n = 1, n_lv = 1, range = 18.0, settle = true,
+		desc = "멀리 있는 정착지(없으면 적) %d곳에 번개 기둥을 세웁니다. 정착지를 맞히면 공포",
+	},
+	&"swamp": {
+		name = "늪", spirit = &"", shape = &"zone", el = [El.WATER, El.PLANT],
+		cd = 5.0, dmg = 8.0, r = 3.0, n = 1, n_lv = 0, r_lv = 0.3, life = 5.0, range = 8.0, root = 0.3,
+		desc = "적이 몰린 곳을 늪으로 만들어 발을 묶습니다(초당 피해)",
+	},
+	&"ash_cloud": {
+		name = "잿구름", spirit = &"", shape = &"zone", el = [El.FIRE, El.AIR],
+		cd = 3.5, dmg = 16.0, r = 2.0, n = 1, n_lv = 0, r_lv = 0.25, life = 3.0, range = 12.0,
+		desc = "멀리 적이 몰린 곳에 뜨거운 잿구름을 띄웁니다(초당 피해)",
+	},
+	&"bramble_coat": {
+		name = "가시 갑옷", spirit = &"", shape = &"aura", el = [El.PLANT, El.EARTH],
+		cd = 0.5, dmg = 14.0, r = 1.5, n = 0, n_lv = 0, r_lv = 0.2,
+		desc = "몸에 가시가 돋아 바짝 붙은 적이 크게 다칩니다",
+	},
+	&"moon_frost": {
+		name = "달서리", spirit = &"", shape = &"pulse", el = [El.MOON, El.WATER],
+		cd = 4.5, dmg = 10.0, r = 4.0, n = 0, n_lv = 0, r_lv = 0.4, root = 1.0,
+		desc = "서리 물결이 자주 퍼져 적을 잠깐 얼리고 공포를 줍니다",
+	},
+	# ── 합성(FUSIONS로만 나옴) ──
+	&"sun_wheel": {
+		name = "태양 바퀴", spirit = &"", shape = &"orbit", el = [El.FIRE, El.SUN, El.ANIMAL], evo = true, fused = true,
+		cd = 0.2, dmg = 40.0, r = 1.4, n = 4, n_lv = 1, dist = 3.2, spin = 3.6,
+		desc = "불 바퀴 %d개가 몸 둘레를 돌며 모두 태웁니다",
+	},
+	&"eclipse": {
+		name = "일식", spirit = &"", shape = &"orbit", el = [El.MOON, El.MOON, El.AIR], evo = true, fused = true,
+		cd = 0.2, dmg = 30.0, r = 1.4, n = 6, n_lv = 1, dist = 4.6, spin = -2.4,
+		desc = "검은 달 %d개가 넓게 돌며 적을 지웁니다",
+	},
+	&"tempest": {
+		name = "폭풍우", spirit = &"", shape = &"bolt", el = [El.WATER, El.AIR, El.PLANT], evo = true, fused = true,
+		cd = 0.9, dmg = 20.0, r = 0.6, n = 12, n_lv = 2, pierce = 3, speed = 16.0,
+		desc = "우박과 잎사귀 %d개가 사방으로 몰아칩니다",
+	},
+	&"dawn": {
+		name = "새벽", spirit = &"", shape = &"heal", el = [El.SUN, El.SUN, El.PLANT], evo = true, fused = true,
+		cd = 4.0, dmg = 18.0, r = 5.5, n = 0, n_lv = 0, r_lv = 0.4,
+		desc = "새벽빛이 터져 체력을 채우고 넓게 적을 밀어냅니다",
+	},
+	&"starfall": {
+		name = "별비", spirit = &"", shape = &"strike", el = [El.FIRE, El.SUN, El.AIR], evo = true, fused = true,
+		cd = 2.4, dmg = 120.0, r = 3.0, n = 4, n_lv = 1, range = 16.0, settle = true,
+		desc = "정착지와 적 %d곳에 별이 쏟아집니다. 정착지를 맞히면 공포",
+	},
+	&"mire": {
+		name = "수렁", spirit = &"", shape = &"zone", el = [El.WATER, El.FIRE, El.PLANT], evo = true, fused = true,
+		cd = 2.0, dmg = 28.0, r = 3.8, n = 1, n_lv = 0, r_lv = 0.3, life = 6.0, range = 12.0, root = 0.3,
+		desc = "적이 몰린 곳마다 끓는 수렁이 생겨 발을 묶습니다(초당 피해)",
+	},
+	&"wild_web": {
+		name = "불꽃 그물", spirit = &"", shape = &"chain", el = [El.FIRE, El.ANIMAL, El.MOON], evo = true, fused = true,
+		cd = 0.6, dmg = 30.0, r = 12.0, n = 8, n_lv = 1,
+		desc = "불꽃이 적 사이를 %d번 옮겨 붙습니다",
+	},
+	&"wild_rush": {
+		name = "대이동", spirit = &"", shape = &"bolt", el = [El.ANIMAL, El.EARTH, El.SUN], evo = true, fused = true,
+		cd = 1.2, dmg = 46.0, r = 1.1, n = 5, n_lv = 1, pierce = 99, speed = 14.0, spread = 0.3, aimed = true,
+		desc = "짐승 %d마리가 섬을 가로질러 적을 모두 짓밟습니다",
+	},
+	&"thorn_tide": {
+		name = "가시 물결", spirit = &"", shape = &"aura", el = [El.PLANT, El.WATER, El.MOON], evo = true, fused = true,
+		cd = 0.5, dmg = 34.0, r = 3.4, n = 0, n_lv = 0, r_lv = 0.35,
+		desc = "가시 돋친 물결이 몸 둘레를 휘감아 적이 크게 다칩니다",
+	},
 	# ── 진화(EVOS로만 나옴) ──
 	&"maelstrom": {
 		name = "큰 소용돌이", spirit = &"", shape = &"bolt", el = [El.WATER, El.WATER, El.AIR], evo = true,
@@ -233,7 +354,7 @@ const DEFS := {
 ## 수정자 카드: 권능 전체의 모양을 바꾼다. shapes가 있으면 그 모양 권능을 가졌을 때만 나온다.
 const MODS := {
 	&"haste": {name = "서두름", icon = &"cd", max = 5, rows = [[&"cd", "-8%", "모든 권능 재사용 시간 -8%", "전체 재사용"]]},
-	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike"], rows = [[&"count", "+1", "발사·낙하 권능 개수 +1", "발사체"]]},
+	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike", &"orbit"], rows = [[&"count", "+1", "발사·낙하·회전 권능 개수 +1", "발사체"]]},
 	&"bounce": {name = "더 튕기기", icon = &"pierce", max = 3, shapes = [&"chain"], rows = [[&"count", "+1", "연쇄 권능 튕김 +1", "튕김"]]},
 	&"swell": {name = "넓게 퍼짐", icon = &"area", max = 4, rows = [[&"area", "+15%", "모든 권능 범위 +15%"]]},
 	&"far": {name = "멀리 닿음", icon = &"range", max = 3, rows = [[&"range", "+15%", "모든 권능 사거리 +15%"]]},
@@ -278,6 +399,19 @@ const EVOS: Array[Dictionary] = [
 	{a = &"quake", b = &"stone_rain", to = &"rift"},
 	{a = &"moon_dread", b = &"howl", to = &"night_terror"},
 	{a = &"vine_lash", b = &"beast_charge", to = &"jungle_hunt"},
+]
+
+## 합성: a와 b가 둘 다 최대 레벨이면 레벨업 카드에 나온다. a 자리를 to가 차지하고 b 자리는 빈다.
+const FUSIONS: Array[Dictionary] = [
+	{a = &"ember_ring", b = &"firefly_ring", to = &"sun_wheel"},
+	{a = &"moon_halo", b = &"moon_shards", to = &"eclipse"},
+	{a = &"hail", b = &"leaf_storm", to = &"tempest"},
+	{a = &"sun_bloom", b = &"sunburst", to = &"dawn"},
+	{a = &"meteor", b = &"sky_pillar", to = &"starfall"},
+	{a = &"swamp", b = &"ash_cloud", to = &"mire"},
+	{a = &"spark_chain", b = &"owl_hunt", to = &"wild_web"},
+	{a = &"sand_spear", b = &"stampede", to = &"wild_rush"},
+	{a = &"bramble_coat", b = &"tide_crash", to = &"thorn_tide"},
 ]
 
 ## 정령(기획서 4장). fx: 내재 권능 단계가 열리면 붙는 효과
@@ -377,14 +511,16 @@ static func stats(id: StringName, lv: int, from_lv := 0) -> Array:
 	if d.shape == &"heal":
 		out.append([&"regen", _pair("+%d", id, &"dmg", lv, from_lv), "체력 회복"])
 	else:
-		out.append([&"dmg", _pair("%d/초" if d.shape in [&"zone", &"aura"] else "%d", id, &"dmg", lv, from_lv)])
-	if d.shape != &"aura":
+		out.append([&"dmg", _pair("%d/초" if d.shape in [&"zone", &"aura", &"orbit"] else "%d", id, &"dmg", lv, from_lv)])
+	if d.shape not in [&"aura", &"orbit"]:
 		out.append([&"cd", _pair("%.1f초", id, &"cd", lv, from_lv)])
 	if d.n > 0 or d.n_lv > 0:
 		var chain: bool = d.shape == &"chain"
 		out.append([&"count", _pair("×%d", id, &"n", lv, from_lv), "튕김 횟수" if chain else "개수", "튕김" if chain else "개수"])
 	if d.shape in [&"burst", &"aura", &"pulse", &"zone", &"heal", &"strike"]:
 		out.append([&"area", _pair("%.1f", id, &"r", lv, from_lv)])
+	if d.shape == &"orbit":
+		out.append([&"area", "%.1f" % d.dist, "도는 반경"])
 	if d.has("range"):
 		out.append([&"range", "%d" % int(d.range)])
 	elif d.shape == &"chain":

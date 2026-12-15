@@ -304,7 +304,7 @@ func test_evolution_replaces_maxed_power() -> void:
 func test_power_data_is_complete() -> void:
 	var need := {
 		&"chain": [], &"burst": [], &"heal": [], &"aura": [], &"strike": [&"range"],
-		&"bolt": [&"pierce", &"speed"], &"zone": [&"life", &"range"], &"pulse": [&"root"],
+		&"bolt": [&"pierce", &"speed"], &"zone": [&"life", &"range"], &"pulse": [&"root"], &"orbit": [&"dist", &"spin"],
 	}
 	for id: StringName in Powers.DEFS:
 		var d: Dictionary = Powers.DEFS[id]
@@ -579,3 +579,53 @@ func test_shade_crits_rooted_and_veils() -> void:
 	assert_float(after_plain - sim.enemies.hp[e]).is_equal_approx(25.0, 0.01)
 	sim.dash()
 	assert_float(sim.veil).is_greater(1.0)
+
+
+func test_common_pool_has_thirty_powers() -> void:
+	var n := 0
+	for id: StringName in Powers.DEFS:
+		var d: Dictionary = Powers.DEFS[id]
+		if d.spirit == &"" and not d.get("evo", false):
+			n += 1
+	assert_int(n).is_greater_equal(30)
+	for fu: Dictionary in Powers.FUSIONS:
+		assert_bool(Powers.DEFS.has(fu.a) and Powers.DEFS.has(fu.b) and Powers.DEFS.has(fu.to)).is_true()
+
+
+func test_fusion_merges_two_maxed_powers_and_frees_slot() -> void:
+	var sim := Sim.new(1)
+	sim._add_power(&"hail")
+	sim._add_power(&"leaf_storm")
+	for p in sim.powers:
+		p.lv = Powers.MAX_LEVEL
+	var before := sim.powers.size()
+	var found := false
+	for k in 30:
+		sim._roll_choices()
+		for i in sim.choices.size():
+			if sim.choices[i].type == &"fuse":
+				sim.pending_levelups = 1
+				sim.choose(i)
+				found = true
+				break
+		if found:
+			break
+	assert_bool(found).is_true()
+	assert_int(sim.power_level(&"tempest")).is_equal(1)
+	assert_int(sim.power_level(&"hail")).is_equal(0)
+	assert_int(sim.power_level(&"leaf_storm")).is_equal(0)
+	assert_int(sim.powers.size()).is_equal(before - 1)
+	assert_int(sim.fused).is_equal(1)
+
+
+func test_orbit_hits_enemies_on_its_ring() -> void:
+	var sim := Sim.new(3)
+	sim.powers.clear()
+	sim._add_power(&"firefly_ring")
+	var pts := sim.orbit_points()
+	assert_int(pts.size()).is_equal(2)
+	var e := sim.enemies.spawn(EnemySim.Kind.BRUTE, pts[0].at)
+	var hp0: float = sim.enemies.hp[e]
+	sim.powers[0].cd = 0.0
+	sim._run_powers()
+	assert_float(sim.enemies.hp[e]).is_less(hp0)

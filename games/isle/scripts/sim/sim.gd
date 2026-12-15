@@ -34,7 +34,7 @@ const SHADE_DASH_R := 1.6
 const SHADE_ROOT := 1.5
 const SHADE_VEIL := 1.5
 const SHADE_CRIT := 2.5
-const SHADE_ROOT_FEAR := 0.04
+const SHADE_ROOT_FEAR := 0.015
 const RUN_SECONDS := 20.0 * 60.0
 ## 연습 섬: 10분, 쫓는 적 60%·체력 75%, 보스는 5분에 한 번(약하게)
 const PRACTICE_SECONDS := 10.0 * 60.0
@@ -218,6 +218,7 @@ var skip_ravage := 0
 var _fear_deck: Array[StringName] = []
 var vacuum := 0.0
 var evolved := 0
+var fused := 0
 var _card_rng := RandomNumberGenerator.new()
 ## 유물(보스·도시를 부수면 3개 가운데 하나, 레벨업 카드로도 가끔)
 var relics: Array[StringName] = []
@@ -771,7 +772,7 @@ func _run_powers() -> void:
 		var dmg := Powers.level_value(id, &"dmg", p.lv) * (1.0 + Powers.FOCUS_DMG * focus)
 		var r := Powers.level_value(id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
 		var n := int(Powers.level_value(id, &"n", p.lv))
-		if d.shape in [&"bolt", &"strike"]:
+		if d.shape in [&"bolt", &"strike", &"orbit"]:
 			n += mod(&"volley")
 		elif d.shape == &"chain":
 			n += mod(&"bounce")
@@ -789,9 +790,12 @@ func _run_powers() -> void:
 			&"bolt":
 				_bolts(dmg, n, d.pierce + mod(&"pierce"), d.speed, d.get("aimed", false), d.get("spread", -1.0))
 			&"zone":
-				_zone(id, dmg, r, d.life, d.range * reach_mult)
+				_zone(id, dmg, r, d.life, d.range * reach_mult, d.get("root", 0.0))
 			&"aura":
 				_hit_area(pos, r, dmg * p.cd)
+			&"orbit":
+				for at in _orbit_at(d, n):
+					_hit_area(at, r, dmg * p.cd)
 			&"pulse":
 				_pulse(dmg, r, d.root)
 
@@ -883,13 +887,35 @@ func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread :
 		proj_last.append(-1)
 
 
-func _zone(id: StringName, dps: float, r: float, life: float, reach: float) -> void:
+## 회전 권능 구슬 자리. 시각화도 같은 값을 쓴다.
+func _orbit_at(d: Dictionary, n: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var dist: float = d.dist * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
+	for k in n:
+		out.append(pos + Vector2.from_angle(t * d.spin + TAU * k / n) * dist)
+	return out
+
+
+func orbit_points() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p in powers:
+		var d: Dictionary = Powers.DEFS[p.id]
+		if d.shape != &"orbit":
+			continue
+		var n := int(Powers.level_value(p.id, &"n", p.lv)) + mod(&"volley")
+		var r := Powers.level_value(p.id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
+		for at in _orbit_at(d, n):
+			out.append({at = at, r = r, el = d.el[0]})
+	return out
+
+
+func _zone(id: StringName, dps: float, r: float, life: float, reach: float, root_s := 0.0) -> void:
 	var near := _settlement_near(pos, reach)
 	var e := enemies.nearest(pos, reach)
 	var at := enemies.pos[e] if e >= 0 else pos + facing * 3.0
 	if not near.is_empty():
 		at = near.pos
-	zones.append({pos = at, r = r, dps = dps, life = life})
+	zones.append({pos = at, r = r, dps = dps, life = life, root = root_s})
 	events.append({type = &"zone", at = at, r = r, life = life, id = id})
 
 
@@ -1010,6 +1036,9 @@ func _tick_zones(dt: float) -> void:
 			zones.remove_at(i)
 			continue
 		_hit_area(z.pos, z.r, z.dps * dt)
+		if z.root > 0.0:
+			for e in enemies.query_circle(z.pos, z.r):
+				enemies.root[e] = maxf(enemies.root[e], z.root)
 		i += 1
 
 
@@ -1300,13 +1329,16 @@ func _roll_choices() -> void:
 		for id: StringName in Powers.DEFS:
 			var d: Dictionary = Powers.DEFS[id]
 			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id):
-				pool.append({type = &"power", id = id, weight = 3 if d.spirit == spirit_id else 1})
+				pool.append({type = &"power", id = id, weight = 6 if d.spirit == spirit_id else 1})
 	for p in powers:
 		if p.lv < Powers.MAX_LEVEL:
 			pool.append({type = &"upgrade", id = p.id, weight = 3})
 	for evo: Dictionary in Powers.EVOS:
 		if power_level(evo.a) >= Powers.MAX_LEVEL and power_level(evo.b) > 0:
 			pool.append({type = &"evolve", id = evo.to, from = evo.a, weight = 8})
+	for fu: Dictionary in Powers.FUSIONS:
+		if power_level(fu.a) >= Powers.MAX_LEVEL and power_level(fu.b) >= Powers.MAX_LEVEL:
+			pool.append({type = &"fuse", id = fu.to, from = fu.a, with = fu.b, weight = 10})
 	if totems.size() < max_totems:
 		pool.append({type = &"totem", weight = 2})
 	for e: int in spirit.els:
@@ -1324,7 +1356,7 @@ func _roll_choices() -> void:
 		pool.append({type = &"focus", id = focusable[rng.randi() % focusable.size()].id, weight = 2})
 	pool.append({type = &"vigor", weight = 1})
 	pool.append({type = &"magnet", weight = 1})
-	var growth := pool.any(func(c: Dictionary) -> bool: return c.type in [&"power", &"upgrade", &"evolve"])
+	var growth := pool.any(func(c: Dictionary) -> bool: return c.type in [&"power", &"upgrade", &"evolve", &"fuse"])
 	pool.append({type = &"hone", weight = 1 if growth else 4})
 	if not free.is_empty():
 		pool.append({type = &"relic", id = free[rng.randi() % free.size()], weight = 1 if growth else 5})
@@ -1366,6 +1398,18 @@ func choose(i: int) -> void:
 			evolved += 1
 			_recount_elements()
 			events.append({type = &"evolve", id = c.id})
+		&"fuse":
+			for p in powers:
+				if p.id == c.from:
+					p.id = c.id
+					p.lv = 1
+					p.cd = 0.3
+			for j in range(powers.size() - 1, -1, -1):
+				if powers[j].id == c.with:
+					powers.remove_at(j)
+			fused += 1
+			_recount_elements()
+			events.append({type = &"fuse", id = c.id})
 		&"element":
 			bonus_el[c.el] += 1
 			_recount_elements()
@@ -1474,6 +1518,7 @@ func score_parts() -> Array[Array]:
 		["공포 단계", fear_stage, fear_stage * 300],
 		["살린 섬사람", alive(), alive() * 60],
 		["진화", evolved, evolved * 200],
+		["합성", fused, fused * 300],
 		["유물", relics.size(), relics.size() * 100],
 		["남은 섬 체력", maxi(island_hp, 0), maxi(island_hp, 0) * 50],
 	]

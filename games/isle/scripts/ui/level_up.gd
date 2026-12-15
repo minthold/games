@@ -7,7 +7,7 @@ signal picked(i: int)
 
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
-	&"element": "깨달음", &"evolve": "진화", &"vigor": "정령의 숨", &"magnet": "끌어당김",
+	&"element": "깨달음", &"evolve": "진화", &"fuse": "합성", &"vigor": "정령의 숨", &"magnet": "끌어당김",
 	&"relic": "유물", &"hone": "단련", &"mod": "수정", &"focus": "집중",
 }
 const GOLD := Color("#F2C94C")
@@ -83,6 +83,12 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			var d: Dictionary = Powers.DEFS[c.id]
 			name = d.name
 			desc = "%s → %s\n%s" % [Powers.DEFS[c.from].name, d.name, Powers.describe(c.id, 1)]
+			rows = Powers.stats(c.id, 1)
+			els = d.el
+		&"fuse":
+			var d: Dictionary = Powers.DEFS[c.id]
+			name = d.name
+			desc = "%s + %s → %s\n%s" % [Powers.DEFS[c.from].name, Powers.DEFS[c.with].name, d.name, Powers.describe(c.id, 1)]
 			rows = Powers.stats(c.id, 1)
 			els = d.el
 		&"totem":

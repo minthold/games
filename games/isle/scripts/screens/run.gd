@@ -65,6 +65,10 @@ func _warp() -> void:
 			sim.step(Vector2(cos(sim.t * 0.3), sin(sim.t * 0.3)))
 		while sim.pending_levelups > 0:
 			sim.choose(0)
+		for g in OS.get_cmdline_user_args():
+			if g.begins_with("give="):
+				for id in g.substr(5).split(","):
+					sim._add_power(StringName(id))
 		if OS.get_cmdline_user_args().has("peek=village") and not sim.villages.is_empty():
 			sim.pos = sim.villages[0].pos + Vector2(0, -6)
 			sim.prev_pos = sim.pos
@@ -166,8 +170,8 @@ func _on_event(e: Dictionary) -> void:
 			Sfx.play(&"chime", 0.8, 0.9)
 		&"build_halt":
 			hud.toast("건설 취소: %s" % Island.LAND_NAMES[e.land], Color("#B9B4E6"))
-		&"evolve":
-			hud.toast("진화! 「%s」" % Powers.DEFS[e.id].name, Color("#F2C94C"))
+		&"evolve", &"fuse":
+			hud.toast("%s! 「%s」" % ["진화" if e.type == &"evolve" else "합성", Powers.DEFS[e.id].name], Color("#F2C94C"))
 			hud.refresh_powers()
 			Sfx.play(&"chime", 1.0, 1.5)
 		&"relic":
