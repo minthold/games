@@ -15,6 +15,7 @@ var _chests := {}
 var _totem_mesh: ArrayMesh
 var _orbs: MultiMesh
 var _trail: MultiMesh
+var _orbits: MultiMesh
 var _projs: MultiMesh
 var _zone_nodes: Array[Node3D] = []
 var _settle_mat: StandardMaterial3D
@@ -52,6 +53,7 @@ func _init(sim_in: Sim) -> void:
 	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	orb_mat.vertex_color_use_as_albedo = true
 	_orbs = _multimesh(Meshes.ball(0.18, 4), orb_mat, true)
+	_orbits = _multimesh(Meshes.ball(0.5, 6), orb_mat, true)
 	_trail = _multimesh(Meshes.cyl(Sim.RIVER_R, Sim.RIVER_R, 0.05, 12), _glow(Color("#3D9FE0"), 0.9, 0.3))
 	var bolt := CapsuleMesh.new()
 	bolt.radius = 0.12
@@ -300,6 +302,7 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_orbs()
 	_draw_projs()
 	_draw_trail()
+	_draw_orbits()
 	_spirit.scale = Vector3.ONE * (1.0 + 0.2 * sim.stand / Sim.EARTH_STAND_MAX)
 	if sim.veil > 0.0:
 		_spirit_mat.albedo_color = Color(0.5, 0.35, 1.2)
@@ -356,6 +359,17 @@ func _draw_trail() -> void:
 		var k := clampf(w.life / 1.0, 0.3, 1.0)
 		_trail.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(k, 1, k)), Vector3(w.at.x, 0.06, w.at.y)))
 	_trail.visible_instance_count = n
+
+
+func _draw_orbits() -> void:
+	var list := sim.orbit_points()
+	if _orbits.instance_count < list.size():
+		_orbits.instance_count = list.size() + 8
+	for i in list.size():
+		var o: Dictionary = list[i]
+		_orbits.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * o.r), Vector3(o.at.x, 0.9, o.at.y)))
+		_orbits.set_instance_color(i, Powers.EL_COLORS[o.el].lightened(0.3))
+	_orbits.visible_instance_count = list.size()
 
 
 func _draw_orbs() -> void:
@@ -465,7 +479,7 @@ func _on_event(e: Dictionary) -> void:
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#9BD46A"), 10, 0.18, 2.5, 0.7)
 		&"sacred":
 			_add_sacred(e.region)
-		&"evolve":
+		&"evolve", &"fuse":
 			world.shake(0.5)
 			_ring(sim.pos, 7.0, Color("#F2C94C"))
 			fx.burst(Vector3(sim.pos.x, 1.2, sim.pos.y), Color("#F2C94C"), 40, 0.35, 6.0, 0.9)
