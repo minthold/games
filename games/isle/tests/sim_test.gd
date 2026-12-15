@@ -517,3 +517,15 @@ func test_fear_stage_keeps_spawns_and_gives_relic() -> void:
 	assert_int(sim.fear_stage).is_equal(1)
 	assert_int(sim.pending_levelups).is_greater(0)
 	assert_str(String(sim.choices[0].type)).is_equal("relic")
+
+
+func test_orbs_merge_into_nearest_when_full() -> void:
+	var sim := Sim.new(5)
+	for i in Sim.ORB_CAP:
+		sim.orb_pos.append(Vector2(i * 3.0 + 100.0, 100.0))
+		sim.orb_val.append(1)
+	sim._drop(Vector2(130.5, 100.0), 7)
+	assert_int(sim.orb_pos.size()).is_equal(Sim.ORB_CAP)
+	assert_int(sim.orb_val[10]).is_equal(8)
+	assert_int(Sim.orb_tier(8)).is_equal(1)
+	assert_int(Sim.orb_tier(60)).is_equal(3)
