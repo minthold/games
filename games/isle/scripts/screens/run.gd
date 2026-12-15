@@ -88,6 +88,7 @@ func _warp() -> void:
 		if OS.get_cmdline_user_args().has("offer=level"):
 			sim.pending_levelups += 1
 			sim._roll_choices()
+			sim.events.append({type = &"levelup"})
 		if OS.get_cmdline_user_args().has("hud=compact"):
 			hud.cycle_mode()
 		if OS.get_cmdline_user_args().has("pause"):
