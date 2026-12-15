@@ -495,7 +495,8 @@ func _on_event(e: Dictionary) -> void:
 			_ring(e.at, e.r, e.color)
 		&"strike":
 			var color := _power_color(e.id)
-			if color == SPARK:
+			var d: Dictionary = Powers.DEFS.get(e.id, {})
+			if color == SPARK or (not d.is_empty() and d.el[0] == Powers.El.AIR):
 				_sky_bolt(e.at, color)
 			else:
 				_sky_fall(e.at, e.r, color)
