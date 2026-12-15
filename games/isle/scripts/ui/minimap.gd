@@ -14,7 +14,7 @@ var _boss := PackedVector2Array()
 var _elite := PackedVector2Array()
 var _scan := 0.0
 var _time := 0.0
-var _frame: StyleBoxFlat
+var _frame: StyleBox
 var _icons: Array[Icon] = []
 
 
@@ -24,7 +24,7 @@ func _init(sim_in: Sim, px: float) -> void:
 	size = Vector2(px, px)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	tooltip_text = "미니맵\n천막·마을·도시 아이콘: 빨강 = 다음 약탈 땅, 노랑 = 다음 건설 땅\n초록 점: 섬사람 마을 · 하늘색: 토템\n보라색 땅: 오염(진할수록 심함) · 노란 고리: 보스 · 금빛 점: 엘리트 · 금빛 상자: 보물상자"
-	_frame = Style.box(Color(Style.SEA, 0.8), 18, Color(Style.IVORY, 0.25), 2)
+	_frame = Style.frame(Color(Style.SEA.darkened(0.25), 0.84), Color(Style.GOLD, 0.9))
 	_img = Image.create(Island.N, Island.N, false, Image.FORMAT_RGBA8)
 	_tex = ImageTexture.create_from_image(_img)
 	_paint()

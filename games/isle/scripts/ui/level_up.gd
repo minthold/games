@@ -152,7 +152,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		color = Powers.EL_COLORS[els[0]]
 		icon = els[0]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(460, 680)
+	b.custom_minimum_size = Vector2(460, 720)
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = tip if tip != "" else desc
 	b.add_theme_stylebox_override(&"normal", Style.box(Color(color.darkened(0.6), 0.95), 28, color, 4, 12))
@@ -168,11 +168,11 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	v.offset_right = -24
 	v.offset_top = 22
 	v.offset_bottom = -22
-	v.add_theme_constant_override(&"separation", 14)
+	v.add_theme_constant_override(&"separation", 8)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	v.add_child(_text("%d  %s" % [i + 1, kind_text], Style.BODY - 10, Color(color.lightened(0.3), 1.0)))
-	var big := Icon.make(icon, 84, GOLD if c.type == &"relic" and not (icon is int) else Color(0, 0, 0, 0))
+	var big := Icon.make(icon, 72, GOLD if c.type == &"relic" and not (icon is int) else Color(0, 0, 0, 0))
 	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(big)
@@ -221,7 +221,7 @@ func _hint(sim: Sim, els: Array) -> Control:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var opens: bool = after.missing.is_empty()
 	var tint := GOLD if opens else Style.SPIRIT
-	panel.add_theme_stylebox_override(&"panel", Style.box(Color(0, 0, 0, 0.35), 16, tint, 3))
+	panel.add_theme_stylebox_override(&"panel", Style.box(Color(0, 0, 0, 0.35), 12, tint, 3))
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override(&"separation", 2)
@@ -248,7 +248,7 @@ func _text(t: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = t
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_override(&"font", Style.bold())
+	l.add_theme_font_override(&"font", Style.font_for(size))
 	l.add_theme_font_size_override(&"font_size", size)
 	l.add_theme_color_override(&"font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE

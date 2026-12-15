@@ -8,6 +8,13 @@ const IVORY := Color("#F4EBD6")
 const SPIRIT := Color("#5FD3E0")
 const SPROUT := Color("#9BD46A")
 const EMBER := Color("#E0563B")
+const GOLD := Color("#E3C07A")
+## 테두리 무늬(Kenney Fantasy UI Borders, 96px). 판·카드·작은 칸
+const FRAMES := {
+	&"panel": ["res://assets/art/ui/panel-border-006.png", 0.9],
+	&"card": ["res://assets/art/ui/panel-border-018.png", 1.3],
+	&"chip": ["res://assets/art/ui/panel-border-001.png", 0.6],
+}
 
 const HEADLINE := 64
 const BODY := 40
@@ -16,6 +23,8 @@ const BUTTON_H := 160
 const GAP := 32
 
 static var _bold: Font
+static var _title: FontFile
+static var _frames := {}
 
 
 static func bold() -> Font:
@@ -24,7 +33,67 @@ static func bold() -> Font:
 	return _bold
 
 
-static func box(color: Color, radius := 16, border := Color(0, 0, 0, 0), border_w := 0, shadow := 0) -> StyleBoxFlat:
+## 제목용 명조체(고운바탕, 자주 쓰는 한글 2350자만). 없는 글자는 Pretendard로.
+static func title() -> Font:
+	if _title == null:
+		_title = load("res://assets/fonts/GowunBatang-Bold.ttf")
+		_title.fallbacks = [bold()]
+	return _title
+
+
+## 글자 크기에 맞는 글꼴: 제목 크기면 명조체
+static func font_for(size: int) -> Font:
+	return title() if size >= HEADLINE - 12 else bold()
+
+
+## 테두리가 있는 판은 장식 테두리(FrameBox), 없는 판은 단색 판.
+static func box(color: Color, radius := 16, border := Color(0, 0, 0, 0), border_w := 0, shadow := 0) -> StyleBox:
+	if border_w >= 2 and border.a > 0.0:
+		var kind := &"card" if radius >= 26 else (&"panel" if radius >= 16 else &"chip")
+		return frame(color, border, kind, shadow, border_w >= 5)
+	return flat(color, radius, border, border_w, shadow)
+
+
+static func frame(color: Color, edge: Color, kind := &"panel", shadow := 0, bright := false) -> FrameBox:
+	var fb := FrameBox.new()
+	var info: Array = FRAMES[kind]
+	fb.border = _frame_tex(info[0], info[1])
+	fb.corner = 96.0 * info[1] * 0.42
+	fb.edge = edge.lightened(0.25) if bright else edge
+	fb.fill = flat(color, 0, Color(0, 0, 0, 0), 0, shadow)
+	fb.fill.corner_detail = 1
+	fb.fill.set_corner_radius_all(int(fb.corner * 0.6))
+	if color.a > 0.0:
+		fb.fill.border_color = Color(color.darkened(0.5), color.a)
+		fb.fill.set_border_width_all(2)
+	fb.set_content_margin_all(fb.corner * 0.75)
+	return fb
+
+
+static func _frame_tex(path: String, scale: float) -> Texture2D:
+	var key := "%s@%s" % [path, scale]
+	if not _frames.has(key):
+		var img := (load(path) as Texture2D).get_image()
+		img.decompress()
+		img.resize(roundi(img.get_width() * scale), roundi(img.get_height() * scale), Image.INTERPOLATE_BILINEAR)
+		_frames[key] = ImageTexture.create_from_image(img)
+	return _frames[key]
+
+
+## 체력·경험치 막대: 위쪽 밝은 줄과 어두운 테두리로 볼록하게
+static func bar(color: Color, h: int, back := false) -> StyleBoxFlat:
+	var sb := flat(Color(0.05, 0.07, 0.1, 0.75) if back else color, h / 3, Color(0, 0, 0, 0), 0)
+	if back:
+		sb.border_color = Color(GOLD, 0.55)
+		sb.set_border_width_all(2)
+	else:
+		sb.border_color = color.lightened(0.45)
+		sb.border_width_top = maxi(2, h / 4)
+		sb.border_blend = true
+	return sb
+
+
+static func flat(color: Color, radius := 16, border := Color(0, 0, 0, 0), border_w := 0, shadow := 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.shadow_size = shadow
 	sb.shadow_offset = Vector2(0, shadow / 2.0)
@@ -37,18 +106,18 @@ static func box(color: Color, radius := 16, border := Color(0, 0, 0, 0), border_
 
 
 ## 섬 위에 뜨는 반투명 판.
-static func glass(radius := 24) -> StyleBoxFlat:
-	var sb := box(Color(SEA, 0.8), radius, Color(IVORY, 0.25), 2, 18)
-	sb.set_content_margin_all(20)
+static func glass(radius := 24) -> StyleBox:
+	var sb := frame(Color(SEA.darkened(0.25), 0.84), Color(GOLD, 0.9), &"panel" if radius >= 20 else &"chip", 18)
+	sb.set_content_margin_all(maxf(20.0, sb.get_content_margin(SIDE_LEFT)))
 	return sb
 
 
 static func make_theme() -> Theme:
 	var t := Theme.new()
-	t.set_stylebox(&"normal", &"Button", box(Color(SEA, 0.85), 20, Color(IVORY, 0.35), 3, 12))
-	t.set_stylebox(&"hover", &"Button", box(SEA.lightened(0.12), 20, IVORY, 3, 16))
-	t.set_stylebox(&"pressed", &"Button", box(SEA.darkened(0.1), 20, SPIRIT, 3, 4))
-	t.set_stylebox(&"disabled", &"Button", box(Color(SEA, 0.5), 20, Color(IVORY, 0.12), 3))
+	t.set_stylebox(&"normal", &"Button", box(Color(SEA.darkened(0.2), 0.9), 20, Color(GOLD, 0.8), 3, 12))
+	t.set_stylebox(&"hover", &"Button", box(SEA.lightened(0.08), 20, GOLD, 6, 16))
+	t.set_stylebox(&"pressed", &"Button", box(SEA.darkened(0.3), 20, SPIRIT, 3, 4))
+	t.set_stylebox(&"disabled", &"Button", box(Color(SEA, 0.5), 20, Color(IVORY, 0.15), 3))
 	t.set_stylebox(&"focus", &"Button", box(Color(0, 0, 0, 0), 20, SPIRIT, 6))
 	t.set_color(&"font_disabled_color", &"Button", Color(IVORY, 0.3))
 	t.set_constant(&"icon_max_width", &"Button", 64)
@@ -67,8 +136,8 @@ static func make_theme() -> Theme:
 	t.set_stylebox(&"pressed", &"AccentButton", box(SPIRIT.darkened(0.15), 20, SPIRIT, 3, 4))
 	for c in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
 		t.set_color(c, &"AccentButton", SEA)
-	var tip := box(Color(SEA, 0.96), 14, Color(IVORY, 0.4), 2)
-	tip.set_content_margin_all(14)
+	var tip := frame(Color(SEA.darkened(0.3), 0.97), Color(GOLD, 0.85), &"chip")
+	tip.set_content_margin_all(16)
 	t.set_stylebox(&"panel", &"TooltipPanel", tip)
 	t.set_font(&"font", &"TooltipLabel", bold())
 	t.set_font_size(&"font_size", &"TooltipLabel", 28)
