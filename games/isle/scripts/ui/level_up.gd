@@ -152,7 +152,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		color = Powers.EL_COLORS[els[0]]
 		icon = els[0]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(460, 700)
+	b.custom_minimum_size = Vector2(460, 740)
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = tip if tip != "" else desc
 	b.add_theme_stylebox_override(&"normal", Style.box(Color(color.darkened(0.6), 0.95), 28, color, 4, 12))
