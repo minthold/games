@@ -86,6 +86,20 @@ const BOMB_R := 2.6
 const BOMB_DELAY := 0.8
 const BOMB_DMG := 18.0
 const HAZARD_MAX := 48
+## 섬의 사건: 1~2분마다 지도 어딘가에 생긴다
+const SITE_FIRST := 75.0
+const SITE_GAP := Vector2(70.0, 110.0)
+const SITE_LIFE := 50.0
+const SITE_R := 2.4
+const ALTAR_HOLD := 2.0
+const ALTAR_COST := 0.15
+const CURSE_TIME := 30.0
+const CURSE_HP := 1.5
+const CURSE_RATE := 1.6
+const RESCUE_HEAL := 0.3
+const RESCUE_FEAR := 3.0
+const SITE_KINDS: Array[StringName] = [&"altar", &"curse", &"rescue"]
+const SITE_NAMES := {&"altar": "성지 제단", &"curse": "저주 상자", &"rescue": "길 잃은 섬사람"}
 ## 공포가 한 단계의 1/3 찰 때마다 공포 카드 1장(단계가 오르는 칸은 단계 효과로 대신)
 const FEAR_PER_CARD := FEAR_PER_STAGE / 3.0
 const FEAR_CARDS := {
@@ -222,6 +236,12 @@ var chests: Array[Dictionary] = []
 var chests_opened := 0
 var hazards: Array[Dictionary] = []
 var _chest_id := 0
+var sites: Array[Dictionary] = []
+var next_site := SITE_FIRST
+var curse_t := 0.0
+var escort := false
+var sites_done := 0
+var _site_id := 0
 var _boss_cd := 3.0
 var _boss_skill_n := 0
 var _boss_warned := 0
@@ -352,6 +372,7 @@ func step(move: Vector2) -> void:
 	_invader_skills()
 	_tick_hazards()
 	_open_chests()
+	_tick_sites()
 	enemies.step(TICK, flow, pos, SPIRIT_R)
 	for at in enemies.settle_arrived(0.9):
 		_found(at)
@@ -478,13 +499,13 @@ func _take_contact() -> void:
 ## 시간이 갈수록 해안에서 쫓는 적이 늘어난다. 공포 1단계부터 줄어든다.
 func _spawn_chasers() -> void:
 	var minute := t / 60.0
-	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (PRACTICE_RATE if practice else 1.0)
+	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (PRACTICE_RATE if practice else 1.0) * (CURSE_RATE if curse_t > 0.0 else 1.0)
 	_spawn_acc += rate * TICK
 	while _spawn_acc >= 1.0:
 		_spawn_acc -= 1.0
 		if enemies.count >= max_enemies:
 			continue
-		var scale := (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0)
+		var scale := (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0) * (CURSE_HP if curse_t > 0.0 else 1.0)
 		var k := _chaser_kind(minute)
 		var at := _ring_point()
 		enemies.spawn(k, at, scale)
@@ -679,6 +700,78 @@ func _open_chests() -> void:
 			for k in 6:
 				_drop(c.pos + Vector2.from_angle(TAU * k / 6.0) * 1.2, 8)
 		events.append({type = &"chest_open", id = c.id, at = c.pos, relic = relic})
+
+
+# ── 섬의 사건 ────────────────────────────────────────────
+
+func _tick_sites() -> void:
+	if t >= next_site:
+		next_site = t + rng.randf_range(SITE_GAP.x, SITE_GAP.y)
+		var kinds := SITE_KINDS.duplicate()
+		if escort or villages.is_empty():
+			kinds.erase(&"rescue")
+		_spawn_site(kinds[rng.randi() % kinds.size()])
+	if curse_t > 0.0:
+		curse_t -= TICK
+		if curse_t <= 0.0:
+			_offer_relic()
+			for k in 8:
+				_drop(pos + Vector2.from_angle(TAU * k / 8.0) * 1.5, 12)
+			events.append({type = &"curse_end", at = pos})
+	if escort:
+		for v in villages:
+			if v.pos.distance_squared_to(pos) <= VILLAGE_R * VILLAGE_R:
+				escort = false
+				v.people = v.max
+				hp = minf(hp + max_hp * RESCUE_HEAL, max_hp)
+				fear += RESCUE_FEAR * fear_mult
+				for k in 4:
+					_drop(v.pos + Vector2.from_angle(TAU * k / 4.0) * 1.5, 8)
+				events.append({type = &"rescue", at = v.pos})
+				break
+	var i := 0
+	while i < sites.size():
+		var s := sites[i]
+		s.life -= TICK
+		var near: bool = s.pos.distance_squared_to(pos) <= SITE_R * SITE_R
+		var done := near
+		if s.kind == &"altar":
+			s.hold = s.hold + TICK if near else maxf(s.hold - TICK, 0.0)
+			done = s.hold >= ALTAR_HOLD
+		if done:
+			_use_site(s)
+		if done or s.life <= 0.0:
+			sites.remove_at(i)
+			events.append({type = &"site_end", id = s.id, at = s.pos, kind = s.kind, used = done})
+			continue
+		i += 1
+
+
+func _spawn_site(kind: StringName) -> void:
+	for attempt in 12:
+		var p := pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(10.0, 16.0)
+		if island.is_land(p) and _inland(p, 2.0):
+			sites.append({id = _site_id, kind = kind, pos = p, life = SITE_LIFE, hold = 0.0})
+			events.append({type = &"site", id = _site_id, kind = kind, at = p})
+			_site_id += 1
+			return
+
+
+func _use_site(s: Dictionary) -> void:
+	sites_done += 1
+	match s.kind:
+		&"altar":
+			hp = maxf(hp - max_hp * ALTAR_COST, 1.0)
+			if _free_relics().is_empty():
+				for k in 6:
+					_drop(s.pos + Vector2.from_angle(TAU * k / 6.0) * 1.2, 10)
+			else:
+				_offer_relic()
+		&"curse":
+			curse_t = CURSE_TIME
+		&"rescue":
+			escort = true
+	events.append({type = &"site_use", kind = s.kind, at = s.pos})
 
 
 ## 살아 있는 보스 체력 합(없으면 0)

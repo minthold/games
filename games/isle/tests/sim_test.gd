@@ -830,3 +830,33 @@ func test_shards_feed_innate_then_stats() -> void:
 		sim._take_shard(Powers.El.AIR)
 	assert_float(sim.dmg_bonus).is_greater(dmg)
 	assert_float(sim.speed_bonus).is_greater(spd)
+
+
+func test_island_sites() -> void:
+	var sim := Sim.new(4)
+	sim._spawn_site(&"altar")
+	assert_int(sim.sites.size()).is_equal(1)
+	sim.pos = sim.sites[0].pos
+	var hp := sim.hp
+	for k in 70:
+		sim._tick_sites()
+	assert_int(sim.sites.size()).is_equal(0)
+	assert_float(sim.hp).is_less(hp)
+	assert_int(sim.relic_offers).is_equal(1)
+	sim._spawn_site(&"curse")
+	sim.pos = sim.sites[0].pos
+	sim._tick_sites()
+	assert_float(sim.curse_t).is_greater(0.0)
+	for k in int(Sim.CURSE_TIME / Sim.TICK) + 2:
+		sim._tick_sites()
+	assert_float(sim.curse_t).is_less_equal(0.0)
+	assert_int(sim.relic_offers).is_equal(2)
+	sim._spawn_site(&"rescue")
+	sim.pos = sim.sites[0].pos
+	sim._tick_sites()
+	assert_bool(sim.escort).is_true()
+	sim.villages[0].people = 0
+	sim.pos = sim.villages[0].pos
+	sim._tick_sites()
+	assert_bool(sim.escort).is_false()
+	assert_int(sim.villages[0].people).is_equal(sim.villages[0].max)

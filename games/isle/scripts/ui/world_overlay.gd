@@ -106,6 +106,8 @@ func _ground_circle(at: Vector2, r: float, color: Color, width := 0.0) -> void:
 		draw_colored_polygon(pts, color)
 
 
+const SITE_COLORS := {&"altar": Color("#F2C94C"), &"curse": Color("#B05CFF"), &"rescue": Color("#7FD38A")}
+const SITE_ICONS := {&"altar": &"relic", &"curse": &"chest", &"rescue": &"villager"}
 const HAZARD_COLORS := {&"arrow": Color("#F2E3A0"), &"bomb": Color("#FF9A3A"), &"ring": Color("#D59BFF")}
 
 
@@ -117,6 +119,26 @@ func _draw_big(rect: Rect2, center: Vector2) -> void:
 		_ground_circle(h.at, h.r, Color(hc, 0.15 + 0.35 * k))
 		_ground_circle(h.at, h.r * k, Color(hc, 0.45))
 		_ground_circle(h.at, h.r, Color(hc, 0.9), 4.0)
+	for s: Dictionary in sim.sites:
+		var sc: Color = SITE_COLORS[s.kind]
+		var sw := Vector3(s.pos.x, 3.4, s.pos.y)
+		if camera.is_position_behind(sw):
+			continue
+		var ssp := camera.unproject_position(sw)
+		if rect.grow(-EDGE).has_point(ssp):
+			_ground_circle(s.pos, Sim.SITE_R, Color(sc, 0.8), 4.0)
+			if s.hold > 0.0:
+				_ground_circle(s.pos, Sim.SITE_R * s.hold / Sim.ALTAR_HOLD, Color(sc, 0.5))
+			_huts.append({at = ssp - Vector2(0, 30), size = 56.0, kind = SITE_ICONS[s.kind], color = sc})
+		else:
+			var sd := (ssp - center).normalized()
+			var se := _edge_point(center, sd, rect.size / 2.0 - Vector2(EDGE + 24, EDGE + 24))
+			draw_colored_polygon(PackedVector2Array([se + sd * 40.0, se - Vector2(-sd.y, sd.x) * 24.0, se + Vector2(-sd.y, sd.x) * 24.0]), sc)
+			draw_circle(se - sd * 24.0, 25.0, Color(Style.SEA, 0.9))
+			_arrows.append({at = se - sd * 24.0, size = 32.0, kind = SITE_ICONS[s.kind], color = sc})
+	if sim.escort:
+		for v in sim.villages:
+			_ground_circle(v.pos, Sim.VILLAGE_R, Color("#7FD38A", 0.5 + 0.4 * sin(_time * 6.0)), 5.0)
 	for c in sim.chests:
 		var cw := Vector3(c.pos.x, 2.2, c.pos.y)
 		if not camera.is_position_behind(cw):

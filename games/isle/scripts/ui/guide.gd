@@ -1,6 +1,6 @@
 class_name Guide
 extends Control
-## 「하는 법」 그림 안내 6장. 첫 판 앞과 정령 고르기의 「하는 법」 단추에서 연다.
+## 「하는 법」 그림 안내 7장. 첫 판 앞과 정령 고르기의 「하는 법」 단추에서 연다.
 
 signal closed
 
@@ -11,6 +11,7 @@ const PAGES: Array[Dictionary] = [
 	{icons = [5, 0, 7], title = "원소 → 내재 권능", text = "권능마다 원소가 붙어 있고, 적이 원소 결정을 떨굽니다. 오른쪽 아래에 보이는 만큼 원소가 모이면 정령만의 힘이 깨어납니다"},
 	{icons = [&"totem", &"sacred", &"villager"], title = "토템·성지·섬사람", text = "한 땅에 토템 2개면 성지(빨리 회복). 섬사람 마을은 함께 싸우니 약탈에서 지켜 주세요"},
 	{icons = [&"relic"], title = "보스와 유물", text = "5·10·15분에 보스가 옵니다. 보스나 도시를 쓰러뜨리면 유물 3개 중 하나를 얻습니다"},
+	{icons = [&"relic", &"chest", &"villager"], title = "섬의 사건", text = "1~2분마다 제단, 저주 상자, 길 잃은 섬사람이 나타납니다. 화면 가장자리 화살표를 따라가세요"},
 ]
 
 var _start: Button
