@@ -776,3 +776,35 @@ func test_bounce_jumps_from_strikes() -> void:
 		if e.type == &"chain":
 			jumps += 1
 	assert_int(jumps).is_greater(0)
+
+
+func test_shape_relics_change_powers() -> void:
+	var sim := Sim.new(3)
+	sim.powers.clear()
+	sim._add_power(&"bolt_chain")
+	for k in 12:
+		sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2.from_angle(TAU * k / 12.0) * 3.0)
+	sim._take_relic(&"fork_horn")
+	sim.events.clear()
+	sim.powers[0].cd = 0.0
+	sim._run_powers()
+	var forks := 0
+	for e: Dictionary in sim.events:
+		if e.type == &"chain":
+			forks += 1
+	assert_int(forks).is_equal(2)
+
+
+func test_condition_relics() -> void:
+	var sim := Sim.new(3)
+	var base := sim._power_dmg(10.0, sim.pos + Vector2(50, 50))
+	sim._take_relic(&"blood_oath")
+	assert_float(sim._power_dmg(10.0, sim.pos + Vector2(50, 50))).is_equal_approx(base, 0.001)
+	sim.hp = sim.max_hp * 0.3
+	assert_float(sim._power_dmg(10.0, sim.pos + Vector2(50, 50))).is_greater(base)
+	var hp := sim.max_hp
+	sim._take_relic(&"glass_fang")
+	assert_float(sim.max_hp).is_equal_approx(hp - 30.0, 0.001)
+	sim._take_relic(&"gale_claw")
+	sim.dash()
+	assert_float(sim.rush_t).is_greater(0.0)

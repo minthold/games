@@ -258,6 +258,20 @@ var max_totems := MAX_TOTEMS
 var cd_relic := 1.0
 var regen_relic := 0.0
 var taken_relic := 1.0
+## 권능 모양·조건 유물 (Powers.RELICS fx)
+var relic_forks := 0
+var relic_strikes := 0
+var relic_pierce := 0
+var relic_orbs := 0
+var relic_bounce := 0
+var rush_dmg := 0.0
+var rush_t := 0.0
+var low_dmg := 0.0
+var still_cd := 0.0
+var run_cd := 0.0
+var pop_chance := 0.0
+var leech := 0.0
+var siege_relic := 0.0
 var xp_mult := 1.0
 var _xp_carry := 0.0
 
@@ -360,6 +374,8 @@ func dash() -> bool:
 	if dash_charges <= 0 or paused() or result != &"":
 		return false
 	dash_charges -= 1
+	if rush_dmg > 0.0:
+		rush_t = Powers.RUSH_TIME
 	if dash_cd <= 0.0:
 		dash_cd = DASH_CD
 	match spirit_id:
@@ -846,7 +862,7 @@ func _settlement_spawns() -> void:
 
 
 func _damage_settlement(s: Dictionary, amount: float) -> void:
-	s.hp -= amount * (1.0 + Powers.MOD_SIEGE * mod(&"siege"))
+	s.hp -= amount * (1.0 + Powers.MOD_SIEGE * mod(&"siege") + siege_relic)
 	s.hit = 0.15
 
 
@@ -860,6 +876,11 @@ func _add_power(id: StringName) -> void:
 
 func mod(id: StringName) -> int:
 	return mod_lv.get(id, 0)
+
+
+## 튕김 수정자 + 유물
+func bounces() -> int:
+	return mod(&"bounce") + relic_bounce
 
 
 func power_level(id: StringName) -> int:
@@ -911,6 +932,10 @@ func _recount_elements() -> void:
 
 func _power_dmg(base: float, at: Vector2) -> float:
 	var m := 1.0 + dmg_bonus
+	if rush_t > 0.0:
+		m *= 1.0 + rush_dmg
+	if low_dmg > 0.0 and hp < max_hp * 0.5:
+		m *= 1.0 + low_dmg
 	if in_blight():
 		m *= 0.8
 	for tp in totems:
@@ -925,6 +950,7 @@ const HOME_BOOST := 1.0 / 0.7
 
 func _run_powers() -> void:
 	var rate := HOME_BOOST if on_home() else 1.0
+	rate /= 1.0 - (run_cd if pos.distance_squared_to(prev_pos) > 0.0004 else still_cd)
 	for p in powers:
 		p.cd -= TICK * rate
 		if p.cd > 0.0:
@@ -938,12 +964,16 @@ func _run_powers() -> void:
 		var n := int(Powers.level_value(id, &"n", p.lv))
 		if d.shape in [&"bolt", &"strike", &"orbit"]:
 			n += mod(&"volley")
+		if d.shape == &"strike":
+			n += relic_strikes
+		elif d.shape == &"orbit":
+			n += relic_orbs
 		elif d.shape == &"chain":
-			n += mod(&"bounce")
+			n += bounces()
 		match d.shape:
 			&"chain":
 				var hit := PackedInt32Array()
-				for f in 1 + mod(&"volley"):
+				for f in 1 + mod(&"volley") + relic_forks:
 					_chain(dmg, r * reach_mult, n, hit, f == 0, id)
 			&"burst":
 				_burst(dmg, r, 6.0, Powers.EL_COLORS[d.el[0]])
@@ -954,7 +984,7 @@ func _run_powers() -> void:
 			&"strike":
 				_strike(id, dmg, r, n, d.range * reach_mult)
 			&"bolt":
-				_bolts(dmg, n, d.pierce + mod(&"pierce"), d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id))
+				_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id))
 			&"zone":
 				_zone(id, dmg, r, d.life, d.range * reach_mult, d.get("root", 0.0))
 			&"aura":
@@ -1030,8 +1060,8 @@ func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void
 	for at in targets:
 		_hit_area(at, r, dmg)
 		events.append({type = &"strike", at = at, r = r, id = id})
-		if mod(&"bounce") > 0:
-			_strike_bounce(at, dmg * Powers.STRIKE_BOUNCE_DMG, mod(&"bounce"), skip, id)
+		if bounces() > 0:
+			_strike_bounce(at, dmg * Powers.STRIKE_BOUNCE_DMG, bounces(), skip, id)
 
 
 ## 낙하 튕김: 떨어진 자리에서 가까운 적에게 번개가 jumps번 옮겨 간다
@@ -1115,6 +1145,8 @@ func _pulse(dmg: float, r: float, root_s: float) -> void:
 func _run_style() -> void:
 	if veil > 0.0:
 		veil -= TICK
+	if rush_t > 0.0:
+		rush_t -= TICK
 	var moving := pos.distance_squared_to(prev_pos) > 0.0004
 	match spirit_id:
 		&"bolt":
@@ -1334,6 +1366,12 @@ func _sweep() -> void:
 			_chest_id += 1
 		kills += 1
 		fear += 0.005 * fear_mult
+		if leech > 0.0:
+			hp = minf(max_hp, hp + leech)
+		if pop_chance > 0.0 and rng.randf() < pop_chance:
+			var at := Vector2(d.x, d.y)
+			_hit_area(at, Powers.POP_R, Powers.POP_DMG)
+			events.append({type = &"burst", at = at, r = Powers.POP_R, color = Powers.EL_COLORS[Powers.El.FIRE]})
 		_drop(Vector2(d.x, d.y), EnemySim.KINDS[int(d.z)].xp)
 	var i := 0
 	while i < settlements.size():
@@ -1671,13 +1709,25 @@ func _apply_fx(fx: Dictionary) -> void:
 	speed_bonus += fx.get("speed", 0.0)
 	regen_relic += fx.get("regen", 0.0)
 	taken_relic *= fx.get("taken", 1.0)
+	relic_forks += int(fx.get("forks", 0))
+	relic_strikes += int(fx.get("strikes", 0))
+	relic_pierce += int(fx.get("pierce", 0))
+	relic_orbs += int(fx.get("orbs", 0))
+	relic_bounce += int(fx.get("bounce", 0))
+	rush_dmg += fx.get("rush", 0.0)
+	low_dmg += fx.get("low", 0.0)
+	still_cd += fx.get("still", 0.0)
+	run_cd += fx.get("run", 0.0)
+	pop_chance += fx.get("pop", 0.0)
+	leech += fx.get("leech", 0.0)
+	siege_relic += fx.get("siege", 0.0)
 	fear_mult += fx.get("fear", 0.0)
 	reach_mult += fx.get("reach", 0.0)
 	xp_mult += fx.get("xp", 0.0)
 	magnet += fx.get("magnet", 0.0)
 	var more_hp: float = fx.get("hp", 0.0)
-	max_hp += more_hp
-	hp += more_hp
+	max_hp = maxf(max_hp + more_hp, 20.0)
+	hp = clampf(hp + more_hp, 1.0, max_hp)
 	island_hp += int(fx.get("island", 0))
 	max_totems += int(fx.get("totems", 0))
 	for v in villages:
