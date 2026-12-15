@@ -51,8 +51,8 @@ static func cube(size: Vector3) -> BoxMesh:
 ## 침략자 종류별 몸(발이 y=0, 앞이 -z). 종류마다 옷·모자 색이 다르다.
 static func invader(k: EnemySim.Kind) -> ArrayMesh:
 	var skin := Color("#E8C39E")
-	var coat: Color = [Color("#A33A2E"), Color("#C9A86A"), Color("#5B4A7A"), Color("#2B2B3A"), Color("#C9A13B")][k]
-	var hat: Color = [Color("#2B2B3A"), Color("#6B4F2A"), Color("#8C8C96"), Color("#C9A13B"), Color("#F2E3A0")][k]
+	var coat: Color = [Color("#A33A2E"), Color("#C9A86A"), Color("#5B4A7A"), Color("#2B2B3A"), Color("#C9A13B"), Color("#D9763A"), Color("#4A5A6A"), Color("#3E6B3A"), Color("#2A2A2A")][k]
+	var hat: Color = [Color("#2B2B3A"), Color("#6B4F2A"), Color("#8C8C96"), Color("#C9A13B"), Color("#F2E3A0"), Color("#F2E3A0"), Color("#9AA3AD"), Color("#2E4A2A"), Color("#8A3A2A")][k]
 	var parts := [
 		{mesh = cyl(0.07, 0.08, 0.36), at = Vector3(-0.1, 0.18, 0), color = Color("#3A3A44")},
 		{mesh = cyl(0.07, 0.08, 0.36), at = Vector3(0.1, 0.18, 0), color = Color("#3A3A44")},
@@ -80,6 +80,21 @@ static func invader(k: EnemySim.Kind) -> ArrayMesh:
 			parts.append({mesh = cube(Vector3(0.56, 0.6, 0.05)), at = Vector3(0, 0.6, 0.22), color = Color("#E8E0C0")})
 			parts.append({mesh = ball(0.12), at = Vector3(0.24, 0.86, 0), color = hat})
 			parts.append({mesh = ball(0.12), at = Vector3(-0.24, 0.86, 0), color = hat})
+		EnemySim.Kind.RUNNER:
+			parts.append({mesh = cyl(0.16, 0.16, 0.05), at = Vector3(0, 1.06, 0), color = hat})
+			parts.append({mesh = cube(Vector3(0.06, 0.04, 0.3)), at = Vector3(0, 1.06, 0.22), color = hat})
+		EnemySim.Kind.SHIELD:
+			parts.append({mesh = ball(0.18), at = Vector3(0, 1.06, 0), color = hat, scale = Vector3(1, 0.8, 1)})
+			parts.append({mesh = cube(Vector3(0.66, 0.86, 0.08)), at = Vector3(0, 0.6, -0.32), color = Color("#B8B8C4")})
+			parts.append({mesh = cube(Vector3(0.14, 0.7, 0.1)), at = Vector3(0, 0.6, -0.37), color = Color("#A33A2E")})
+		EnemySim.Kind.ARCHER:
+			parts.append({mesh = ball(0.18), at = Vector3(0, 1.04, 0.03), color = hat, scale = Vector3(1, 1.1, 1.1)})
+			parts.append({mesh = cyl(0.02, 0.02, 0.9), at = Vector3(0.3, 0.7, -0.2), color = Color("#6B4F2A"), rot = Vector3(0, 0, 0.1)})
+			parts.append({mesh = cube(Vector3(0.14, 0.42, 0.14)), at = Vector3(-0.1, 0.72, 0.22), color = Color("#7A5A34"), rot = Vector3(0, 0, 0.3)})
+		EnemySim.Kind.BOMBER:
+			parts.append({mesh = cyl(0.12, 0.15, 0.14), at = Vector3(0, 1.15, 0), color = hat})
+			parts.append({mesh = ball(0.26), at = Vector3(0, 0.72, 0.28), color = Color("#1E1E24")})
+			parts.append({mesh = ball(0.07), at = Vector3(0, 1.02, 0.32), color = Color("#FF9A3A")})
 	return merge(parts)
 
 

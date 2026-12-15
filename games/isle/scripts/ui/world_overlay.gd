@@ -95,13 +95,17 @@ func _ground_circle(at: Vector2, r: float, color: Color, width := 0.0) -> void:
 		draw_colored_polygon(pts, color)
 
 
+const HAZARD_COLORS := {&"arrow": Color("#F2E3A0"), &"bomb": Color("#FF9A3A"), &"ring": Color("#D59BFF")}
+
+
 ## 보스·엘리트: 발밑 고리, 머리 위 왕관과 체력 막대. 보스가 화면 밖이면 금빛 화살표.
 func _draw_big(rect: Rect2, center: Vector2) -> void:
 	for h in sim.hazards:
-		var k := 1.0 - clampf(h.left / Sim.SLAM_DELAY, 0.0, 1.0)
-		_ground_circle(h.at, h.r, Color(Style.EMBER, 0.15 + 0.35 * k))
-		_ground_circle(h.at, h.r * k, Color(Style.EMBER, 0.45))
-		_ground_circle(h.at, h.r, Color(Style.EMBER, 0.9), 4.0)
+		var k := 1.0 - clampf(h.left / h.get("full", Sim.SLAM_DELAY), 0.0, 1.0)
+		var hc: Color = HAZARD_COLORS.get(h.get("kind", &"slam"), Style.EMBER)
+		_ground_circle(h.at, h.r, Color(hc, 0.15 + 0.35 * k))
+		_ground_circle(h.at, h.r * k, Color(hc, 0.45))
+		_ground_circle(h.at, h.r, Color(hc, 0.9), 4.0)
 	for c in sim.chests:
 		var cw := Vector3(c.pos.x, 2.2, c.pos.y)
 		if not camera.is_position_behind(cw):

@@ -661,3 +661,50 @@ func test_meta_memory_from_score() -> void:
 	assert_int(Meta.earned(2500, true, true)).is_equal(15)
 	assert_int(Meta.cost(&"vigor", 0)).is_equal(15)
 	assert_int(Meta.cost(&"charge", 1)).is_equal(0)
+
+
+func test_new_invader_kinds() -> void:
+	var sim := Sim.new(5)
+	sim.powers.clear()
+	var s := sim.enemies.spawn(EnemySim.Kind.SHIELD, sim.pos + Vector2(6, 0))
+	var hp0: float = sim.enemies.hp[s]
+	sim.enemies.damage(s, 20.0)
+	assert_float(hp0 - sim.enemies.hp[s]).is_equal_approx(20.0 * EnemySim.SHIELD_GUARD, 0.01)
+	var a := sim.enemies.spawn(EnemySim.Kind.ARCHER, sim.pos + Vector2(8.5, 0))
+	sim.enemies.cd[a] = 0.0
+	var b := sim.enemies.spawn(EnemySim.Kind.BOMBER, sim.pos + Vector2(0, 1.0))
+	sim._invader_skills()
+	var kinds := sim.hazards.map(func(h: Dictionary) -> StringName: return h.get("kind", &"slam"))
+	assert_bool(&"arrow" in kinds).is_true()
+	assert_bool(&"bomb" in kinds).is_true()
+	assert_float(sim.enemies.hp[b]).is_equal(0.0)
+	var d0 := sim.enemies.pos[a].distance_to(sim.pos)
+	for k in 10:
+		sim.enemies.step(Sim.TICK, sim.flow, sim.pos, Sim.SPIRIT_R)
+	assert_float(sim.enemies.pos[a].distance_to(sim.pos)).is_greater_equal(d0 - 0.2)
+
+
+func test_bosses_have_different_skills() -> void:
+	var sim := Sim.new(6)
+	sim.powers.clear()
+	var b := sim.enemies.spawn(EnemySim.Kind.BOSS, sim.pos + Vector2(8, 0))
+	sim.enemies.aux[b] = 1
+	sim.boss_max = 1600.0
+	sim._boss_cast(b, &"charge")
+	var leap := sim.hazards.filter(func(h: Dictionary) -> bool: return h.has("leap"))
+	assert_int(leap.size()).is_equal(1)
+	assert_int(sim.hazards.size()).is_greater_equal(3)
+	sim.hazards.clear()
+	sim._boss_cast(b, &"ring")
+	assert_int(sim.hazards.size()).is_equal(10)
+	for h in sim.hazards:
+		assert_float(h.at.distance_to(sim.pos)).is_greater(2.0)
+	assert_int(Sim.BOSS_SKILLS.size()).is_equal(Sim.BOSS_NAMES.size())
+
+
+func test_twenty_fear_cards_all_playable() -> void:
+	assert_int(Sim.FEAR_CARDS.size()).is_equal(20)
+	var sim := Sim.new(7)
+	for id: StringName in Sim.FEAR_CARDS:
+		sim._play_fear_card(id)
+	assert_int(sim.cards_played).is_equal(20)

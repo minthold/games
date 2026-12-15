@@ -25,7 +25,7 @@ var _time := 0.0
 var fx: FxPool
 var _villages := {}
 var _person_mesh: ArrayMesh
-const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A"), Color("#F2C94C")]
+const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A"), Color("#F2C94C"), Color("#D9763A"), Color("#9AA3AD"), Color("#3E6B3A"), Color("#FF9A3A")]
 const GOLD := Color("#F2C94C")
 ## 구슬 단계별 색(HDR로 빛남)과 크기
 const ORB_COLORS: Array[Color] = [Color(0.35, 1.3, 1.6), Color(0.45, 1.8, 0.45), Color(2.0, 1.5, 0.3), Color(1.9, 0.45, 1.6)]
@@ -445,6 +445,13 @@ func _on_event(e: Dictionary) -> void:
 			fx.burst(Vector3(e.at.x, 0.5, e.at.y), Color("#8A6A44"), 14, 0.3, 4.0, 0.5)
 		&"summon":
 			_ring(e.at, 3.0, Style.EMBER)
+		&"bomb":
+			world.shake(0.2)
+			_ring(e.at, e.r, Color("#FF9A3A"))
+			fx.burst(Vector3(e.at.x, 0.6, e.at.y), Color("#FF9A3A"), 18, 0.3, 5.0, 0.4)
+		&"charge":
+			world.shake(0.5)
+			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Style.EMBER, 24, 0.4, 5.0, 0.5)
 		&"boss":
 			world.shake(0.8)
 		&"boss_down":

@@ -71,6 +71,21 @@ const BOSS_SKILL_CD := 5.0
 const SLAM_DELAY := 1.2
 const SLAM_R := 3.0
 const SLAM_DMG := 28.0
+## 보스마다 다른 기술 차례(번갈아 씀)
+const BOSS_SKILLS: Array = [[&"slam", &"summon"], [&"charge", &"slam", &"runners"], [&"ring", &"charge", &"guards"]]
+const BOSS_SKILL_TEXT: Array[String] = ["내려찍기 · 부하 부르기", "돌진 · 내려찍기 · 날쌘 부하", "불의 고리 · 돌진 · 궁수와 방패병"]
+const CHARGE_DELAY := 1.0
+const RING_DELAY := 1.5
+## 궁수: 몇 초마다 정령 자리에 화살비 예고 원. 폭탄병: 가까이 오면 터지는 예고 원(침략자도 다침).
+const ARCHER_CD := 3.5
+const ARROW_R := 1.2
+const ARROW_DELAY := 0.9
+const ARROW_DMG := 7.0
+const BOMB_TRIGGER := 2.2
+const BOMB_R := 2.6
+const BOMB_DELAY := 0.8
+const BOMB_DMG := 18.0
+const HAZARD_MAX := 48
 ## 공포가 한 단계의 1/3 찰 때마다 공포 카드 1장(단계가 오르는 칸은 단계 효과로 대신)
 const FEAR_PER_CARD := FEAR_PER_STAGE / 3.0
 const FEAR_CARDS := {
@@ -86,6 +101,14 @@ const FEAR_CARDS := {
 	&"rally": {name = "용기 얻은 섬사람", text = "섬사람 마을마다 섬사람 +1"},
 	&"calm": {name = "숨 고르기", text = "정령 체력이 가득 찹니다"},
 	&"spoils": {name = "버려진 보급품", text = "유물 하나를 고릅니다"},
+	&"stampede": {name = "짓밟힌 진영", text = "정령 둘레 10m 침략자가 모두 25 피해를 받습니다"},
+	&"disarm": {name = "버려진 무기", text = "궁수와 폭탄병이 모두 달아납니다"},
+	&"hush": {name = "고요한 바다", text = "다음 탐험 1번이 취소됩니다"},
+	&"renew": {name = "되살아나는 땅", text = "가장 오염된 땅의 오염 하나가 사라집니다"},
+	&"collapse": {name = "갈라지는 성벽", text = "가장 가까운 도시 체력이 절반이 됩니다"},
+	&"ward": {name = "정령의 장막", text = "4초 동안 침략자에게 다치지 않습니다"},
+	&"panic": {name = "겁먹은 일꾼들", text = "모든 정착지 체력이 4분의 1 깎입니다"},
+	&"insight": {name = "흩어진 기억", text = "정령 둘레에 큰 빛 구슬 6개가 떨어집니다"},
 }
 ## 섬사람 마을: 둘레 침략자와 정착지에 맞서 싸운다
 const VILLAGE_R := 4.0
@@ -214,6 +237,7 @@ var fear_cards := 0
 var cards_played := 0
 var skip_build := 0
 var skip_ravage := 0
+var skip_explore := 0
 ## 공포 카드 덮음(판마다 섞어 겹치지 않게 뽑는다)
 var _fear_deck: Array[StringName] = []
 var vacuum := 0.0
@@ -301,6 +325,7 @@ func step(move: Vector2) -> void:
 	_spawn_boss()
 	_spawn_elite()
 	_boss_skills()
+	_invader_skills()
 	_tick_hazards()
 	_open_chests()
 	enemies.step(TICK, flow, pos, SPIRIT_R)
@@ -432,20 +457,43 @@ func _spawn_chasers() -> void:
 		_spawn_acc -= 1.0
 		if enemies.count >= max_enemies:
 			continue
-		var brute_chance := clampf((minute - 2.0) * 0.025, 0.0, 0.15)
-		var k := EnemySim.Kind.BRUTE if rng.randf() < brute_chance else EnemySim.Kind.SOLDIER
-		enemies.spawn(k, _ring_point(), (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0))
+		var scale := (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0)
+		var k := _chaser_kind(minute)
+		var at := _ring_point()
+		enemies.spawn(k, at, scale)
+		if k == EnemySim.Kind.RUNNER:
+			for j in 3:
+				if enemies.count < max_enemies:
+					enemies.spawn(k, at + Vector2.from_angle(TAU * j / 3.0) * 0.9, scale)
+
+
+## 쫓는 적 종류: 시간이 갈수록 섞인다(날쌘 무리 1분 30초, 궁수 3분, 폭탄병 4분, 방패병 6분부터)
+func _chaser_kind(minute: float) -> EnemySim.Kind:
+	var roll := rng.randf()
+	var mix: Array = [
+		[EnemySim.Kind.BRUTE, clampf((minute - 2.0) * 0.025, 0.0, 0.15)],
+		[EnemySim.Kind.RUNNER, 0.05 if minute >= 1.5 else 0.0],
+		[EnemySim.Kind.ARCHER, clampf((minute - 3.0) * 0.02, 0.0, 0.08)],
+		[EnemySim.Kind.BOMBER, clampf((minute - 4.0) * 0.02, 0.0, 0.07)],
+		[EnemySim.Kind.SHIELD, clampf((minute - 6.0) * 0.015, 0.0, 0.08)],
+	]
+	for m in mix:
+		if roll < m[1]:
+			return m[0]
+		roll -= m[1]
+	return EnemySim.Kind.SOLDIER
 
 
 func _spawn_boss() -> void:
 	var limit := 1 if practice else BOSS_TIMES.size()
 	if _boss_warned == boss_n and boss_n < limit and t >= BOSS_TIMES[boss_n] - 5.0:
 		_boss_warned += 1
-		events.append({type = &"boss_warn", name = BOSS_NAMES[boss_n]})
+		events.append({type = &"boss_warn", name = BOSS_NAMES[boss_n], skills = BOSS_SKILL_TEXT[boss_n]})
 	if boss_n >= (1 if practice else BOSS_TIMES.size()) or t < BOSS_TIMES[boss_n]:
 		return
 	var scale := (1.0 + boss_n * 0.9) * (0.6 if practice else 1.0)
-	enemies.spawn(EnemySim.Kind.BOSS, _ring_point(), scale)
+	var b := enemies.spawn(EnemySim.Kind.BOSS, _ring_point(), scale)
+	enemies.aux[b] = boss_n
 	boss_max = EnemySim.KINDS[EnemySim.Kind.BOSS].hp * scale
 	events.append({type = &"boss", n = boss_n, name = BOSS_NAMES[boss_n]})
 	boss_n += 1
@@ -478,19 +526,78 @@ func _boss_skills() -> void:
 	for i in enemies.count:
 		if enemies.kind[i] != EnemySim.Kind.BOSS:
 			continue
+		var list: Array = BOSS_SKILLS[mini(enemies.aux[i], BOSS_SKILLS.size() - 1)]
+		_boss_cast(i, list[_boss_skill_n % list.size()])
 		_boss_skill_n += 1
-		var bp := enemies.pos[i]
-		if _boss_skill_n % 2 == 1:
+
+
+func _boss_cast(i: int, skill: StringName) -> void:
+	var bp := enemies.pos[i]
+	match skill:
+		&"slam":
 			for k in 3:
 				var off := Vector2.ZERO if k == 0 else Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(2.5, 5.0)
 				hazards.append({at = pos + off, r = SLAM_R, left = SLAM_DELAY + 0.25 * k})
 			events.append({type = &"slam_warn", at = pos})
-		else:
-			for k in 6:
-				var p := bp + Vector2.from_angle(TAU * k / 6.0) * 2.5
+		&"charge":
+			# 정령을 지나 4m 더 가는 줄에 예고 원을 깔고, 터질 때 보스가 줄 끝으로 뛰어든다
+			var dir := (pos - bp).normalized()
+			var length := bp.distance_to(pos) + 4.0
+			var end := bp
+			var d := 2.0
+			while d <= length:
+				var p := bp + dir * d
+				if not island.is_land(p):
+					break
+				hazards.append({at = p, r = 1.6, left = CHARGE_DELAY, full = CHARGE_DELAY, kind = &"charge"})
+				end = p
+				d += 2.0
+			if end != bp:
+				hazards[-1].leap = end
+				hazards[-1].from = bp
+				enemies.root[i] = CHARGE_DELAY
+			events.append({type = &"slam_warn", at = pos})
+		&"ring":
+			# 정령 둘레 불의 고리: 가운데에 머물거나 대시로 빠져나간다
+			for k in 10:
+				var p := pos + Vector2.from_angle(TAU * k / 10.0) * 4.2
+				hazards.append({at = p, r = 1.7, left = RING_DELAY, full = RING_DELAY, kind = &"ring"})
+			events.append({type = &"slam_warn", at = pos})
+		&"summon", &"runners", &"guards":
+			var kinds: Array = {
+				&"summon": [EnemySim.Kind.SOLDIER, 6],
+				&"runners": [EnemySim.Kind.RUNNER, 8],
+				&"guards": [EnemySim.Kind.ARCHER, 3],
+			}[skill]
+			for k in kinds[1]:
+				var p := bp + Vector2.from_angle(TAU * k / kinds[1]) * 2.5
 				if enemies.count < max_enemies and island.is_land(p):
-					enemies.spawn(EnemySim.Kind.SOLDIER, p)
+					enemies.spawn(kinds[0], p, 1.0 + t / 600.0)
+			if skill == &"guards":
+				for k in 2:
+					var p := bp + Vector2.from_angle(TAU * k / 2.0 + 0.8) * 3.5
+					if enemies.count < max_enemies and island.is_land(p):
+						enemies.spawn(EnemySim.Kind.SHIELD, p, 1.0 + t / 600.0)
 			events.append({type = &"summon", at = bp})
+
+
+## 궁수는 멀리서 화살비, 폭탄병은 가까이 와서 터진다.
+func _invader_skills() -> void:
+	for i in enemies.count:
+		var k := enemies.kind[i]
+		if k == EnemySim.Kind.ARCHER:
+			if enemies.root[i] > 0.0:
+				continue
+			enemies.cd[i] -= TICK
+			if enemies.cd[i] <= 0.0 and enemies.pos[i].distance_squared_to(pos) < 196.0:
+				enemies.cd[i] = ARCHER_CD + rng.randf()
+				if hazards.size() < HAZARD_MAX:
+					var lead := (pos - prev_pos) / TICK * 0.4
+					hazards.append({at = pos + lead, r = ARROW_R, left = ARROW_DELAY, full = ARROW_DELAY, kind = &"arrow", dmg = ARROW_DMG})
+		elif k == EnemySim.Kind.BOMBER and enemies.hp[i] > 0.0:
+			if enemies.pos[i].distance_squared_to(pos) < BOMB_TRIGGER * BOMB_TRIGGER:
+				hazards.append({at = enemies.pos[i], r = BOMB_R, left = BOMB_DELAY, full = BOMB_DELAY, kind = &"bomb", dmg = BOMB_DMG, foes = 30.0})
+				enemies.hp[i] = 0.0
 
 
 func _tick_hazards() -> void:
@@ -501,11 +608,29 @@ func _tick_hazards() -> void:
 		if h.left > 0.0:
 			i += 1
 			continue
-		if dash_t <= 0.0 and pos.distance_to(h.at) < h.r:
-			hp -= SLAM_DMG * spirit.get("taken", 1.0) * taken_relic
+		if dash_t <= 0.0 and veil <= 0.0 and pos.distance_to(h.at) < h.r:
+			hp -= h.get("dmg", SLAM_DMG) * spirit.get("taken", 1.0) * taken_relic
 			hurt = 0.3
 			events.append({type = &"hurt"})
-		events.append({type = &"slam", at = h.at, r = h.r})
+		if h.has("foes"):
+			for e in enemies.query_circle(h.at, h.r):
+				if enemies.kind[e] != EnemySim.Kind.BOSS:
+					enemies.damage(e, h.foes)
+		if h.has("leap"):
+			var b := -1
+			for e in enemies.count:
+				if enemies.kind[e] == EnemySim.Kind.BOSS and (b < 0 or enemies.pos[e].distance_squared_to(h.from) < enemies.pos[b].distance_squared_to(h.from)):
+					b = e
+			if b >= 0:
+				enemies.pos[b] = h.leap
+			events.append({type = &"charge", at = h.leap})
+		match h.get("kind", &"slam"):
+			&"bomb":
+				events.append({type = &"bomb", at = h.at, r = h.r})
+			&"arrow":
+				pass
+			_:
+				events.append({type = &"slam", at = h.at, r = h.r})
 		hazards.remove_at(i)
 
 
@@ -582,7 +707,11 @@ func _invade() -> void:
 		else:
 			_build(card_build)
 	if card_explore >= 0:
-		_explore(card_explore)
+		if skip_explore > 0:
+			skip_explore -= 1
+			events.append({type = &"build_halt", land = card_explore})
+		else:
+			_explore(card_explore)
 	card_ravage = card_build
 	card_build = card_explore
 	if _deck.is_empty():
@@ -1647,6 +1776,42 @@ func _play_fear_card(id: StringName = &"") -> void:
 				hp = max_hp
 			else:
 				_offer_relic()
+		&"stampede":
+			for e in enemies.query_circle(pos, 10.0):
+				enemies.damage(e, 25.0)
+		&"disarm":
+			if enemies.remove_kind(EnemySim.Kind.ARCHER) + enemies.remove_kind(EnemySim.Kind.BOMBER) == 0:
+				enemies.scatter = 4.0
+		&"hush":
+			skip_explore += 1
+		&"renew":
+			var worst := -1
+			for r in region_blight.size():
+				if region_blight[r] > 0 and (worst < 0 or region_blight[r] > region_blight[worst]):
+					worst = r
+			if worst >= 0:
+				region_blight[worst] -= 1
+				events.append({type = &"cleanse", region = worst})
+			else:
+				hp = max_hp
+		&"collapse":
+			var best := -1
+			for i in settlements.size():
+				if settlements[i].stage == 2 and (best < 0 or pos.distance_to(settlements[i].pos) < pos.distance_to(settlements[best].pos)):
+					best = i
+			if best >= 0:
+				settlements[best].hp *= 0.5
+			else:
+				for s in settlements:
+					s.hp *= 0.75
+		&"ward":
+			veil = maxf(veil, 4.0)
+		&"panic":
+			for s in settlements:
+				s.hp *= 0.75
+		&"insight":
+			for k in 6:
+				_drop(pos + Vector2.from_angle(TAU * k / 6.0) * 2.0, 10)
 	cards_played += 1
 	var card: Dictionary = FEAR_CARDS[id]
 	events.append({type = &"fear_card", id = id, name = card.name, text = card.text})
