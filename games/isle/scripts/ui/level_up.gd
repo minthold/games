@@ -152,7 +152,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		color = Powers.EL_COLORS[els[0]]
 		icon = els[0]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(460, 720)
+	b.custom_minimum_size = Vector2(460, 700)
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = tip if tip != "" else desc
 	b.add_theme_stylebox_override(&"normal", Style.box(Color(color.darkened(0.6), 0.95), 28, color, 4, 12))
@@ -196,10 +196,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		v.add_child(d_label)
 	if not rows.is_empty():
 		v.add_child(Icon.row(rows, 38, 30))
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(spacer)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	var hint := _hint(sim, els)
 	if hint:
 		v.add_child(hint)

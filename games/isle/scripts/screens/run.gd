@@ -85,6 +85,9 @@ func _warp() -> void:
 			sim._recount_sacred()
 		if OS.get_cmdline_user_args().has("offer=relic"):
 			sim._offer_relic()
+		if OS.get_cmdline_user_args().has("offer=level"):
+			sim.pending_levelups += 1
+			sim._roll_choices()
 		if OS.get_cmdline_user_args().has("hud=compact"):
 			hud.cycle_mode()
 		if OS.get_cmdline_user_args().has("pause"):
@@ -288,31 +291,34 @@ func _show_end() -> void:
 	_end.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_end)
 	var shade := ColorRect.new()
-	shade.color = Color(Style.SEA.darkened(0.4), 0.0)
+	shade.color = Color(Style.SEA.darkened(0.45), 0.0)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_end.add_child(shade)
-	shade.create_tween().tween_property(shade, "color:a", 0.75, 0.6)
+	shade.create_tween().tween_property(shade, "color:a", 0.8, 0.6)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end.add_child(center)
 	var col := VBoxContainer.new()
-	col.set_anchors_preset(Control.PRESET_FULL_RECT)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override(&"separation", 20)
-	_end.add_child(col)
+	col.add_theme_constant_override(&"separation", 18)
+	center.add_child(col)
 	var text: Array = END_TEXT[sim.result].duplicate()
 	if sim.result == &"survive":
 		text[1] = text[1] % int(sim.run_seconds / 60.0)
 	var won: bool = text[0] == "승리"
-	var big := _label(col, text[0], Style.SCORE, Style.SPROUT if won else Style.EMBER)
-	big.pivot_offset = Vector2(200, 70)
+	var big := _banner(col, text[0], Style.SCORE, Style.SPROUT if won else Style.EMBER, 360)
+	big.pivot_offset = Vector2(120, 70)
 	big.scale = Vector2(0.3, 0.3)
 	big.create_tween().tween_property(big, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_label(col, "%s · %s · %d:%02d · Lv %d" % [text[1], sim.spirit.name, int(sim.t) / 60, int(sim.t) % 60, sim.level], Style.BODY, Color(Style.IVORY, 0.9))
+	_label(col, text[1], Style.BODY, Color(Style.IVORY, 0.9))
 	_score_burst(col)
-	var row := _row(col)
-	var again := _button(row, Art.ICON_RETRY, "다시", Game.goto.bind(&"run"), 420)
+	var row := _row(col, 20)
+	var again := _button(row, Art.ICON_RETRY, "다시", Game.goto.bind(&"run"), 360)
 	again.theme_type_variation = &"AccentButton"
-	_button(row, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 420)
-	_button(row, Art.ICON_SETTINGS, "성장", Game.goto.bind(&"grow"), 360)
-	_button(row, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 380)
+	_button(row, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 380)
+	_button(row, Art.ICON_SETTINGS, "성장", Game.goto.bind(&"grow"), 300)
+	_button(row, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 340)
+	for b: Button in row.get_children():
+		b.custom_minimum_size.y = 112
 	again.grab_focus.call_deferred()
 	Sfx.play(&"chime", 1.0, 1.2 if won else 0.6)
 
@@ -328,6 +334,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Esc·Start·HUD 단추: 멈춤 메뉴. 레벨업·끝 화면에서는 열지 않는다.
+## 왼쪽에 메뉴, 오른쪽에 이번 판의 권능·유물·원소.
 func _toggle_pause() -> void:
 	if _pause:
 		_pause.queue_free()
@@ -342,41 +349,133 @@ func _toggle_pause() -> void:
 	_pause.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_pause)
 	var shade := ColorRect.new()
-	shade.color = Color(Style.SEA.darkened(0.4), 0.75)
+	shade.color = Color(Style.SEA.darkened(0.45), 0.72)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause.add_child(shade)
-	var col := VBoxContainer.new()
-	col.set_anchors_preset(Control.PRESET_FULL_RECT)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override(&"separation", 20)
-	_pause.add_child(col)
-	_label(col, "멈춤", Style.HEADLINE, Style.SPIRIT)
 	var center := CenterContainer.new()
-	col.add_child(center)
-	var buttons := VBoxContainer.new()
-	buttons.add_theme_constant_override(&"separation", 16)
-	center.add_child(buttons)
-	var resume := _button(buttons, Art.ICON_NEXT, "이어 하기", _toggle_pause, 520)
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(center)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 24)
+	center.add_child(col)
+	_banner(col, "멈춤", Style.HEADLINE, Style.GOLD, 320)
+	var body := _row(col, 28)
+	var menu := _panel(body, Vector2(0, 640), 14)
+	var resume := _menu(menu, Art.ICON_NEXT, "이어 하기", _toggle_pause, 480, 104)
 	resume.theme_type_variation = &"AccentButton"
-	_button(buttons, Art.ICON_HELP, "하는 법", func() -> void: _pause.add_child(Guide.new("닫기")), 520)
-	_button(buttons, Art.ICON_RETRY, "다시 시작", Game.goto.bind(&"run"), 520)
-	_button(buttons, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 520)
-	_button(buttons, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 520)
+	_menu(menu, Art.ICON_HELP, "하는 법", func() -> void: _pause.add_child(Guide.new("닫기")), 480, 96)
+	_menu(menu, Art.ICON_RETRY, "다시 시작", Game.goto.bind(&"run"), 480, 96)
+	_menu(menu, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 480, 96)
+	_menu(menu, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 480, 96)
+	_build_panel(body)
 	resume.grab_focus.call_deferred()
 	Sfx.play(&"click")
 
 
-## 점수 줄이 하나씩 올라가며 합계가 불어나고, 끝에 합계가 튄다.
-func _score_burst(col: VBoxContainer) -> void:
-	var center := CenterContainer.new()
-	col.add_child(center)
+func _build_panel(parent: Control) -> void:
+	var info := _panel(parent, Vector2(860, 640), 12)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override(&"separation", 20)
+	info.add_child(head)
+	var name := _label(head, sim.spirit.name, Style.HEADLINE - 4, (sim.spirit.color as Color).lightened(0.35))
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	head.add_child(Icon.row([[&"clock", "%d:%02d" % [int(sim.t) / 60, int(sim.t) % 60], "지난 시간", ""]], 40, 34))
+	_label(head, "Lv %d" % sim.level, 36, Style.SPIRIT)
+	info.add_child(_section("권능"))
 	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override(&"h_separation", 36)
-	grid.add_theme_constant_override(&"v_separation", 4)
-	center.add_child(grid)
-	var total := _label(col, "0", Style.SCORE, Color("#F2C94C"))
-	var note := _label(col, " ", Style.BODY, Style.SPROUT)
+	grid.columns = 2
+	grid.add_theme_constant_override(&"h_separation", 24)
+	grid.add_theme_constant_override(&"v_separation", 10)
+	info.add_child(grid)
+	for p: Dictionary in sim.powers:
+		var d: Dictionary = Powers.DEFS[p.id]
+		var el: int = d.el[0]
+		var color := Color("#F2C94C") if d.get("evo", false) else Powers.EL_COLORS[el]
+		var h := HBoxContainer.new()
+		h.custom_minimum_size.x = 390
+		h.add_theme_constant_override(&"separation", 12)
+		h.mouse_filter = Control.MOUSE_FILTER_PASS
+		h.tooltip_text = "%s Lv%d\n%s" % [d.name, p.lv, Powers.describe(p.id, p.lv)]
+		var ic := Icon.medal(p.id, 64, color, "", el)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(ic)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override(&"separation", 0)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(v)
+		var n := _label(v, d.name, 30, Style.IVORY)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var pips := _label(v, "●".repeat(p.lv) + "○".repeat(Powers.MAX_LEVEL - p.lv), 20, color.lightened(0.2))
+		pips.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		grid.add_child(h)
+	if sim.powers.is_empty():
+		_label(info, "아직 없음", 28, Color(Style.IVORY, 0.5))
+	info.add_child(_section("유물 · 원소"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 10)
+	info.add_child(row)
+	for id: StringName in sim.relics:
+		var r: Dictionary = Powers.RELICS[id]
+		var ic := Icon.medal(id, 56, Color("#F2C94C"), "유물 「%s」\n%s" % [r.name, r.text], r.icon)
+		row.add_child(ic)
+	if not sim.relics.is_empty():
+		var gap := Control.new()
+		gap.custom_minimum_size.x = 20
+		row.add_child(gap)
+	for e in Powers.El.size():
+		if sim.elements[e] == 0:
+			continue
+		row.add_child(Icon.make(e, 40, Color(0, 0, 0, 0), "%s 원소 %d개" % [Powers.EL_NAMES[e], sim.elements[e]]))
+		_label(row, str(sim.elements[e]), 30, Powers.EL_COLORS[e].lightened(0.3))
+
+
+## 판 안의 작은 소제목: 금색 글자와 옅은 선.
+func _section(text: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override(&"separation", 14)
+	var l := _label(h, text, 28, Style.GOLD)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var line := ColorRect.new()
+	line.color = Color(Style.GOLD, 0.3)
+	line.custom_minimum_size.y = 2
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(line)
+	return h
+
+
+const SCORE_ICONS: Array[StringName] = [
+	&"clock", &"dmg", &"build", &"crown", &"chest", &"fear", &"villager", &"relic", &"count", &"relic", &"island", &"crown",
+]
+
+
+## 왼쪽 판에 점수 줄이 하나씩 올라가며 오른쪽 합계가 불어나고, 끝에 합계가 튄다.
+func _score_burst(col: VBoxContainer) -> void:
+	var body := _row(col, 28)
+	var table := _panel(body, Vector2(820, 0), 8)
+	var head := HBoxContainer.new()
+	table.add_child(head)
+	var who := _label(head, sim.spirit.name, 40, (sim.spirit.color as Color).lightened(0.35))
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_label(head, "%d:%02d  ·  Lv %d" % [int(sim.t) / 60, int(sim.t) % 60, sim.level], 32, Color(Style.IVORY, 0.8))
+	table.add_child(_section("점수"))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override(&"h_separation", 18)
+	grid.add_theme_constant_override(&"v_separation", 2)
+	table.add_child(grid)
+	var side := _panel(body, Vector2(520, 0), 10)
+	side.alignment = BoxContainer.ALIGNMENT_CENTER
+	_label(side, "합계", 34, Color(Style.IVORY, 0.75))
+	var total := _label(side, "0", Style.SCORE + 20, Color("#F2C94C"))
+	var best_line := _label(side, " ", 32, Style.SPROUT)
+	var memory_line := _label(side, " ", 34, Style.SPIRIT)
+	var opened_line := _label(side, " ", 28, Style.GOLD)
+	opened_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	opened_line.custom_minimum_size.x = 460
 	var score := sim.score()
 	var best := Game.best(sim.spirit_id)
 	var is_best := not sim.practice and Game.record(sim.spirit_id, score)
@@ -386,29 +485,41 @@ func _score_burst(col: VBoxContainer) -> void:
 	var tw := _end.create_tween()
 	tw.tween_interval(0.6)
 	var running := 0
-	for p: Array in sim.score_parts():
-		var row: Array[Label] = [
-			_label(grid, p[0], Style.BODY - 8, Color(Style.IVORY, 0.85)),
-			_label(grid, str(p[1]), Style.BODY - 8),
-			_label(grid, "+0", Style.BODY - 8, Color("#F2C94C")),
+	var parts := sim.score_parts()
+	for i in parts.size():
+		var p: Array = parts[i]
+		var ic := Icon.make(SCORE_ICONS[mini(i, SCORE_ICONS.size() - 1)], 32)
+		grid.add_child(ic)
+		var row: Array[Control] = [ic,
+			_label(grid, p[0], 28, Color(Style.IVORY, 0.85)),
+			_label(grid, str(p[1]), 28),
+			_label(grid, "+0", 28, Color("#F2C94C")),
 		]
-		for l in row:
-			l.modulate.a = 0.0
+		(row[1] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		(row[1] as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		(row[2] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		(row[3] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		(row[3] as Label).custom_minimum_size.x = 130
+		for c in row:
+			c.modulate.a = 0.0
 		var base := running
 		running += int(p[2])
+		var gain := row[3] as Label
 		tw.tween_callback(func() -> void:
-			for l in row:
-				l.modulate.a = 1.0
+			for c in row:
+				c.modulate.a = 1.0
 			Sfx.play(&"click", 0.6, 1.0 + base / 4000.0))
 		tw.tween_method(func(v: int) -> void:
-			row[2].text = "+%d" % v
-			total.text = str(base + v), 0, int(p[2]), 0.3)
+			gain.text = "+%d" % v
+			total.text = str(base + v), 0, int(p[2]), 0.25)
 	tw.tween_callback(func() -> void:
 		total.text = str(score)
 		total.pivot_offset = total.size / 2.0
-		total.scale = Vector2(1.6, 1.6)
+		total.scale = Vector2(1.5, 1.5)
 		total.create_tween().tween_property(total, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		note.text = ("최고 기록!" if is_best else "최고 기록 %d" % best) + "   ◆ 기억 +%d (모두 %d)" % [gained, Game.memory()] + _opened_text(opened)
+		best_line.text = "최고 기록!" if is_best else "최고 기록 %d" % best
+		memory_line.text = "◆ 기억 +%d  (모두 %d)" % [gained, Game.memory()]
+		opened_line.text = _opened_text(opened)
 		Sfx.play(&"chime", 1.0, 1.4))
 
 
@@ -418,4 +529,4 @@ func _opened_text(opened: Array[StringName]) -> String:
 	var names: Array[String] = []
 	for id in opened:
 		names.append(Powers.DEFS[id].name if Powers.DEFS.has(id) else Powers.RELICS[id].name)
-	return "   새로 열림: " + ", ".join(names)
+	return "새로 열림: " + ", ".join(names)
