@@ -177,9 +177,11 @@ static func power_card(id: StringName, lv: int, extra := "") -> Control:
 			_section(v, "진화·합성")
 			into = true
 		var mate: StringName = e.b if e.a == id else e.a
-		var word := "합성" if e in Powers.FUSIONS else "진화"
-		_ref(v, _power_icon(e.to, 36), "%s → %s" % [word, Powers.DEFS[e.to].name], Color("#F2C94C"))
-		_ref(v, _power_icon(mate, 28), "짝: " + Powers.DEFS[mate].name, Color(Style.IVORY, 0.8))
+		var fused: bool = e in Powers.FUSIONS
+		var self_max: bool = fused or e.a == id
+		var mate_max: bool = fused or e.a == mate
+		_ref(v, _power_icon(e.to, 36), "%s → %s%s" % ["합성" if fused else "진화", Powers.DEFS[e.to].name, " (이 권능 최대 레벨)" if self_max else ""], Color("#F2C94C"))
+		_ref(v, _power_icon(mate, 28), "짝: %s%s" % [Powers.DEFS[mate].name, " 최대 레벨" if mate_max else " (레벨 상관없음)"], Color(Style.IVORY, 0.8))
 	if extra != "":
 		_section(v, extra)
 	return v
