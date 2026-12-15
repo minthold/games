@@ -18,13 +18,12 @@ var _totem_mesh: ArrayMesh
 var _orbs: MultiMesh
 var _trail: MultiMesh
 var _orbits: MultiMesh
-var _projs: MultiMesh
-var _zone_nodes: Array[Node3D] = []
 var _settle_mat: StandardMaterial3D
 var _glow_mats := {}
 var _blight_dirty := false
 var _time := 0.0
-var fx: FxPool
+var fx: SpriteFx
+var _zones: Array[Dictionary] = []
 var _villages := {}
 const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A"), Color("#F2C94C"), Color("#D9763A"), Color("#9AA3AD"), Color("#3E6B3A"), Color("#FF9A3A")]
 const GOLD := Color("#F2C94C")
@@ -47,7 +46,8 @@ func _init(sim_in: Sim) -> void:
 	_settle_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	_settle_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	_totem_mesh = Meshes.totem()
-	fx = FxPool.new()
+	fx = SpriteFx.new()
+	fx.camera = world.camera
 	add_child(fx)
 	_build_spirit()
 	var orb_mat := StandardMaterial3D.new()
@@ -56,12 +56,6 @@ func _init(sim_in: Sim) -> void:
 	_orbs = _multimesh(Meshes.ball(0.18, 4), orb_mat, true)
 	_orbits = _multimesh(Meshes.ball(0.5, 6), orb_mat, true)
 	_trail = _multimesh(Meshes.cyl(Sim.RIVER_R, Sim.RIVER_R, 0.05, 12), _glow(Color("#3D9FE0"), 0.9, 0.3))
-	var bolt := CapsuleMesh.new()
-	bolt.radius = 0.12
-	bolt.height = 0.9
-	bolt.radial_segments = 6
-	bolt.rings = 1
-	_projs = _multimesh(bolt, _glow(SPARK, 3.0))
 	for tp in sim.totems:
 		_add_totem(tp)
 	for v in sim.villages:
@@ -327,6 +321,8 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_projs()
 	_draw_trail()
 	_draw_orbits()
+	_draw_auras()
+	_draw_zones(delta)
 	_spirit.scale = Vector3.ONE * (1.0 + 0.2 * sim.stand / Sim.EARTH_STAND_MAX)
 	fx.update(delta)
 
@@ -460,6 +456,9 @@ func _draw_orbits() -> void:
 		var o: Dictionary = list[i]
 		_orbits.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * o.r), Vector3(o.at.x, 0.9, o.at.y)))
 		_orbits.set_instance_color(i, Powers.EL_COLORS[o.el].lightened(0.3))
+		var c: Color = Powers.EL_COLORS[o.el]
+		fx.glow(&"flare", Vector3(o.at.x, 0.9, o.at.y), c.lightened(0.2), o.r * 3.2, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 3.0 + i)
+		fx.glow(&"soft", Vector3(o.at.x, 0.08, o.at.y), Color(c, 0.35), o.r * 3.0, SpriteFx.Face.GROUND)
 	_orbits.visible_instance_count = list.size()
 
 
@@ -478,15 +477,12 @@ func _draw_orbs() -> void:
 
 
 func _draw_projs() -> void:
-	var n := sim.proj_pos.size()
-	if _projs.instance_count < n:
-		_projs.instance_count = maxi(64, n * 2)
-	for i in n:
-		var p := sim.proj_pos[i]
-		var v := sim.proj_vel[i].normalized()
-		var b := Basis(Vector3.UP, Vector3(v.x, 0, v.y), Vector3(v.y, 0, -v.x))
-		_projs.set_instance_transform(i, Transform3D(b, Vector3(p.x, 0.8, p.y)))
-	_projs.visible_instance_count = n
+	for i in sim.proj_pos.size():
+		var p := Vector3(sim.proj_pos[i].x, 0.8, sim.proj_pos[i].y)
+		var v := sim.proj_vel[i]
+		var back := p - Vector3(v.x, 0, v.y).normalized() * 1.6
+		fx.glow(&"trail", back, Color(0.5, 0.9, 1.0, 0.9), 0.9, SpriteFx.Face.STREAK, p)
+		fx.glow(&"flare", p, SPARK, 1.6, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 6.0 + i)
 
 
 # ── 효과 ────────────────────────────────────────────────
@@ -499,7 +495,10 @@ func _on_event(e: Dictionary) -> void:
 			_ring(e.at, e.r, e.color)
 		&"strike":
 			var color := _power_color(e.id)
-			_sky_bolt(e.at, color)
+			if color == SPARK:
+				_sky_bolt(e.at, color)
+			else:
+				_sky_fall(e.at, e.r, color)
 			_ring(e.at, e.r, color)
 		&"lightning":
 			_sky_bolt(e.at, Color("#D9F7FF"))
@@ -519,8 +518,9 @@ func _on_event(e: Dictionary) -> void:
 		&"deaths":
 			for d: Vector3 in e.list:
 				var k := int(d.z)
-				fx.burst(Vector3(d.x, 0.6, d.y), KIND_COLORS[k], 4 if k < 2 else 10, 0.22 if k < 2 else 0.4)
-				fx.burst(Vector3(d.x, 0.6, d.y), Color("#9FEFF5"), 1, 0.1, 4.0)
+				var at := Vector3(d.x, 0.7, d.y)
+				fx.burst(at, KIND_COLORS[k], 3 if k < 2 else 8, 0.22 if k < 2 else 0.4)
+				fx.spawn(&"flare", at, KIND_COLORS[k].lightened(0.3), 1.6 if k < 2 else 3.0, 0.22, SpriteFx.Face.CAMERA, 1.5)
 		&"chest":
 			_add_chest(e.id, e.at)
 		&"chest_open":
@@ -530,16 +530,21 @@ func _on_event(e: Dictionary) -> void:
 				_chests.erase(e.id)
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), GOLD, 30, 0.3, 5.0, 0.8)
 			_ring(e.at, 4.0, GOLD)
+			_beam(e.at, GOLD, 3.0, 1.0)
+			_flash(Vector3(e.at.x, 1.0, e.at.y), GOLD, 6.0, 0.5)
 		&"slam":
 			world.shake(0.35)
 			_ring(e.at, e.r, Style.EMBER)
-			fx.burst(Vector3(e.at.x, 0.5, e.at.y), Color("#8A6A44"), 14, 0.3, 4.0, 0.5)
+			_scorch(e.at, e.r * 0.7)
+			_dirt(e.at, e.r, Color("#8A6A44"))
 		&"summon":
 			_ring(e.at, 3.0, Style.EMBER)
 		&"bomb":
 			world.shake(0.2)
 			_ring(e.at, e.r, Color("#FF9A3A"))
-			fx.burst(Vector3(e.at.x, 0.6, e.at.y), Color("#FF9A3A"), 18, 0.3, 5.0, 0.4)
+			fx.spawn(&"fire", Vector3(e.at.x, 1.2, e.at.y), Color("#FF9A3A"), e.r * 2.2, 0.35, SpriteFx.Face.CAMERA, 1.4)
+			_puff(Vector3(e.at.x, 0, e.at.y), Color("#3A3030"), e.r)
+			_scorch(e.at, e.r * 0.8)
 		&"charge":
 			world.shake(0.5)
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Style.EMBER, 24, 0.4, 5.0, 0.5)
@@ -549,22 +554,32 @@ func _on_event(e: Dictionary) -> void:
 			world.shake(1.0)
 			_ring(e.at, 8.0, Color("#E0B04A"))
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#E0B04A"), 60, 0.5, 7.0, 0.9)
+			_beam(e.at, Color("#F2C94C"), 6.0, 1.4)
+			_flash(Vector3(e.at.x, 1.5, e.at.y), Color("#F2C94C"), 14.0, 0.7)
 		&"overcharge":
 			world.shake(0.3)
 			_ring(e.at, Sim.BOLT_NOVA_R, Color("#9FEFF5"))
+			for i in 6:
+				var a := TAU * i / 6.0 + randf() * 0.5
+				var tip: Vector2 = e.at + Vector2.from_angle(a) * Sim.BOLT_NOVA_R
+				fx.streak(&"bolt", Vector3(e.at.x, 1.0, e.at.y), Vector3(tip.x, 0.5, tip.y), Color("#9FEFF5"), 1.6, 0.3)
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#9FEFF5"), 30, 0.3, 6.0, 0.5)
 		&"earth_slam":
 			world.shake(0.4)
 			_ring(e.at, e.r, Color("#D9A85B"))
-			fx.burst(Vector3(e.at.x, 0.4, e.at.y), Color("#8A6A44"), 26, 0.35, 6.0, 0.5)
+			_dirt(e.at, e.r, Color("#8A6A44"))
+			_scorch(e.at, e.r * 0.6)
 		&"quake":
 			_ring(e.at, e.r, Color("#D9A85B"))
 		&"dash":
-			fx.burst(Vector3(e.at.x, 0.8, e.at.y), sim.spirit.color, 16, 0.2, 4.0, 0.35)
+			fx.burst(Vector3(e.at.x, 0.8, e.at.y), sim.spirit.color, 12, 0.2, 4.0, 0.35)
+			fx.spawn(&"twirl", Vector3(e.at.x, 0.15, e.at.y), sim.spirit.color, 4.0, 0.4, SpriteFx.Face.GROUND, 1.6, Vector3.ZERO, 6.0)
 		&"hurt":
 			world.shake(0.25)
 		&"heal":
-			fx.burst(Vector3(sim.pos.x, 1.0, sim.pos.y), Color("#9BD46A"), 12, 0.18, 2.5, 0.7)
+			for i in 8:
+				var q := Vector3(sim.pos.x + randf_range(-1, 1), 0.4, sim.pos.y + randf_range(-1, 1))
+				fx.spawn(&"star", q, Color("#9BD46A"), 0.9, randf_range(0.6, 1.0), SpriteFx.Face.CAMERA, 0.4, Vector3(0, 2.4, 0))
 		&"cleanse":
 			_blight_dirty = true
 			var cc: Vector2 = sim.island.region_center[e.region]
@@ -583,11 +598,13 @@ func _on_event(e: Dictionary) -> void:
 			world.shake(0.5)
 			_ring(sim.pos, 7.0, Color("#F2C94C"))
 			fx.burst(Vector3(sim.pos.x, 1.2, sim.pos.y), Color("#F2C94C"), 40, 0.35, 6.0, 0.9)
+			_beam(sim.pos, Color("#F2C94C"), 5.0, 1.2)
 		&"fear_card":
 			_ring(sim.pos, 10.0, Color("#B9B4E6"))
 		&"totem":
 			_add_totem(e.at)
 			_ring(e.at, Sim.TOTEM_R, Style.SPIRIT)
+			_beam(e.at, Style.SPIRIT, 2.0, 0.8)
 		&"blight":
 			_blight_dirty = true
 			var c: Vector2 = sim.island.region_center[e.region]
@@ -596,81 +613,112 @@ func _on_event(e: Dictionary) -> void:
 				_blight_arc(sim.island.region_center[e.from], c)
 
 
-func _segment(a: Vector3, b: Vector3, width: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	var len := a.distance_to(b)
-	box.size = Vector3(width, width, len)
-	mi.mesh = box
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	var mid := (a + b) * 0.5
-	var fwd := (b - a).normalized()
-	var up := Vector3.UP if absf(fwd.y) < 0.95 else Vector3.RIGHT
-	mi.transform = Transform3D(Basis.looking_at(fwd, up), mid)
-	return mi
+## 몸 둘레 장판 권능: 발밑에서 도는 마법진
+func _draw_auras() -> void:
+	var k := 0
+	for p in sim.powers:
+		var d: Dictionary = Powers.DEFS[p.id]
+		if d.shape != &"aura":
+			continue
+		var r := Powers.level_value(p.id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * sim.mod(&"swell"))
+		var c: Color = Powers.EL_COLORS[d.el[0]]
+		var at := Vector3(sim.pos.x, 0.1 + k * 0.01, sim.pos.y)
+		fx.glow(&"magic", at, Color(c, 0.55), r * 2.3, SpriteFx.Face.GROUND, Vector3.ZERO, _time * (0.5 + k * 0.2))
+		fx.glow(&"soft", at, Color(c, 0.25), r * 2.2, SpriteFx.Face.GROUND)
+		if randf() < 0.3:
+			var a := randf() * TAU
+			var q := at + Vector3(cos(a), 0, sin(a)) * r * sqrt(randf())
+			fx.spawn(&"glint", q, c.lightened(0.3), 0.5, 0.7, SpriteFx.Face.CAMERA, 0.3, Vector3(0, 1.6, 0))
+		k += 1
 
 
-func _fade_free(node: Node3D, life: float) -> void:
-	var tw := node.create_tween()
-	tw.tween_property(node, "scale", Vector3(0.2, 0.2, 1.0), life)
-	tw.tween_callback(node.queue_free)
+## 땅 장판(가시덤불·늪 등): 도는 마법진 위로 불티가 오른다
+func _draw_zones(dt: float) -> void:
+	var i := 0
+	while i < _zones.size():
+		var z: Dictionary = _zones[i]
+		z.left -= dt
+		if z.left <= 0.0:
+			_zones.remove_at(i)
+			continue
+		var c: Color = z.color
+		var fade := clampf(z.left / 0.4, 0.0, 1.0) * clampf((z.life - z.left) / 0.2, 0.0, 1.0)
+		var at := Vector3(z.at.x, 0.12, z.at.y)
+		fx.glow(&"magic", at, Color(c, 0.9 * fade), z.r * 2.4, SpriteFx.Face.GROUND, Vector3.ZERO, z.left * 0.8)
+		fx.glow(&"rune", at, Color(c.lightened(0.2), 0.6 * fade), z.r * 1.5, SpriteFx.Face.GROUND, Vector3.ZERO, -z.left * 1.2)
+		if randf() < dt * z.r * 3.0:
+			var a := randf() * TAU
+			var q: Vector3 = at + Vector3(cos(a), 0, sin(a)) * z.r * sqrt(randf())
+			fx.spawn(&"flame", q, c, 0.9, 0.6, SpriteFx.Face.CAMERA, 0.4, Vector3(0, 2.2, 0))
+		i += 1
+
+
+func _flash(at: Vector3, color: Color, size: float, life := 0.25) -> void:
+	fx.spawn(&"flare", at, color, size, life, SpriteFx.Face.CAMERA, 1.6, Vector3.ZERO, randf_range(-2, 2))
+	fx.spawn(&"star", at, Color(1, 1, 1, 0.8), size * 0.7, life * 0.8, SpriteFx.Face.CAMERA, 1.4)
+
+
+func _scorch(at: Vector2, r: float) -> void:
+	fx.spawn(&"scorch", Vector3(at.x, 0.07, at.y), Color(0.08, 0.06, 0.08, 0.55), r * 2.4, 2.5, SpriteFx.Face.GROUND, 1.05)
+
+
+## 번개가 아닌 낙하 권능: 빛기둥이 내리꽂히고 원소색 불꽃이 핀다
+func _sky_fall(at: Vector2, r: float, color: Color) -> void:
+	var ground := Vector3(at.x, 0, at.y)
+	fx.streak(&"trail", ground + Vector3(0, 14, 0), ground, Color(color.lightened(0.3), 0.9), 2.2, 0.25)
+	fx.spawn(&"fire", ground + Vector3(0, r * 0.6, 0), color, r * 2.2, 0.35, SpriteFx.Face.CAMERA, 1.3)
+	_flash(ground + Vector3(0, 0.6, 0), color.lightened(0.3), r * 2.0, 0.3)
+	_scorch(at, r * 0.6)
+	fx.burst(ground + Vector3(0, 0.4, 0), color, 6, 0.25, 5.0, 0.5)
+
+
+func _beam(at: Vector2, color: Color, width: float, life := 0.6) -> void:
+	fx.streak(&"light", Vector3(at.x, 0, at.y), Vector3(at.x, 16, at.y), Color(color, 0.8), width, life)
 
 
 func _bolt_line(points: PackedVector2Array, color: Color) -> void:
-	var mat := _glow(color, 3.0)
 	for i in points.size() - 1:
-		var a := Vector3(points[i].x, 1.2 if i == 0 else 0.7, points[i].y)
-		var b := Vector3(points[i + 1].x, 0.7, points[i + 1].y)
-		var mid := (a + b) * 0.5 + Vector3(randf_range(-0.4, 0.4), randf_range(0, 0.6), randf_range(-0.4, 0.4))
-		_fade_free(_segment(a, mid, 0.09, mat), 0.18)
-		_fade_free(_segment(mid, b, 0.09, mat), 0.18)
+		var a := Vector3(points[i].x, 1.2 if i == 0 else 0.8, points[i].y)
+		var b := Vector3(points[i + 1].x, 0.8, points[i + 1].y)
+		fx.streak(&"bolt", a, b, color, 1.4, 0.22)
+		fx.streak(&"arc", a, b, Color(1, 1, 1, 0.9), 0.5, 0.15)
+		_flash(b, color, 2.2, 0.2)
 
 
 ## 오염이 이웃 지역으로 번질 때: 두 지역 가운데를 잇는 보랏빛 활
 func _blight_arc(a: Vector2, b: Vector2) -> void:
-	var mat := _glow(IslandView.BLIGHT_COLOR, 2.5)
 	var prev := Vector3(a.x, 0.5, a.y)
 	for i in 10:
 		var k := float(i + 1) / 10.0
 		var p := a.lerp(b, k)
 		var next := Vector3(p.x, 0.5 + sin(k * PI) * 6.0, p.y)
-		_fade_free(_segment(prev, next, 0.35, mat), 1.4)
+		fx.streak(&"trail", prev, next, IslandView.BLIGHT_COLOR.lightened(0.2), 1.6, 1.4)
 		prev = next
 	fx.burst(Vector3(b.x, 1.0, b.y), IslandView.BLIGHT_COLOR, 24, 0.4, 4.0, 1.0)
 
 
 func _sky_bolt(at: Vector2, color: Color) -> void:
-	var mat := _glow(color, 3.0)
-	var top := Vector3(at.x + randf_range(-1, 1), 12.0, at.y + randf_range(-1, 1))
-	var prev := top
-	for i in 4:
-		var k := float(i + 1) / 4.0
-		var next := top.lerp(Vector3(at.x, 0, at.y), k)
-		if i < 3:
-			next += Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
-		_fade_free(_segment(prev, next, 0.14, mat), 0.22)
-		prev = next
+	var top := Vector3(at.x + randf_range(-1.5, 1.5), 16.0, at.y + randf_range(-1.5, 1.5))
+	var ground := Vector3(at.x, 0, at.y)
+	fx.streak(&"bolt", top, ground, color, 3.0, 0.28)
+	fx.streak(&"bolt2", top, ground, Color(1, 1, 1, 0.9), 1.4, 0.2)
+	_flash(ground + Vector3(0, 0.6, 0), color, 5.0, 0.3)
+	_scorch(at, 1.4)
+	fx.burst(ground + Vector3(0, 0.4, 0), color, 8, 0.25, 6.0, 0.5)
 
 
+func _dirt(at: Vector2, r: float, color: Color) -> void:
+	for i in 6:
+		var a := TAU * i / 6.0 + randf() * 0.6
+		var q := Vector3(at.x, 0.3, at.y) + Vector3(cos(a), 0, sin(a)) * r * 0.5
+		fx.spawn(&"dirt", q, Color(color, 0.9), r * 0.6, 0.6, SpriteFx.Face.CAMERA, 1.3, Vector3(cos(a), 3.0, sin(a)) * 2.0, 1.0, Vector3.ZERO, 9.0)
+
+
+## 땅을 따라 퍼지는 고리. 그림 속 고리 반지름이 한 변의 0.42쯤이라 2.4배로 맞춘다.
 func _ring(at: Vector2, r: float, color: Color) -> void:
-	var mi := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.85
-	torus.outer_radius = 1.0
-	torus.rings = 32
-	torus.ring_segments = 3
-	mi.mesh = torus
-	mi.material_override = _glow(color, 2.0, 0.7)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(at.x, 0.3, at.y)
-	mi.scale = Vector3.ONE * r * 0.3
-	add_child(mi)
-	var tw := mi.create_tween()
-	tw.tween_property(mi, "scale", Vector3(r, 1.0, r), 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(mi, "scale", Vector3(r * 1.05, 0.01, r * 1.05), 0.12)
-	tw.tween_callback(mi.queue_free)
+	var p := Vector3(at.x, 0.15, at.y)
+	fx.spawn(&"ring", p, color, r * 0.8, 0.4, SpriteFx.Face.GROUND, 3.0)
+	fx.spawn(&"soft", p, Color(color, 0.2), r * 2.0, 0.3, SpriteFx.Face.GROUND, 1.2)
 
 
 ## 벼락걸음 권능은 번개 빛, 나머지는 첫 원소 빛
@@ -682,59 +730,14 @@ func _power_color(id: StringName) -> Color:
 
 
 func _thorns(at: Vector2, r: float, life: float, color: Color) -> void:
-	var node := Node3D.new()
-	node.position = Vector3(at.x, 0, at.y)
-	add_child(node)
-	var disc := CylinderMesh.new()
-	disc.top_radius = r
-	disc.bottom_radius = r
-	disc.height = 0.04
-	disc.radial_segments = 24
-	disc.rings = 1
-	var base := MeshInstance3D.new()
-	base.mesh = disc
-	base.material_override = _glow(color, 0.8, 0.35)
-	base.position.y = 0.05
-	node.add_child(base)
-	var spike_mat := _glow(color.lightened(0.3), 1.4)
-	for i in 10:
-		var a := randf() * TAU
-		var d := sqrt(randf()) * r * 0.9
-		var spike := MeshInstance3D.new()
-		spike.mesh = Meshes.cyl(0.0, 0.12, 0.7, 4)
-		spike.material_override = spike_mat
-		spike.position = Vector3(cos(a) * d, 0.35, sin(a) * d)
-		spike.rotation = Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
-		node.add_child(spike)
-	node.scale = Vector3(1, 0.01, 1)
-	var tw := node.create_tween()
-	tw.tween_property(node, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(maxf(life - 0.5, 0.1))
-	tw.tween_property(node, "scale", Vector3(1, 0.01, 1), 0.25)
-	tw.tween_callback(node.queue_free)
+	_zones.append({at = at, r = r, life = life, left = life, color = color})
+	_ring(at, r, color)
 
 
 func _puff(at: Vector3, color: Color, size: float) -> void:
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.emitting = true
-	p.amount = int(clampf(size * 4.0, 8, 40))
-	p.lifetime = 0.9
-	p.explosiveness = 0.9
-	p.mesh = Meshes.ball(0.25, 4)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	p.material_override = mat
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = size * 0.25
-	p.direction = Vector3.UP
-	p.spread = 80.0
-	p.initial_velocity_min = 1.0
-	p.initial_velocity_max = 2.5 + size * 0.2
-	p.gravity = Vector3(0, -1.5, 0)
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.4
-	p.position = at + Vector3(0, 0.5, 0)
-	add_child(p)
-	p.finished.connect(p.queue_free)
+	var n := int(clampf(size * 2.0, 4, 16))
+	for i in n:
+		var a := randf() * TAU
+		var q := at + Vector3(cos(a), 0.4, sin(a)) * size * 0.35 * sqrt(randf())
+		fx.spawn(&"smoke", q, Color(color, 0.7), size * randf_range(0.5, 0.9), randf_range(0.9, 1.4),
+				SpriteFx.Face.CAMERA, 1.8, Vector3(0, randf_range(0.6, 1.6), 0), randf_range(-0.6, 0.6))
