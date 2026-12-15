@@ -4,6 +4,7 @@ extends Control
 ## 원소가 붙은 카드는 다음 내재 권능 단계까지 얼마나 가까워지는지 보여 준다.
 
 signal picked(i: int)
+signal rerolled
 
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
@@ -15,6 +16,7 @@ const GOLD := Color("#F2C94C")
 var _row: HBoxContainer
 var _title: Label
 var _buttons: Array[Button] = []
+var _reroll: Button
 
 
 func _init() -> void:
@@ -34,6 +36,15 @@ func _init() -> void:
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_row.add_theme_constant_override(&"separation", Style.GAP)
 	col.add_child(_row)
+	_reroll = Button.new()
+	_reroll.custom_minimum_size = Vector2(420, Style.BUTTON_H)
+	_reroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_reroll.add_theme_font_override(&"font", Style.bold())
+	_reroll.add_theme_font_size_override(&"font_size", Style.BODY - 4)
+	_reroll.pressed.connect(func() -> void:
+		Sfx.play(&"click")
+		rerolled.emit())
+	col.add_child(_reroll)
 
 
 func show_choices(sim: Sim) -> void:
@@ -47,6 +58,8 @@ func show_choices(sim: Sim) -> void:
 		var b := _card(sim, sim.choices[i], i)
 		_row.add_child(b)
 		_buttons.append(b)
+	_reroll.visible = sim.rerolls > 0 and not offer
+	_reroll.text = "R  다시 뽑기 ×%d" % sim.rerolls
 	visible = true
 	if not _buttons.is_empty():
 		_buttons[0].grab_focus.call_deferred()
@@ -245,6 +258,10 @@ func _text(t: String, size: int, color: Color) -> Label:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not visible or not key or not key.pressed or key.echo:
+		return
+	if key.keycode == KEY_R and _reroll.visible:
+		get_viewport().set_input_as_handled()
+		_reroll.pressed.emit()
 		return
 	var i := [KEY_1, KEY_2, KEY_3].find(key.keycode)
 	if i >= 0 and i < _buttons.size():

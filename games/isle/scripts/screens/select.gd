@@ -26,14 +26,15 @@ func _ready() -> void:
 			first = b
 	_spacer(col)
 	var bottom := _row(col)
-	_button(bottom, Art.ICON_HOME, "뒤로", Game.goto.bind(&"title"), 400)
-	_button(bottom, Art.ICON_HELP, "하는 법", _open_guide.bind("닫기", Callable()), 400)
+	_button(bottom, Art.ICON_HOME, "뒤로", Game.goto.bind(&"title"), 320)
+	_button(bottom, Art.ICON_HELP, "하는 법", _open_guide.bind("닫기", Callable()), 340)
+	_button(bottom, Art.ICON_SETTINGS, "성장 ◆%d" % Game.memory(), Game.goto.bind(&"grow"), 360)
 	if Game.needs_guide():
 		Game.practice = true
 	var practice := Button.new()
 	practice.toggle_mode = true
 	practice.button_pressed = Game.practice
-	practice.custom_minimum_size = Vector2(560, Style.BUTTON_H)
+	practice.custom_minimum_size = Vector2(540, Style.BUTTON_H)
 	practice.add_theme_font_override(&"font", Style.bold())
 	practice.text = _practice_text()
 	practice.toggled.connect(func(on: bool) -> void:

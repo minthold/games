@@ -629,3 +629,35 @@ func test_orbit_hits_enemies_on_its_ring() -> void:
 	sim.powers[0].cd = 0.0
 	sim._run_powers()
 	assert_float(sim.enemies.hp[e]).is_less(hp0)
+
+
+func test_meta_upgrades_apply_at_start() -> void:
+	var base := Sim.new(2)
+	var sim := Sim.new(2, &"bolt", 1500, false, {&"vigor": 3, &"might": 2, &"swift": 2, &"reroll": 2, &"charge": 1, &"roots": 1})
+	assert_float(sim.max_hp - base.max_hp).is_equal_approx(30.0, 0.01)
+	assert_float(sim.dmg_bonus - base.dmg_bonus).is_equal_approx(0.1, 0.001)
+	assert_float(sim.cd_relic).is_equal_approx(0.97 * 0.97, 0.0001)
+	assert_int(sim.island_hp - base.island_hp).is_equal(3)
+	assert_int(sim.rerolls).is_equal(2)
+	assert_int(sim.dash_max).is_equal(base.dash_max + 1)
+	var heir := Sim.new(2, &"bolt", 1500, false, {&"heirloom": 1})
+	assert_int(heir.pending_levelups).is_equal(1)
+	assert_bool(heir.choices[0].get("offer", false)).is_true()
+
+
+func test_reroll_spends_and_redraws() -> void:
+	var sim := Sim.new(4, &"bolt", 1500, false, {&"reroll": 1})
+	sim.pending_levelups = 1
+	sim._roll_choices()
+	assert_bool(sim.reroll()).is_true()
+	assert_int(sim.rerolls).is_equal(0)
+	assert_int(sim.choices.size()).is_equal(3)
+	assert_bool(sim.reroll()).is_false()
+
+
+func test_meta_memory_from_score() -> void:
+	assert_int(Meta.earned(2500, false, false)).is_equal(10)
+	assert_int(Meta.earned(2500, true, false)).is_equal(30)
+	assert_int(Meta.earned(2500, true, true)).is_equal(15)
+	assert_int(Meta.cost(&"vigor", 0)).is_equal(15)
+	assert_int(Meta.cost(&"charge", 1)).is_equal(0)
