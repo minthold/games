@@ -8,13 +8,57 @@ var color: Color
 var dim := false
 
 
-static func make(k: Variant, px: float, c := Color(0, 0, 0, 0)) -> Icon:
+const TIPS := {
+	&"heart": "정령 체력", &"island": "섬 체력 (0이 되면 패배)", &"fear": "공포", &"ravage": "약탈",
+	&"build": "건설·정착지", &"explore": "탐험", &"totem": "존재 토템", &"relic": "유물", &"clock": "남은 시간",
+	&"orb": "경험치", &"sacred": "성지", &"villager": "섬사람", &"dmg": "피해", &"cd": "재사용 시간",
+	&"count": "개수", &"area": "범위", &"range": "사거리", &"pierce": "관통", &"root": "얼리기",
+	&"speed": "이동 속도", &"guard": "받는 피해", &"regen": "체력 회복", &"magnet": "끌어당김", &"blight": "오염",
+}
+
+
+## tip이 비면 기본 설명(원소 이름 등). 마우스를 올리면 뜬다.
+static func make(k: Variant, px: float, c := Color(0, 0, 0, 0), tip := "") -> Icon:
 	var i := Icon.new()
 	i.kind = k
 	i.color = c if c.a > 0.0 else default_color(k)
 	i.custom_minimum_size = Vector2(px, px)
-	i.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	i.tooltip_text = tip if tip != "" else default_tip(k)
+	i.mouse_filter = Control.MOUSE_FILTER_PASS
 	return i
+
+
+static func default_tip(k: Variant) -> String:
+	if k is int:
+		return "%s 원소" % Powers.EL_NAMES[k]
+	return TIPS.get(k, "")
+
+
+## [아이콘 종류, 글, (설명)] 줄. 카드·정령 고르기에서 긴 문장 대신 쓴다.
+static func row(rows: Array, px := 38, font_size := 28, color := Style.IVORY) -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.alignment = FlowContainer.ALIGNMENT_CENTER
+	f.add_theme_constant_override(&"h_separation", 16)
+	f.add_theme_constant_override(&"v_separation", 4)
+	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for r: Array in rows:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override(&"separation", 4)
+		h.mouse_filter = Control.MOUSE_FILTER_PASS
+		h.tooltip_text = r[2] if r.size() > 2 else default_tip(r[0])
+		var ic := make(r[0], px)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(ic)
+		var l := Label.new()
+		l.text = r[1]
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_font_override(&"font", Style.bold())
+		l.add_theme_font_size_override(&"font_size", font_size)
+		l.add_theme_color_override(&"font_color", color)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(l)
+		f.add_child(h)
+	return f
 
 
 static func default_color(k: Variant) -> Color:
@@ -32,6 +76,16 @@ static func default_color(k: Variant) -> Color:
 		&"orb": return Color("#9FEFF5")
 		&"sacred": return Color("#FFF3B0")
 		&"villager": return Color("#9BD46A")
+		&"dmg": return Color("#F08A5D")
+		&"cd": return Color("#9FEFF5")
+		&"area": return Color("#E8DCC0")
+		&"range": return Color("#F2C94C")
+		&"root": return Color("#B9E6F5")
+		&"speed": return Color("#9FEFF5")
+		&"guard": return Color("#D9A85B")
+		&"regen": return Style.SPROUT
+		&"magnet": return Color("#E05A5A")
+		&"blight": return Color("#A65FD0")
 	return Style.IVORY
 
 
@@ -69,6 +123,18 @@ func _paint(c: Vector2, s: float, col: Color) -> void:
 		&"orb": _orb(c, s, col, hi)
 		&"sacred": _sacred(c, s, col)
 		&"villager": _person(c, s, col)
+		&"dmg": _sword(c, s, col)
+		&"cd": _hourglass(c, s, col)
+		&"count": _dots(c, s, col)
+		&"area": _ring(c, s, col)
+		&"range": _target(c, s, col)
+		&"pierce": _arrow(c, s, col)
+		&"root": _snow(c, s, col)
+		&"speed": _chevrons(c, s, col)
+		&"guard": _shield(c, s, col, hi)
+		&"regen": _regen(c, s, col)
+		&"magnet": _magnet(c, s, col)
+		&"blight": _blot(c, s, col)
 
 
 func _circle_pts(c: Vector2, r: float, n := 24) -> PackedVector2Array:
@@ -264,3 +330,87 @@ func _person(c: Vector2, s: float, col: Color) -> void:
 		var a := PI + PI * i / 16.0
 		pts.append(c + Vector2(cos(a) * 0.62, sin(a) * 0.62 + 0.85) * s)
 	draw_colored_polygon(pts, col)
+
+
+func _poly(c: Vector2, s: float, pts: Array, col: Color) -> void:
+	var out := PackedVector2Array()
+	for p: Vector2 in pts:
+		out.append(c + p * s)
+	draw_colored_polygon(out, col)
+
+
+func _sword(c: Vector2, s: float, col: Color) -> void:
+	draw_line(c + Vector2(-0.45, 0.45) * s, c + Vector2(0.75, -0.75) * s, col, s * 0.24, true)
+	draw_line(c + Vector2(-0.75, 0.15) * s, c + Vector2(-0.15, 0.75) * s, col, s * 0.18, true)
+	draw_line(c + Vector2(-0.45, 0.45) * s, c + Vector2(-0.85, 0.85) * s, col, s * 0.2, true)
+
+
+func _hourglass(c: Vector2, s: float, col: Color) -> void:
+	_poly(c, s, [Vector2(-0.55, -0.75), Vector2(0.55, -0.75), Vector2(0, 0)], col)
+	_poly(c, s, [Vector2(0, 0), Vector2(0.55, 0.75), Vector2(-0.55, 0.75)], col)
+	draw_line(c + Vector2(-0.7, -0.82) * s, c + Vector2(0.7, -0.82) * s, col, s * 0.16, true)
+	draw_line(c + Vector2(-0.7, 0.82) * s, c + Vector2(0.7, 0.82) * s, col, s * 0.16, true)
+
+
+func _dots(c: Vector2, s: float, col: Color) -> void:
+	for p: Vector2 in [Vector2(-0.5, 0.35), Vector2(0.5, 0.35), Vector2(0, -0.45)]:
+		draw_circle(c + p * s, s * 0.3, col)
+
+
+func _ring(c: Vector2, s: float, col: Color) -> void:
+	draw_arc(c, s * 0.7, 0, TAU, 32, col, s * 0.18, true)
+	draw_circle(c, s * 0.2, col)
+
+
+func _target(c: Vector2, s: float, col: Color) -> void:
+	draw_arc(c, s * 0.55, 0, TAU, 32, col, s * 0.15, true)
+	for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		draw_line(c + d * s * 0.3, c + d * s * 0.95, col, s * 0.14, true)
+
+
+func _arrow(c: Vector2, s: float, col: Color) -> void:
+	draw_line(c + Vector2(-0.85, 0) * s, c + Vector2(0.4, 0) * s, col, s * 0.2, true)
+	_poly(c, s, [Vector2(0.9, 0), Vector2(0.3, -0.45), Vector2(0.3, 0.45)], col)
+	draw_line(c + Vector2(-0.85, 0) * s, c + Vector2(-0.6, -0.3) * s, col, s * 0.14, true)
+	draw_line(c + Vector2(-0.85, 0) * s, c + Vector2(-0.6, 0.3) * s, col, s * 0.14, true)
+
+
+func _snow(c: Vector2, s: float, col: Color) -> void:
+	for i in 3:
+		var d := Vector2.from_angle(PI / 2.0 + PI * i / 3.0) * s * 0.85
+		draw_line(c - d, c + d, col, s * 0.15, true)
+	draw_circle(c, s * 0.18, col)
+
+
+func _chevrons(c: Vector2, s: float, col: Color) -> void:
+	for x: float in [-0.35, 0.3]:
+		var pts := PackedVector2Array([c + Vector2(x - 0.3, -0.6) * s, c + Vector2(x + 0.25, 0) * s, c + Vector2(x - 0.3, 0.6) * s])
+		draw_polyline(pts, col, s * 0.24, true)
+
+
+func _shield(c: Vector2, s: float, col: Color, hi: Color) -> void:
+	_poly(c, s, [Vector2(-0.7, -0.75), Vector2(0.7, -0.75), Vector2(0.7, 0.05), Vector2(0, 0.9), Vector2(-0.7, 0.05)], col)
+	_poly(c, s, [Vector2(-0.12, -0.75), Vector2(0.12, -0.75), Vector2(0.12, 0.6), Vector2(0, 0.7), Vector2(-0.12, 0.6)], hi)
+
+
+func _regen(c: Vector2, s: float, col: Color) -> void:
+	_heart(c, s * 0.92, col)
+	if col.a > 0.9:
+		draw_line(c + Vector2(-0.35, -0.05) * s, c + Vector2(0.35, -0.05) * s, Style.SEA, s * 0.16, true)
+		draw_line(c + Vector2(0, -0.4) * s, c + Vector2(0, 0.3) * s, Style.SEA, s * 0.16, true)
+
+
+func _magnet(c: Vector2, s: float, col: Color) -> void:
+	draw_arc(c + Vector2(0, 0.05) * s, s * 0.5, 0, PI, 16, col, s * 0.3, true)
+	for x: float in [-0.5, 0.5]:
+		draw_line(c + Vector2(x, 0.05) * s, c + Vector2(x, -0.55) * s, col, s * 0.3, true)
+		draw_line(c + Vector2(x, -0.55) * s, c + Vector2(x, -0.85) * s, Style.IVORY if col.a > 0.9 else col, s * 0.3, true)
+
+
+func _blot(c: Vector2, s: float, col: Color) -> void:
+	draw_circle(c + Vector2(0, -0.15) * s, s * 0.6, col)
+	for p: Vector2 in [Vector2(-0.45, 0.55), Vector2(0.05, 0.75), Vector2(0.5, 0.5)]:
+		draw_circle(c + p * s, s * 0.17, col)
+	if col.a > 0.9:
+		draw_circle(c + Vector2(-0.22, -0.2) * s, s * 0.12, Style.SEA)
+		draw_circle(c + Vector2(0.22, -0.2) * s, s * 0.12, Style.SEA)

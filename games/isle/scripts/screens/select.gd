@@ -109,12 +109,18 @@ func _card(id: StringName) -> Button:
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(chips)
 	for e: int in sp.els:
-		chips.add_child(Icon.make(e, 40))
-		chips.add_child(_chip(Powers.EL_NAMES[e], Powers.EL_COLORS[e]))
+		chips.add_child(Icon.make(e, 44))
 	chips.add_child(_chip("★".repeat(sp.difficulty) + "☆".repeat(3 - sp.difficulty), Color("#3A4A5C")))
-	_wrap(col, sp.rule, Style.BODY - 12, Style.IVORY)
-	_wrap(col, "시작 권능: %s" % Powers.DEFS[sp.start].name, Style.BODY - 12, Color(Style.IVORY, 0.85))
-	_wrap(col, "내재 권능: %s" % sp.innate_name, Style.BODY - 12, Color(Style.IVORY, 0.85))
+	var perks: Array = []
+	for p: Array in sp.perks:
+		perks.append([p[0], p[1], sp.rule])
+	col.add_child(Icon.row(perks, 40, Style.BODY - 10))
+	var start: Dictionary = Powers.DEFS[sp.start]
+	var start_row: Array = [[start.el[0], start.name, "시작 권능: " + Powers.describe(sp.start, 1)]]
+	col.add_child(Icon.row(start_row, 36, Style.BODY - 12, Color(Style.IVORY, 0.85)))
+	var innate := _wrap(col, "내재 「%s」" % sp.innate_name, Style.BODY - 12, Color(Style.IVORY, 0.85))
+	innate.mouse_filter = Control.MOUSE_FILTER_PASS
+	innate.tooltip_text = Powers.innate_tip(id)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE

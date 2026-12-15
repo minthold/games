@@ -270,6 +270,7 @@ const SPIRITS := {
 		start = &"bolt_chain", speed = 6.4, hp = 120.0, cd_mult = 0.85, els = [El.FIRE, El.AIR],
 		difficulty = 1,
 		rule = "번개처럼 빠름: 모든 권능 재사용 시간 15% 짧음",
+		perks = [[&"cd", "-15%"]],
 		innate_name = "천둥 파괴",
 		innate = [
 			{need = {El.AIR: 2}, text = "이동 속도 +15%", fx = {speed = 0.15}},
@@ -284,6 +285,7 @@ const SPIRITS := {
 		start = &"river_surge", speed = 5.8, hp = 110.0, cd_mult = 1.0, els = [El.SUN, El.WATER],
 		home = 1, sacred_land = 1, difficulty = 1,
 		rule = "강의 땅: 습지 위에서 권능 재사용 30% 빠름, 습지는 토템 하나로 성지",
+		perks = [[&"cd", "습지 -30%"], [&"sacred", "습지 토템 1개"]],
 		innate_name = "비옥한 범람",
 		innate = [
 			{need = {El.SUN: 1, El.WATER: 2}, text = "정령 체력 초당 2 회복", fx = {regen = 2.0}},
@@ -298,6 +300,7 @@ const SPIRITS := {
 		start = &"stone_fist", speed = 5.0, hp = 170.0, cd_mult = 1.0, taken = 0.7, sacred_guard = 0.5, els = [El.EARTH, El.SUN],
 		difficulty = 1,
 		rule = "단단한 몸: 받는 피해 30% 줄어듦(성지에선 절반 더), 대신 느림",
+		perks = [[&"guard", "-30%"], [&"heart", "튼튼"], [&"speed", "느림"]],
 		innate_name = "꺾이지 않는 산",
 		innate = [
 			{need = {El.EARTH: 2}, text = "최대 체력 +40", fx = {hp = 40.0}},
@@ -311,6 +314,7 @@ const SPIRITS := {
 		start = &"shade_blade", speed = 6.0, hp = 95.0, cd_mult = 1.0, fear_mult = 1.6, reach = 1.5,
 		els = [El.MOON, El.FIRE], difficulty = 2,
 		rule = "어디든 드리움: 권능 사거리 50% 늘고, 얻는 공포 60% 많음. 대신 약한 몸",
+		perks = [[&"range", "+50%"], [&"fear", "+60%"], [&"heart", "약함"]],
 		innate_name = "어둠에 가려",
 		innate = [
 			{need = {El.MOON: 2}, text = "받는 피해 25% 줄어듦", fx = {contact = 0.75}},
@@ -336,6 +340,89 @@ static func level_value(id: StringName, key: StringName, lv: int) -> float:
 		&"r":
 			return d.r + d.get("r_lv", 0.0) * (lv - 1)
 	return 0.0
+
+
+## 권능 수치를 [아이콘, 글] 줄로. from_lv를 주면 바뀌는 값은 「전→후」.
+static func stats(id: StringName, lv: int, from_lv := 0) -> Array:
+	var d: Dictionary = DEFS[id]
+	var out: Array = []
+	if d.shape == &"heal":
+		out.append([&"regen", _pair("+%d", id, &"dmg", lv, from_lv), "체력 회복"])
+	else:
+		out.append([&"dmg", _pair("%d/초" if d.shape in [&"zone", &"aura"] else "%d", id, &"dmg", lv, from_lv)])
+	if d.shape != &"aura":
+		out.append([&"cd", _pair("%.1f초", id, &"cd", lv, from_lv)])
+	if d.n > 0 or d.n_lv > 0:
+		out.append([&"count", _pair("×%d", id, &"n", lv, from_lv), "튕김 횟수" if d.shape == &"chain" else "개수"])
+	if d.shape in [&"burst", &"aura", &"pulse", &"zone", &"heal", &"strike"]:
+		out.append([&"area", _pair("%.1f", id, &"r", lv, from_lv)])
+	if d.has("range"):
+		out.append([&"range", "%d" % int(d.range)])
+	elif d.shape == &"chain":
+		out.append([&"range", "%d" % int(d.r)])
+	if d.get("pierce", 1) > 1:
+		out.append([&"pierce", "모두" if d.pierce >= 99 else "%d" % d.pierce])
+	if d.has("root"):
+		out.append([&"root", "%.1f초" % d.root])
+	if d.get("settle", false):
+		out.append([&"build", "우선", "정착지를 먼저 노리고, 맞히면 공포"])
+	return out
+
+
+static func _pair(fmt: String, id: StringName, key: StringName, lv: int, from_lv: int) -> String:
+	var now := fmt % level_value(id, key, lv)
+	if from_lv <= 0:
+		return now
+	var before := fmt % level_value(id, key, from_lv)
+	return now if before == now else "%s→%s" % [before, now]
+
+
+## 유물·내재 권능 효과(fx)를 [아이콘, 글] 줄로
+static func fx_stats(fx: Dictionary) -> Array:
+	var out: Array = []
+	if fx.has("dmg"):
+		out.append([&"dmg", "+%d%%" % roundi(fx.dmg * 100.0), "모든 권능 피해"])
+	if fx.has("cd"):
+		out.append([&"cd", "-%d%%" % roundi((1.0 - fx.cd) * 100.0), "권능 재사용 시간"])
+	if fx.has("speed"):
+		out.append([&"speed", "+%d%%" % roundi(fx.speed * 100.0)])
+	if fx.has("regen"):
+		out.append([&"regen", "+%.1f/초" % fx.regen, "초당 체력 회복"])
+	if fx.has("taken"):
+		out.append([&"guard", "-%d%%" % roundi((1.0 - fx.taken) * 100.0)])
+	if fx.has("fear"):
+		out.append([&"fear", "+%d%%" % roundi(fx.fear * 100.0), "얻는 공포"])
+	if fx.has("reach"):
+		out.append([&"range", "+%d%%" % roundi(fx.reach * 100.0), "권능 사거리"])
+	if fx.has("xp"):
+		out.append([&"orb", "+%d%%" % roundi(fx.xp * 100.0), "얻는 경험치"])
+	if fx.has("magnet"):
+		out.append([&"magnet", "+%d" % int(fx.magnet), "빛 구슬 끌어당김"])
+	if fx.has("hp"):
+		out.append([&"heart", "+%d" % int(fx.hp), "최대 체력"])
+	if fx.has("island"):
+		out.append([&"island", "+%d" % int(fx.island)])
+	if fx.has("people"):
+		out.append([&"villager", "+%d" % int(fx.people), "마을마다 섬사람"])
+	if fx.has("totems"):
+		out.append([&"totem", "+%d" % int(fx.totems), "최대 토템 (지금 자리에도 하나)" if fx.has("place") else "최대 토템"])
+	if fx.has("els"):
+		out.append([&"relic", "원소 +%d" % int(fx.els), "정령의 원소마다 +1 (내재 권능에 보탬)"])
+	return out
+
+
+## 내재 권능 단계 설명(툴팁)
+static func innate_tip(spirit_id: StringName) -> String:
+	var sp: Dictionary = SPIRITS[spirit_id]
+	var lines: Array[String] = ["내재 권능 「%s」: 원소가 모이면 깨어납니다" % sp.innate_name]
+	var tiers: Array = sp.innate
+	for i in tiers.size():
+		var parts: Array[String] = []
+		var need: Dictionary = tiers[i].need
+		for e: int in need:
+			parts.append("%s %d" % [EL_NAMES[e], need[e]])
+		lines.append("%d단계 (%s): %s" % [i + 1, ", ".join(parts), tiers[i].text])
+	return "\n".join(lines)
 
 
 static func describe(id: StringName, lv: int) -> String:

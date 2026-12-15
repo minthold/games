@@ -78,8 +78,8 @@ func _draw() -> void:
 			arrows += 1
 			var dir := (p - center).normalized()
 			var edge := _edge_point(center, dir, rect.size / 2.0 - Vector2(EDGE + 24, EDGE + 24))
-			var color := Style.EMBER if danger else Color(Style.IVORY, 0.75)
-			var size := 26.0 + 8.0 * float(s.stage)
+			var color := Color(Style.EMBER, 0.6 + 0.4 * sin(_time * 8.0)) if danger else Color(Style.IVORY, 0.9)
+			var size := 36.0 + 10.0 * float(s.stage)
 			var tip := edge + dir * size
 			var side := Vector2(-dir.y, dir.x) * size * 0.6
 			draw_colored_polygon(PackedVector2Array([tip, edge - side, edge + side]), color)

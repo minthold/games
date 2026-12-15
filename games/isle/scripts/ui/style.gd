@@ -67,4 +67,10 @@ static func make_theme() -> Theme:
 	t.set_stylebox(&"pressed", &"AccentButton", box(SPIRIT.darkened(0.15), 20, SPIRIT, 3, 4))
 	for c in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
 		t.set_color(c, &"AccentButton", SEA)
+	var tip := box(Color(SEA, 0.96), 14, Color(IVORY, 0.4), 2)
+	tip.set_content_margin_all(14)
+	t.set_stylebox(&"panel", &"TooltipPanel", tip)
+	t.set_font(&"font", &"TooltipLabel", bold())
+	t.set_font_size(&"font_size", &"TooltipLabel", 28)
+	t.set_color(&"font_color", &"TooltipLabel", IVORY)
 	return t
