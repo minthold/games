@@ -80,6 +80,20 @@ static func _frame_tex(path: String, scale: float) -> Texture2D:
 	return _frames[key]
 
 
+## 제목 띠 장식 선(Kenney Fantasy UI Borders). 오른쪽 끝 장식이 글자 쪽을 향한다.
+static func divider(width: float, color: Color, toward_right: bool) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = preload("res://assets/art/ui/divider-fade-004.png")
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.custom_minimum_size = Vector2(width, 44)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.flip_h = not toward_right
+	r.modulate = color
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
 ## 체력·경험치 막대: 위쪽 밝은 줄과 어두운 테두리로 볼록하게
 static func bar(color: Color, h: int, back := false) -> StyleBoxFlat:
 	var sb := flat(Color(0.05, 0.07, 0.1, 0.75) if back else color, h / 3, Color(0, 0, 0, 0), 0)

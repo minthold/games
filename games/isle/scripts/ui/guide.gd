@@ -50,6 +50,11 @@ func _init(start_text := "시작") -> void:
 
 
 func _ready() -> void:
+	var self_path := NodePath(".")
+	_start.focus_next = self_path
+	_start.focus_previous = self_path
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		_start.set_focus_neighbor(side, self_path)
 	_start.grab_focus.call_deferred()
 
 
