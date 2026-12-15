@@ -479,9 +479,15 @@ func dash() -> bool:
 			dash_t = EARTH_SLAM_GUARD
 			dash_dir = Vector2.ZERO
 			for e in enemies.query_circle(pos, OCEAN_PULL_R):
-				if enemies.kind[e] != EnemySim.Kind.BOSS:
-					enemies.pos[e] = enemies.pos[e].lerp(pos, 0.7)
-			_shock(OCEAN_DASH_R, OCEAN_DASH_DMG, 0.0, 0.6)
+				var np := enemies.pos[e].lerp(pos, 0.7)
+				if enemies.kind[e] != EnemySim.Kind.BOSS and island.is_land(np):
+					enemies.pos[e] = np
+				if enemies.pos[e].distance_squared_to(pos) <= OCEAN_DASH_R * OCEAN_DASH_R:
+					enemies.damage(e, _power_dmg(OCEAN_DASH_DMG, enemies.pos[e]))
+					enemies.root[e] = maxf(enemies.root[e], 0.6)
+			for s in settlements:
+				if s.pos.distance_to(pos) < OCEAN_DASH_R + 1.0:
+					_damage_settlement(s, _power_dmg(OCEAN_DASH_DMG, s.pos))
 			events.append({type = &"ocean_pull", at = pos, r = OCEAN_PULL_R})
 			return true
 		&"dream":
