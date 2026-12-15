@@ -480,6 +480,8 @@ func _on_event(e: Dictionary) -> void:
 			_puff(Vector3(cc.x, 0, cc.y), Color("#9BD46A"), 8.0)
 		&"dahan":
 			_ring(e.at, Sim.VILLAGE_R, Style.SPROUT)
+			for tp: Vector2 in e.targets:
+				_bolt_line(PackedVector2Array([e.at, tp]), Color("#E8D9A0"))
 		&"dahan_hurt":
 			_puff(Vector3(e.at.x, 0, e.at.y), Color("#5A5048"), 2.0)
 		&"dahan_grow":
@@ -499,6 +501,8 @@ func _on_event(e: Dictionary) -> void:
 			_blight_dirty = true
 			var c: Vector2 = sim.island.region_center[e.region]
 			_puff(Vector3(c.x, 0, c.y), IslandView.BLIGHT_COLOR, 8.0)
+			if e.get("from", -1) >= 0:
+				_blight_arc(sim.island.region_center[e.from], c)
 
 
 func _segment(a: Vector3, b: Vector3, width: float, mat: Material) -> MeshInstance3D:
@@ -531,6 +535,19 @@ func _bolt_line(points: PackedVector2Array, color: Color) -> void:
 		var mid := (a + b) * 0.5 + Vector3(randf_range(-0.4, 0.4), randf_range(0, 0.6), randf_range(-0.4, 0.4))
 		_fade_free(_segment(a, mid, 0.09, mat), 0.18)
 		_fade_free(_segment(mid, b, 0.09, mat), 0.18)
+
+
+## 오염이 이웃 지역으로 번질 때: 두 지역 가운데를 잇는 보랏빛 활
+func _blight_arc(a: Vector2, b: Vector2) -> void:
+	var mat := _glow(IslandView.BLIGHT_COLOR, 2.5)
+	var prev := Vector3(a.x, 0.5, a.y)
+	for i in 10:
+		var k := float(i + 1) / 10.0
+		var p := a.lerp(b, k)
+		var next := Vector3(p.x, 0.5 + sin(k * PI) * 6.0, p.y)
+		_fade_free(_segment(prev, next, 0.35, mat), 1.4)
+		prev = next
+	fx.burst(Vector3(b.x, 1.0, b.y), IslandView.BLIGHT_COLOR, 24, 0.4, 4.0, 1.0)
 
 
 func _sky_bolt(at: Vector2, color: Color) -> void:

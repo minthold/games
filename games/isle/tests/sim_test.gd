@@ -724,3 +724,20 @@ func test_locked_powers_and_relics_never_offered() -> void:
 	assert_bool(Meta.locked({runs = 3, boss = 1}).has(&"owl_hunt")).is_false()
 	for id: StringName in Meta.UNLOCKS:
 		assert_bool(Powers.DEFS.has(id) or Powers.RELICS.has(id)).is_true()
+
+
+func test_threatened_villages_match_ravage_and_spread_has_source() -> void:
+	var sim := Sim.new(5)
+	var v: Dictionary = sim.villages[0]
+	var land: int = sim.island.region_land[v.region]
+	sim.settlements.append({id = 999, pos = v.pos + Vector2(3, 0), region = v.region, stage = 2, hp = 100.0, spawn = 99.0, hit = 0.0})
+	sim.region_blight[v.region] = 1
+	sim.card_ravage = land
+	assert_bool(sim.threatened_villages().has(v.id)).is_true()
+	var before: int = v.people
+	sim.events.clear()
+	sim._ravage(land)
+	assert_int(v.people).is_equal(before - 1)
+	var spread := sim.events.filter(func(e: Dictionary) -> bool: return e.type == &"blight" and e.from >= 0)
+	assert_int(spread.size()).is_greater(0)
+	assert_int(spread[0].from).is_equal(v.region)

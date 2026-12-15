@@ -16,6 +16,8 @@ var _time := 0.0
 var _arrows: Array[Dictionary] = []
 var _huts: Array[Dictionary] = []
 var _icons: Array[Icon] = []
+var _pulses: Array[Dictionary] = []
+var _threat: Array[int] = []
 
 
 func _init(sim_in: Sim, camera_in: Camera3D) -> void:
@@ -31,11 +33,20 @@ func number(at: Vector3, text: String, color: Color, size := 44) -> void:
 	_numbers.append({at = at, text = text, color = color, age = 0.0, size = size})
 
 
+## 땅 위로 퍼지는 고리(오염 등)
+func pulse(at: Vector2, color: Color) -> void:
+	_pulses.append({at = at, color = color, age = 0.0})
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	_tick += delta
+	for p in _pulses:
+		p.age += delta
+	_pulses = _pulses.filter(func(p: Dictionary) -> bool: return p.age < 1.6)
 	if _tick >= 0.3:
 		_tick = 0.0
+		_threat = sim.threatened_villages()
 		var seen := {}
 		for s in sim.settlements:
 			seen[s.id] = true
@@ -150,6 +161,9 @@ func _draw() -> void:
 	var rect := get_viewport_rect()
 	var center := rect.size / 2.0
 	_draw_big(rect, center)
+	for pl in _pulses:
+		var k: float = pl.age / 1.6
+		_ground_circle(pl.at, 4.0 + 14.0 * k, Color(pl.color, 0.9 * (1.0 - k)), 8.0)
 	var arrows := 0
 	for s in sim.settlements:
 		var world := Vector3(s.pos.x, BAR_Y[s.stage], s.pos.y)
@@ -182,8 +196,13 @@ func _draw() -> void:
 		if camera.is_position_behind(vw):
 			continue
 		var vp := camera.unproject_position(vw)
+		var threat := _threat.has(v.id)
+		if v.people > 0:
+			_ground_circle(v.pos, Sim.VILLAGE_R, Color(Style.EMBER, 0.5 + 0.4 * sin(_time * 8.0)) if threat else Color(Style.SPROUT, 0.35), 5.0 if threat else 3.0)
 		if rect.has_point(vp):
 			var col := Style.SPROUT if v.people > 0 else Color(Style.IVORY, 0.5)
+			if threat:
+				_huts.append({at = vp - Vector2(-44, 46), size = 34.0, kind = &"ravage", color = Style.EMBER})
 			_huts.append({at = vp - Vector2(18, 10), size = 40.0, kind = &"villager", color = col})
 			if v.people > 0:
 				draw_string_outline(font, vp + Vector2(4, 4), str(v.people), HORIZONTAL_ALIGNMENT_LEFT, 60, 32, 8, Color(Style.SEA, 0.9))
