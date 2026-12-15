@@ -393,3 +393,26 @@ func test_practice_island_is_short_and_gentle() -> void:
 	easy.t = easy.run_seconds
 	easy._check_end()
 	assert_str(String(easy.result)).is_equal("survive")
+
+
+func test_powers_aim_at_settlements() -> void:
+	var sim := Sim.new(3)
+	var at := sim.pos + Vector2(6, 0)
+	var s := {id = 99, pos = at, stage = 1, hp = Sim.STAGE_HP[1], region = sim.island.region_at(at), spawn = 8.0, hit = 0.0}
+	sim.settlements.append(s)
+	sim._strike(&"stone_rain", 36.0, 2.0, 1, 12.0)
+	assert_float(s.hp).is_less(Sim.STAGE_HP[1])
+	var before: float = s.hp
+	sim._chain(12.0, 7.0, 1)
+	assert_float(s.hp).is_less(before)
+
+
+func test_stat_rows_cover_powers_and_relics() -> void:
+	for id: StringName in Powers.DEFS:
+		assert_bool(Powers.stats(id, 2, 1).is_empty()).override_failure_message(String(id)).is_false()
+	var up := Powers.stats(&"stone_rain", 2, 1)
+	assert_str(String(up[0][1])).contains("→")
+	for id: StringName in Powers.RELICS:
+		assert_bool(Powers.fx_stats(Powers.RELICS[id].fx).is_empty()).override_failure_message(String(id)).is_false()
+	for id: StringName in Powers.SPIRITS:
+		assert_bool(Powers.SPIRITS[id].perks.is_empty()).is_false()

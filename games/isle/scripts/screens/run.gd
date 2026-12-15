@@ -3,7 +3,7 @@ extends ScreenBase
 
 const END_TEXT := {
 	&"fear": ["승리", "침략자들이 겁에 질려 섬을 떠났습니다"],
-	&"survive": ["승리", "20분을 버텨 섬을 지켰습니다"],
+	&"survive": ["승리", "%d분을 버텨 섬을 지켰습니다"],
 	&"death": ["패배", "정령의 빛이 꺼졌습니다"],
 	&"blight": ["패배", "섬이 오염으로 무너졌습니다"],
 }
@@ -21,6 +21,7 @@ var _end: Control
 var _tips := {}
 var overlay: WorldOverlay
 var _vignette: TextureRect
+var _pause: Control
 
 
 func _ready() -> void:
@@ -35,6 +36,7 @@ func _ready() -> void:
 	_vignette = _make_vignette()
 	add_child(_vignette)
 	hud = Hud.new(sim)
+	hud.pause_pressed.connect(_toggle_pause)
 	add_child(hud)
 	_stick = _make_stick()
 	add_child(_stick)
@@ -71,11 +73,18 @@ func _warp() -> void:
 			sim._recount_sacred()
 		if OS.get_cmdline_user_args().has("offer=relic"):
 			sim._offer_relic()
+		if OS.get_cmdline_user_args().has("hud=compact"):
+			hud.cycle_mode()
+		if OS.get_cmdline_user_args().has("pause"):
+			_toggle_pause.call_deferred()
+		if OS.get_cmdline_user_args().has("end"):
+			sim.result = &"survive"
+			_show_end.call_deferred()
 		hud.refresh_powers()
 
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(view) or not view.is_inside_tree():
+	if not is_instance_valid(view) or not view.is_inside_tree() or _pause:
 		return
 	_acc += minf(delta, 0.1)
 	var move := Game.move_input() + _drag_vector()
@@ -249,9 +258,11 @@ func _show_end() -> void:
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override(&"separation", Style.GAP)
+	col.add_theme_constant_override(&"separation", 20)
 	_end.add_child(col)
-	var text: Array = END_TEXT[sim.result]
+	var text: Array = END_TEXT[sim.result].duplicate()
+	if sim.result == &"survive":
+		text[1] = text[1] % int(sim.run_seconds / 60.0)
 	var won: bool = text[0] == "승리"
 	var big := _label(col, text[0], Style.SCORE, Style.SPROUT if won else Style.EMBER)
 	big.pivot_offset = Vector2(200, 70)
@@ -268,13 +279,62 @@ func _show_end() -> void:
 	Sfx.play(&"chime", 1.0, 1.2 if won else 0.6)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	var pad := event as InputEventJoypadButton
+	var esc := key and key.pressed and not key.echo and key.keycode == KEY_ESCAPE
+	var start := pad and pad.pressed and pad.button_index == JOY_BUTTON_START
+	if esc or start:
+		get_viewport().set_input_as_handled()
+		_toggle_pause()
+
+
+## Esc·Start·HUD 단추: 멈춤 메뉴. 레벨업·끝 화면에서는 열지 않는다.
+func _toggle_pause() -> void:
+	if _pause:
+		_pause.queue_free()
+		_pause = null
+		hud.visible = true
+		Sfx.play(&"click")
+		return
+	if _end or levelup.visible:
+		return
+	_pause = Control.new()
+	hud.visible = false
+	_pause.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_pause)
+	var shade := ColorRect.new()
+	shade.color = Color(Style.SEA.darkened(0.4), 0.75)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(shade)
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override(&"separation", 20)
+	_pause.add_child(col)
+	_label(col, "멈춤", Style.HEADLINE, Style.SPIRIT)
+	var center := CenterContainer.new()
+	col.add_child(center)
+	var buttons := VBoxContainer.new()
+	buttons.add_theme_constant_override(&"separation", 16)
+	center.add_child(buttons)
+	var resume := _button(buttons, Art.ICON_NEXT, "이어 하기", _toggle_pause, 520)
+	resume.theme_type_variation = &"AccentButton"
+	_button(buttons, Art.ICON_HELP, "하는 법", func() -> void: _pause.add_child(Guide.new("닫기")), 520)
+	_button(buttons, Art.ICON_RETRY, "다시 시작", Game.goto.bind(&"run"), 520)
+	_button(buttons, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 520)
+	_button(buttons, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 520)
+	resume.grab_focus.call_deferred()
+	Sfx.play(&"click")
+
+
 ## 점수 줄이 하나씩 올라가며 합계가 불어나고, 끝에 합계가 튄다.
 func _score_burst(col: VBoxContainer) -> void:
 	var center := CenterContainer.new()
 	col.add_child(center)
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override(&"h_separation", 64)
+	grid.columns = 6
+	grid.add_theme_constant_override(&"h_separation", 36)
 	grid.add_theme_constant_override(&"v_separation", 4)
 	center.add_child(grid)
 	var total := _label(col, "0", Style.SCORE, Color("#F2C94C"))
@@ -287,9 +347,9 @@ func _score_burst(col: VBoxContainer) -> void:
 	var running := 0
 	for p: Array in sim.score_parts():
 		var row: Array[Label] = [
-			_label(grid, p[0], Style.BODY - 4, Color(Style.IVORY, 0.85)),
-			_label(grid, str(p[1]), Style.BODY - 4),
-			_label(grid, "+0", Style.BODY - 4, Color("#F2C94C")),
+			_label(grid, p[0], Style.BODY - 8, Color(Style.IVORY, 0.85)),
+			_label(grid, str(p[1]), Style.BODY - 8),
+			_label(grid, "+0", Style.BODY - 8, Color("#F2C94C")),
 		]
 		for l in row:
 			l.modulate.a = 0.0

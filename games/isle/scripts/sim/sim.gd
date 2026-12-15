@@ -579,12 +579,30 @@ func _run_powers() -> void:
 				_pulse(dmg, r, d.root)
 
 
+## 사거리 안 가장 가까운 정착지(없으면 빈 사전). 권능이 저절로 정착지도 노린다.
+func _settlement_near(from: Vector2, reach: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := reach * reach
+	for s in settlements:
+		var d2: float = s.pos.distance_squared_to(from)
+		if d2 < best_d:
+			best_d = d2
+			best = s
+	return best
+
+
 func _chain(dmg: float, r: float, jumps: int) -> void:
 	var from := pos
 	var hit := PackedInt32Array()
 	var points := PackedVector2Array([pos])
+	var near := _settlement_near(pos, r)
+	if not near.is_empty():
+		from = near.pos
+		points.append(from)
+		_damage_settlement(near, _power_dmg(dmg, from))
+		jumps -= 1
 	for i in jumps + 1:
-		var e := enemies.nearest(from, r if i == 0 else 5.0, hit)
+		var e := enemies.nearest(from, r if points.size() == 1 else 5.0, hit)
 		if e < 0:
 			break
 		hit.append(e)
@@ -610,16 +628,10 @@ func _burst(dmg: float, r: float, push: float, color: Color) -> void:
 
 func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void:
 	var targets := PackedVector2Array()
-	if Powers.DEFS[id].get("settle", false):
-		var best: Dictionary = {}
-		var best_d := reach * reach
-		for s in settlements:
-			var d2: float = s.pos.distance_squared_to(pos)
-			if d2 < best_d:
-				best_d = d2
-				best = s
-		if not best.is_empty():
-			targets.append(best.pos)
+	var near := _settlement_near(pos, reach)
+	if not near.is_empty():
+		targets.append(near.pos)
+		if Powers.DEFS[id].get("settle", false):
 			fear += 0.5 * fear_mult
 	var skip := PackedInt32Array()
 	while targets.size() < n:
@@ -636,8 +648,12 @@ func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void
 func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0) -> void:
 	var base := facing
 	if aimed:
+		var near := _settlement_near(pos, 10.0)
 		var e := enemies.nearest(pos, 12.0)
-		if e >= 0:
+		if not near.is_empty():
+			var to: Vector2 = near.pos
+			base = (to - pos).normalized()
+		elif e >= 0:
 			base = (enemies.pos[e] - pos).normalized()
 	for i in n:
 		var a := (i - (n - 1) * 0.5) * (spread if spread >= 0.0 else (0.18 if aimed else TAU / maxf(n, 1)))
@@ -651,8 +667,11 @@ func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread :
 
 
 func _zone(id: StringName, dps: float, r: float, life: float, reach: float) -> void:
+	var near := _settlement_near(pos, reach)
 	var e := enemies.nearest(pos, reach)
 	var at := enemies.pos[e] if e >= 0 else pos + facing * 3.0
+	if not near.is_empty():
+		at = near.pos
 	zones.append({pos = at, r = r, dps = dps, life = life})
 	events.append({type = &"zone", at = at, r = r, life = life, id = id})
 

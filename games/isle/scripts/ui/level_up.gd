@@ -8,7 +8,7 @@ signal picked(i: int)
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
 	&"element": "깨달음", &"evolve": "진화", &"vigor": "정령의 숨", &"magnet": "끌어당김",
-	&"relic": "유물", &"hone": "권능 단련",
+	&"relic": "유물", &"hone": "단련",
 }
 const GOLD := Color("#F2C94C")
 
@@ -56,61 +56,74 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	var color := Style.SPIRIT
 	var name := ""
 	var desc := ""
+	var tip := ""
+	var kind_text: String = KIND_TEXT[c.type]
 	var els: Array = []
+	var rows: Array = []
+	var show_els := true
 	var icon: Variant = &"orb"
 	match c.type:
 		&"power":
 			var d: Dictionary = Powers.DEFS[c.id]
 			name = d.name
 			desc = Powers.describe(c.id, 1)
+			rows = Powers.stats(c.id, 1)
 			els = d.el
 			if d.spirit != &"":
-				desc += "\n(%s 고유)" % sim.spirit.name
+				kind_text += " · 고유"
 		&"upgrade":
 			var d: Dictionary = Powers.DEFS[c.id]
 			var lv := sim.power_level(c.id)
 			name = "%s Lv%d" % [d.name, lv + 1]
-			desc = "피해 +30%, 재사용 -7%\n" + Powers.describe(c.id, lv + 1)
+			rows = Powers.stats(c.id, lv + 1, lv)
+			tip = Powers.describe(c.id, lv + 1)
 			icon = d.el[0]
 			color = Powers.EL_COLORS[d.el[0]]
 		&"evolve":
 			var d: Dictionary = Powers.DEFS[c.id]
 			name = d.name
 			desc = "%s → %s\n%s" % [Powers.DEFS[c.from].name, d.name, Powers.describe(c.id, 1)]
+			rows = Powers.stats(c.id, 1)
 			els = d.el
 		&"totem":
 			name = "존재 토템"
-			desc = "지금 자리에 토템을 세웁니다\n둘레 적 피해 +25%, 천막이 서지 못함\n한 땅에 둘이면 성지"
+			desc = "지금 자리에 세웁니다"
+			rows = [[&"dmg", "+25%", "토템 둘레 적 피해 +25%"], [&"build", "막음", "토템 둘레에는 천막이 서지 못합니다"], [&"sacred", "2개", "한 땅에 토템 2개면 성지(빨리 회복)"]]
 			icon = &"totem"
 		&"element":
-			name = "%s의 깨달음" % Powers.EL_NAMES[c.el]
-			desc = "%s 원소 +1" % Powers.EL_NAMES[c.el]
+			name = "깨달음"
+			rows = [[c.el, "+1", "%s 원소 +1 (내재 권능에 보탬)" % Powers.EL_NAMES[c.el]]]
 			els = [c.el]
+			show_els = false
 		&"vigor":
 			name = "정령의 숨"
-			desc = "최대 체력 +20, 모두 회복"
+			desc = "모두 회복"
+			rows = [[&"heart", "+20", "최대 체력 +20"]]
 			color = Style.SPROUT
 			icon = &"heart"
 		&"magnet":
 			name = "끌어당김"
-			desc = "빛 구슬을 더 멀리서 당깁니다"
+			rows = [[&"magnet", "+1.5", "빛 구슬을 더 멀리서 당깁니다"]]
+			icon = &"magnet"
 		&"hone":
 			name = "권능 단련"
-			desc = "모든 권능 피해 +%d%%" % int(Sim.HONE * 100)
+			rows = [[&"dmg", "+%d%%" % int(Sim.HONE * 100), "모든 권능 피해 +%d%%" % int(Sim.HONE * 100)]]
 			color = Style.EMBER
-			icon = &"ravage"
+			icon = &"dmg"
 		&"relic":
 			var r: Dictionary = Powers.RELICS[c.id]
 			name = r.name
-			desc = r.text
+			rows = Powers.fx_stats(r.fx)
+			tip = r.text
 			color = GOLD
 			icon = r.icon
 	if not els.is_empty():
 		color = Powers.EL_COLORS[els[0]]
 		icon = els[0]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(480, 640)
+	b.custom_minimum_size = Vector2(460, 600)
 	b.focus_mode = Control.FOCUS_ALL
+	b.tooltip_text = tip if tip != "" else desc
 	b.add_theme_stylebox_override(&"normal", Style.box(Color(color.darkened(0.6), 0.95), 28, color, 4, 12))
 	b.add_theme_stylebox_override(&"hover", Style.box(Color(color.darkened(0.45), 0.98), 28, Style.IVORY, 6, 16))
 	b.add_theme_stylebox_override(&"focus", Style.box(Color(0, 0, 0, 0), 28, Style.IVORY, 6))
@@ -120,33 +133,39 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		picked.emit(i))
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 28
-	v.offset_right = -28
-	v.offset_top = 24
-	v.offset_bottom = -24
+	v.offset_left = 24
+	v.offset_right = -24
+	v.offset_top = 22
+	v.offset_bottom = -22
 	v.add_theme_constant_override(&"separation", 14)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	v.add_child(_text("%d  %s" % [i + 1, KIND_TEXT[c.type]], Style.BODY - 8, Color(color.lightened(0.3), 1.0)))
-	var big := Icon.make(icon, 112, GOLD if c.type == &"relic" and not (icon is int) else Color(0, 0, 0, 0))
+	v.add_child(_text("%d  %s" % [i + 1, kind_text], Style.BODY - 10, Color(color.lightened(0.3), 1.0)))
+	var big := Icon.make(icon, 104, GOLD if c.type == &"relic" and not (icon is int) else Color(0, 0, 0, 0))
+	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(big)
-	var n := _text(name, Style.HEADLINE - 8, Style.IVORY)
+	var n := _text(name, Style.HEADLINE - 10, Style.IVORY)
 	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(n)
-	if not els.is_empty():
+	if show_els and not els.is_empty():
 		var chips := HBoxContainer.new()
 		chips.alignment = BoxContainer.ALIGNMENT_CENTER
-		chips.add_theme_constant_override(&"separation", 14)
+		chips.add_theme_constant_override(&"separation", 10)
 		chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for e: int in els:
-			chips.add_child(Icon.make(e, 44))
-			chips.add_child(_text(Powers.EL_NAMES[e], 30, Powers.EL_COLORS[e].lightened(0.3)))
+			chips.add_child(Icon.make(e, 42))
 		v.add_child(chips)
-	var d_label := _text(desc, 32, Color(Style.IVORY, 0.9))
-	d_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(d_label)
+	if desc != "":
+		var d_label := _text(desc, 28, Color(Style.IVORY, 0.85))
+		d_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(d_label)
+	if not rows.is_empty():
+		v.add_child(Icon.row(rows, 38, 30))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(spacer)
 	var hint := _hint(sim, els)
 	if hint:
 		v.add_child(hint)
