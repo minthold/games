@@ -1,7 +1,7 @@
 extends ScreenBase
 ## 정령 고르기: 정령 카드 4장. 고르면 바로 판을 시작한다.
 
-const CARD := Vector2(410, 660)
+const CARD := Vector2(410, 700)
 
 var _world: IslandView
 var _angle := 0.0
@@ -76,6 +76,48 @@ func _process(delta: float) -> void:
 	_world.camera.transform = Transform3D(Basis.looking_at(-at, Vector3.UP), at)
 
 
+## 정령 동물 모델을 작은 화면에 띄워 카드 초상으로 쓴다(쉬는 동작, 원소색 빛)
+func _portrait(id: StringName, color: Color) -> Control:
+	var box := SubViewportContainer.new()
+	box.stretch = true
+	box.custom_minimum_size = Vector2(0, 110)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	box.add_child(vp)
+	var look: Dictionary = RunView.SPIRIT_LOOKS[id]
+	var model := Models.spawn(look.model)
+	model.scale = Vector3.ONE * look.scale * 0.42
+	model.rotation.y = 0.6
+	vp.add_child(model)
+	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap:
+		ap.play(&"idle")
+	var rim := ShaderMaterial.new()
+	rim.shader = preload("res://shaders/spirit_rim.gdshader")
+	rim.set_shader_parameter(&"rim_color", color)
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		mi.material_overlay = rim
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.8, 0.6, 0)
+	sun.light_energy = 1.3
+	vp.add_child(sun)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = color.lightened(0.5)
+	env.environment.ambient_light_energy = 0.8
+	vp.add_child(env)
+	var cam := Camera3D.new()
+	cam.fov = 30.0
+	cam.transform = Transform3D(Basis.looking_at(Vector3(0, -0.35, -1.0)), Vector3(0, 1.2, 3.0))
+	vp.add_child(cam)
+	return box
+
+
 func _card(id: StringName) -> Button:
 	var sp: Dictionary = Powers.SPIRITS[id]
 	var color: Color = sp.color
@@ -97,11 +139,9 @@ func _card(id: StringName) -> Button:
 	col.offset_top = 28
 	col.offset_bottom = -24
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override(&"separation", 14)
+	col.add_theme_constant_override(&"separation", 6)
 	b.add_child(col)
-	var orb := _label(col, "●", 56, Color(color.r * 1.3, color.g * 1.3, color.b * 1.3))
-	orb.add_theme_constant_override(&"outline_size", 18)
-	orb.add_theme_color_override(&"font_outline_color", Color(color, 0.35))
+	col.add_child(_portrait(id, color))
 	_label(col, sp.name, Style.HEADLINE - 8, color.lightened(0.35))
 	_label(col, sp.title, Style.BODY - 12, Color(Style.IVORY, 0.8))
 	var chips := HBoxContainer.new()

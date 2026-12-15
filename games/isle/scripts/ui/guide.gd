@@ -78,7 +78,7 @@ func _text(t: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = t
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_override(&"font", Style.bold())
+	l.add_theme_font_override(&"font", Style.font_for(size))
 	l.add_theme_font_size_override(&"font_size", size)
 	l.add_theme_color_override(&"font_color", color)
 	return l

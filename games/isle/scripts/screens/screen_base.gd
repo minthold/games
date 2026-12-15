@@ -9,7 +9,7 @@ func _label(parent: Control, text: String, size: int = Style.BODY, color: Color 
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override(&"font_size", size)
-	label.add_theme_font_override(&"font", Style.bold())
+	label.add_theme_font_override(&"font", Style.font_for(size))
 	label.add_theme_color_override(&"font_color", color)
 	parent.add_child(label)
 	return label

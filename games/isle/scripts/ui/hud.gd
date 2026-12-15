@@ -99,8 +99,8 @@ func _bar(color: Color, h: int) -> ProgressBar:
 	b.custom_minimum_size = Vector2(0, h)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_stylebox_override(&"background", Style.box(Color(0, 0, 0, 0.45), h / 2))
-	b.add_theme_stylebox_override(&"fill", Style.box(color, h / 2))
+	b.add_theme_stylebox_override(&"background", Style.bar(color, h, true))
+	b.add_theme_stylebox_override(&"fill", Style.bar(color, h))
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 

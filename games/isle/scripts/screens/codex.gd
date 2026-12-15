@@ -105,7 +105,9 @@ func _tile(id: StringName) -> Control:
 	p.tooltip_text = tip
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	var edge := color if got else Color(color, 0.25)
-	p.add_theme_stylebox_override(&"panel", Style.box(Color(color.darkened(0.75), 0.9 if got else 0.6), 18, edge, 3 if got else 2, 6))
+	var sb := Style.box(Color(color.darkened(0.75), 0.9 if got else 0.6), 18, edge, 3 if got else 2, 6)
+	sb.set_content_margin_all(10)
+	p.add_theme_stylebox_override(&"panel", sb)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override(&"separation", 4)
