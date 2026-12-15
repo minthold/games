@@ -33,6 +33,7 @@ func _ready() -> void:
 	_spacer(col)
 	var bottom := _row(col)
 	var back := _button(bottom, Art.ICON_HOME, "정령 고르기", Game.goto.bind(&"select"), 440)
+	_button(bottom, Art.ICON_HELP, "도감", Game.goto.bind(&"codex"), 360)
 	_refresh()
 	back.grab_focus.call_deferred()
 

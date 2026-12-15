@@ -708,3 +708,19 @@ func test_twenty_fear_cards_all_playable() -> void:
 	for id: StringName in Sim.FEAR_CARDS:
 		sim._play_fear_card(id)
 	assert_int(sim.cards_played).is_equal(20)
+
+
+func test_locked_powers_and_relics_never_offered() -> void:
+	var locked := Meta.locked({})
+	assert_int(locked.size()).is_equal(Meta.UNLOCKS.size())
+	var sim := Sim.new(8, &"bolt", 1500, false, {}, locked)
+	for k in 40:
+		sim._roll_choices()
+		for c in sim.choices:
+			assert_bool(locked.has(c.get("id", &""))).is_false()
+	for id in sim._free_relics():
+		assert_bool(locked.has(id)).is_false()
+	assert_bool(Meta.locked({runs = 3, boss = 1}).has(&"meteor")).is_false()
+	assert_bool(Meta.locked({runs = 3, boss = 1}).has(&"owl_hunt")).is_false()
+	for id: StringName in Meta.UNLOCKS:
+		assert_bool(Powers.DEFS.has(id) or Powers.RELICS.has(id)).is_true()

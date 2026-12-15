@@ -9,6 +9,7 @@ const SCREENS := {
 	&"run": preload("res://scenes/screens/run.tscn"),
 	&"select": preload("res://scenes/screens/select.tscn"),
 	&"grow": preload("res://scenes/screens/grow.tscn"),
+	&"codex": preload("res://scenes/screens/codex.tscn"),
 }
 
 const SAVE_PATH := "user://isle.cfg"
@@ -59,6 +60,40 @@ func record(id: StringName, score: int) -> bool:
 	_save.set_value("best", String(id), score)
 	_save.save(SAVE_PATH)
 	return true
+
+
+## 누적 기록과 도감(본 권능·유물)
+func stat(id: StringName) -> int:
+	return _save.get_value("stats", String(id), 0)
+
+
+func stats() -> Dictionary:
+	var out := {}
+	for k in _save.get_section_keys("stats") if _save.has_section("stats") else []:
+		out[StringName(k)] = _save.get_value("stats", k)
+	return out
+
+
+func locked() -> Array[StringName]:
+	return Meta.locked(stats())
+
+
+## 판 기록을 더하고 도감을 채운다. 새로 열린 해금 id를 돌려준다.
+func add_run(sim: Sim) -> Array[StringName]:
+	var before := locked()
+	var add := Meta.run_stats(sim)
+	for k: StringName in add:
+		var v: int = add[k]
+		_save.set_value("stats", String(k), maxi(stat(k), v) if k in Meta.STAT_MAX else stat(k) + v)
+	for id: StringName in sim.seen:
+		_save.set_value("seen", String(id), true)
+	_save.save(SAVE_PATH)
+	var after := locked()
+	return before.filter(func(id: StringName) -> bool: return not after.has(id))
+
+
+func seen(id: StringName) -> bool:
+	return _save.get_value("seen", String(id), false)
 
 
 ## 영구 성장: 모은 기억과 강화 레벨

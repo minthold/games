@@ -51,3 +51,37 @@ static func fx_for(levels: Dictionary) -> Dictionary:
 static func earned(score: int, won: bool, practice: bool) -> int:
 	var n := score / SCORE_PER + (WIN_BONUS if won else 0)
 	return n / 2 if practice else n
+
+
+## 해금: 처음엔 잠긴 권능·유물. 판마다 쌓이는 기록(Game.stat)이 need에 닿으면 열린다.
+const UNLOCKS := {
+	&"owl_hunt": {stat = &"runs", need = 3, text = "3판 하기"},
+	&"meteor": {stat = &"boss", need = 1, text = "보스 1번 쓰러뜨리기"},
+	&"sunburst": {stat = &"elites", need = 10, text = "엘리트 모두 10마리 잡기"},
+	&"tide_crash": {stat = &"best_time", need = 600, text = "한 판에 10분 버티기"},
+	&"sky_pillar": {stat = &"wins", need = 1, text = "1번 이기기"},
+	&"ash_cloud": {stat = &"fear_wins", need = 1, text = "공포 3단계로 1번 이기기"},
+	&"twin_totem": {stat = &"evolved", need = 1, text = "진화 1번"},
+	&"prism": {stat = &"fused", need = 1, text = "합성 1번"},
+	&"spirit_drum": {stat = &"kills", need = 5000, text = "침략자 모두 5000 쓰러뜨리기"},
+}
+## best_time은 가장 긴 판(초), 나머지는 모두 더한 값
+const STAT_MAX: Array[StringName] = [&"best_time"]
+
+
+## 한 판이 기록에 더하는 값
+static func run_stats(sim: Sim) -> Dictionary:
+	var won := sim.result in [&"fear", &"survive"]
+	return {
+		runs = 1, wins = 1 if won else 0, fear_wins = 1 if sim.result == &"fear" else 0,
+		boss = sim.boss_kills, elites = sim.elite_kills, kills = sim.kills,
+		evolved = sim.evolved, fused = sim.fused, best_time = int(sim.t),
+	}
+
+
+static func locked(stats: Dictionary) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for id: StringName in UNLOCKS:
+		if int(stats.get(UNLOCKS[id].stat, 0)) < UNLOCKS[id].need:
+			out.append(id)
+	return out

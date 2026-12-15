@@ -245,6 +245,9 @@ var evolved := 0
 var fused := 0
 ## 레벨업 카드 다시 뽑기(영구 강화)
 var rerolls := 0
+## 아직 해금하지 않은 권능·유물(카드에 안 나옴), 이번 판에 얻은 권능·유물(도감)
+var locked: Array[StringName] = []
+var seen := {}
 var _card_rng := RandomNumberGenerator.new()
 ## 유물(보스·도시를 부수면 3개 가운데 하나, 레벨업 카드로도 가끔)
 var relics: Array[StringName] = []
@@ -257,7 +260,8 @@ var xp_mult := 1.0
 var _xp_carry := 0.0
 
 
-func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, practice_in := false, meta := {}) -> void:
+func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, practice_in := false, meta := {}, locked_in: Array[StringName] = []) -> void:
+	locked = locked_in
 	rng.seed = seed_value
 	practice = practice_in
 	run_seconds = PRACTICE_SECONDS if practice else RUN_SECONDS
@@ -830,6 +834,7 @@ func _damage_settlement(s: Dictionary, amount: float) -> void:
 
 func _add_power(id: StringName) -> void:
 	powers.append({id = id, lv = 1, cd = 0.5})
+	seen[id] = true
 	_recount_elements()
 
 
@@ -1467,7 +1472,7 @@ func _roll_choices() -> void:
 	if powers.size() < Powers.SLOTS:
 		for id: StringName in Powers.DEFS:
 			var d: Dictionary = Powers.DEFS[id]
-			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id):
+			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id) and not locked.has(id):
 				pool.append({type = &"power", id = id, weight = 6 if d.spirit == spirit_id else 1})
 	for p in powers:
 		if p.lv < Powers.MAX_LEVEL:
@@ -1535,6 +1540,7 @@ func choose(i: int) -> void:
 					p.lv = 1
 					p.cd = 0.3
 			evolved += 1
+			seen[c.id] = true
 			_recount_elements()
 			events.append({type = &"evolve", id = c.id})
 		&"fuse":
@@ -1547,6 +1553,7 @@ func choose(i: int) -> void:
 				if powers[j].id == c.with:
 					powers.remove_at(j)
 			fused += 1
+			seen[c.id] = true
 			_recount_elements()
 			events.append({type = &"fuse", id = c.id})
 		&"element":
@@ -1592,7 +1599,7 @@ func reroll() -> bool:
 func _free_relics() -> Array[StringName]:
 	var out: Array[StringName] = []
 	for id: StringName in Powers.RELICS:
-		if not relics.has(id):
+		if not relics.has(id) and not locked.has(id):
 			out.append(id)
 	return out
 
@@ -1609,6 +1616,7 @@ func _offer_relic() -> void:
 
 func _take_relic(id: StringName) -> void:
 	relics.append(id)
+	seen[id] = true
 	_apply_fx(Powers.RELICS[id].fx)
 	events.append({type = &"relic", id = id})
 
