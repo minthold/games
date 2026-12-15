@@ -7,3 +7,8 @@
 - 개발 단계: [docs/plan.md](docs/plan.md)
 
 공통 기준은 [`docs/game-guide.md`](../../docs/game-guide.md), 구조와 개발 환경은 [`games/rooster/docs/architecture.md`](../rooster/docs/architecture.md)를 따른다(Godot 4.7.x, GDScript, gdUnit4, 규칙 로직과 화면 분리). 3D 화면은 [`games/grove`](../grove)의 방식(CC0 팩 + 공통 재질 셰이더, Steam은 Forward+, 웹은 Compatibility)을 따른다.
+
+## 에셋 출처
+
+- 3D 모델·UI 테두리·파티클: [Kenney](https://kenney.nl) (CC0), Quaternius (CC0), Gobkit 동물 (CC0)
+- 권능·유물·강화 아이콘: [game-icons.net](https://game-icons.net) (CC BY 3.0). 작가 목록은 `assets/art/icons/CREDITS.txt`

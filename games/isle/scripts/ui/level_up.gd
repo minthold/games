@@ -172,7 +172,10 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	v.add_child(_text("%d  %s" % [i + 1, kind_text], Style.BODY - 10, Color(color.lightened(0.3), 1.0)))
-	var big := Icon.make(icon, 72, GOLD if c.type == &"relic" and not (icon is int) else Color(0, 0, 0, 0))
+	var big := Icon.medal(StringName(c.get("id", &"")), 128, color, "", icon) if c.type != &"element" else Icon.make(icon, 72)
+	if not big.art:
+		big.custom_minimum_size = Vector2(72, 72)
+		big.color = GOLD if c.type == &"relic" and not (icon is int) else Icon.default_color(icon)
 	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(big)

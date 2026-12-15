@@ -25,6 +25,7 @@ func _ready() -> void:
 	_button(row, Art.ICON_SETTINGS, "성능 시험", Game.goto.bind(&"bench"), 400)
 	_sound = _button(row, Art.ICON_SOUND_ON, "", _on_toggle_sound, 400)
 	_show_sound()
+	_label(col, "아이콘: game-icons.net (CC BY 3.0) · 모델·효과: Kenney, Quaternius (CC0)", 24, Color(Style.IVORY, 0.6))
 
 
 func _process(delta: float) -> void:

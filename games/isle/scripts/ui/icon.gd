@@ -6,6 +6,9 @@ extends Control
 var kind: Variant
 var color: Color
 var dim := false
+var art: Texture2D
+
+const ART := "res://assets/art/icons/%s.svg"
 
 
 const TIPS := {
@@ -31,6 +34,19 @@ static func make(k: Variant, px: float, c := Color(0, 0, 0, 0), tip := "") -> Ic
 	i.tooltip_text = tip if tip != "" else default_tip(k)
 	i.mouse_filter = Control.MOUSE_FILTER_PASS
 	return i
+
+
+## 권능·유물·수정·성장 강화 그림(game-icons.net)을 원소색 메달에 넣는다. 그림이 없으면 기본 아이콘.
+static func medal(id: StringName, px: float, c: Color, tip := "", fallback: Variant = &"relic") -> Icon:
+	if not has_art(id):
+		return make(fallback, px, c, tip)
+	var i := make(fallback, px, c, tip)
+	i.art = load(ART % id)
+	return i
+
+
+static func has_art(id: StringName) -> bool:
+	return id != &"" and ResourceLoader.exists(ART % id)
 
 
 static func default_tip(k: Variant) -> String:
@@ -110,6 +126,9 @@ static func default_color(k: Variant) -> Color:
 func _draw() -> void:
 	var s := minf(size.x, size.y) * 0.5
 	var c := size * 0.5
+	if art:
+		_medal(c, s)
+		return
 	_paint(c + Vector2(0, s * 0.1), s, Color(Style.SEA.darkened(0.5), 0.75))
 	_paint(c, s, color if not dim else Color(color.darkened(0.4), 0.5))
 
@@ -466,3 +485,19 @@ func _chest(c: Vector2, s: float, col: Color) -> void:
 	_poly(c, s, [Vector2(-0.85, -0.2), Vector2(-0.6, -0.7), Vector2(0.6, -0.7), Vector2(0.85, -0.2)], col.darkened(0.25))
 	if col.a > 0.9:
 		draw_rect(Rect2(c + Vector2(-0.14, -0.3) * s, Vector2(0.28, 0.4) * s), Style.SEA)
+
+
+func _medal(c: Vector2, s: float) -> void:
+	var col := color if not dim else Color(color.darkened(0.5), 0.6)
+	var gold := Color("#E3C07A") if not dim else Color("#8A7A5A", 0.6)
+	draw_circle(c + Vector2(0, s * 0.08), s, Color(0, 0, 0, 0.45))
+	draw_circle(c, s * 0.97, col.darkened(0.72))
+	for k in 6:
+		var t := float(k) / 6.0
+		draw_circle(c - Vector2(0, s * 0.18 * t), s * (0.86 - t * 0.5), Color(col.darkened(0.35), 0.16))
+	draw_arc(c, s * 0.9, 0.0, TAU, 48, gold, maxf(1.5, s * 0.09), true)
+	draw_arc(c, s * 0.78, 0.0, TAU, 48, Color(col, 0.55), maxf(1.0, s * 0.03), true)
+	var r := s * 0.64
+	var glyph := col.lightened(0.6) if not dim else Color(0.6, 0.6, 0.6, 0.5)
+	draw_texture_rect(art, Rect2(c - Vector2(r, r) + Vector2(0, s * 0.05), Vector2(r, r) * 2.0), false, Color(0, 0, 0, 0.5))
+	draw_texture_rect(art, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, glyph)

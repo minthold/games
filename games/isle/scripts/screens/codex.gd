@@ -113,7 +113,7 @@ func _tile(id: StringName) -> Control:
 	v.add_theme_constant_override(&"separation", 4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(v)
-	var ic := Icon.make(icon_kind, 52, color if relic and not (icon_kind is int) else Color(0, 0, 0, 0))
+	var ic := Icon.medal(id, 66, Color("#F2C94C") if d.get("evo", false) else color, "", icon_kind)
 	ic.dim = not got
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

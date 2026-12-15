@@ -365,7 +365,7 @@ func refresh_powers() -> void:
 			var border := Color("#F2C94C") if d.get("evo", false) else Powers.EL_COLORS[el]
 			box.add_theme_stylebox_override(&"panel", Style.box(Color(Powers.EL_COLORS[el].darkened(0.6), 0.8), 14, border, 3))
 			box.tooltip_text = "%s Lv%d\n%s" % [d.name, p.lv, Powers.describe(p.id, p.lv)]
-			var ic := Icon.make(el, 44)
+			var ic := Icon.medal(p.id, 48, border, "", el)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			v.add_child(ic)
@@ -382,7 +382,7 @@ func refresh_powers() -> void:
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
 		chip.tooltip_text = "유물 「%s」\n%s" % [r.name, r.text]
 		chip.add_theme_stylebox_override(&"panel", Style.box(Color(Style.SEA, 0.8), 12, Color("#F2C94C"), 2))
-		var ic := Icon.make(r.icon, 36)
+		var ic := Icon.medal(id, 40, Color("#F2C94C"), "", r.icon)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.add_child(ic)
 		_relics.add_child(chip)
