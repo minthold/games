@@ -15,6 +15,15 @@ const STRIKE_BOUNCE_DMG := 0.5
 const STRIKE_BOUNCE_R := 6.0
 ## 유물: 대시 뒤 피해가 오르는 시간, 처치 폭발 반경·피해
 const RUSH_TIME := 3.0
+## 원소 결정: 내재 권능을 다 깨운 뒤 주워 담으면 원소마다 오르는 기본 능력(El 순서)
+const SHARD_FX: Array[Dictionary] = [
+	{cd = 0.985}, {fear = 0.04}, {dmg = 0.03}, {speed = 0.02},
+	{regen = 0.25}, {taken = 0.98}, {hp = 6.0}, {magnet = 0.3},
+]
+const SHARD_TEXT: Array[String] = [
+	"권능 재사용 -1.5%", "얻는 공포 +4%", "피해 +3%", "이동 속도 +2%",
+	"초당 회복 +0.25", "받는 피해 -2%", "최대 체력 +6", "끌어당김 +0.3",
+]
 const POP_R := 2.6
 const POP_DMG := 22.0
 const SLOTS := 6
@@ -644,6 +653,18 @@ static func describe(id: StringName, lv: int) -> String:
 	var d: Dictionary = DEFS[id]
 	var text: String = d.desc
 	return text % int(level_value(id, &"n", lv)) if text.contains("%d") else text
+
+
+## id가 재료인 진화·합성: [{kind, to, a, b}]
+static func recipes_with(id: StringName) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e: Dictionary in EVOS:
+		if e.a == id or e.b == id:
+			out.append({kind = "진화", to = e.to, a = e.a, b = e.b, both_max = false})
+	for f: Dictionary in FUSIONS:
+		if f.a == id or f.b == id:
+			out.append({kind = "합성", to = f.to, a = f.a, b = f.b, both_max = true})
+	return out
 
 
 ## 그림용 번호: 첫 원소, 진화·합성 권능이면 LOOK_EVO를 더한다

@@ -161,7 +161,7 @@ var choices: Array[Dictionary] = []
 
 ## 가진 권능: {id, lv, cd}
 var powers: Array[Dictionary] = []
-## 레벨업 「깨달음」으로 더한 원소
+## 원소 결정·유물로 더한 원소
 var bonus_el := PackedInt32Array()
 var elements := PackedInt32Array()
 var innate_tier := 0
@@ -187,6 +187,10 @@ var fear_stage := 0
 
 var orb_pos := PackedVector2Array()
 var orb_val := PackedInt32Array()
+## 원소 결정: 적이 떨구고, 주우면 원소 +1(다 깨운 뒤엔 기본 능력)
+var shard_pos := PackedVector2Array()
+var shard_el := PackedInt32Array()
+var shards_got := 0
 
 var proj_pos := PackedVector2Array()
 var proj_vel := PackedVector2Array()
@@ -364,6 +368,7 @@ func step(move: Vector2) -> void:
 		_area_tick = 0.0
 	_sweep()
 	_move_orbs()
+	_move_shards()
 	if t >= next_cycle:
 		_invade()
 	_check_end()
@@ -1357,15 +1362,19 @@ func _sweep() -> void:
 			fear += 6.0 * fear_mult
 			boss_kills += 1
 			_offer_relic()
+			_drop_shards(Vector2(d.x, d.y), SHARD_BOSS)
 			events.append({type = &"boss_down", at = Vector2(d.x, d.y)})
 		elif int(d.z) == EnemySim.Kind.ELITE:
 			elite_kills += 1
+			_drop_shards(Vector2(d.x, d.y), SHARD_ELITE)
 			fear += 1.0 * fear_mult
 			chests.append({id = _chest_id, pos = Vector2(d.x, d.y)})
 			events.append({type = &"chest", id = _chest_id, at = Vector2(d.x, d.y)})
 			_chest_id += 1
 		kills += 1
 		fear += 0.005 * fear_mult
+		if int(d.z) != EnemySim.Kind.BOSS and int(d.z) != EnemySim.Kind.ELITE and rng.randf() < SHARD_CHANCE:
+			_drop_shards(Vector2(d.x, d.y), 1)
 		if leech > 0.0:
 			hp = minf(max_hp, hp + leech)
 		if pop_chance > 0.0 and rng.randf() < pop_chance:
@@ -1403,6 +1412,57 @@ func _drop(at: Vector2, value: int) -> void:
 		return
 	orb_pos.append(at)
 	orb_val.append(value)
+
+
+const SHARD_CHANCE := 0.006
+const SHARD_ELITE := 2
+const SHARD_BOSS := 4
+const SHARD_CAP := 40
+
+
+func _drop_shards(at: Vector2, n: int) -> void:
+	for k in n:
+		if shard_pos.size() >= SHARD_CAP:
+			return
+		shard_pos.append(at + Vector2.from_angle(TAU * k / maxf(n, 1)) * (0.8 if n > 1 else 0.0))
+		shard_el.append(_shard_el())
+
+
+## 다음 내재 단계에 모자란 원소를 먼저, 다 깨웠으면 정령 원소 가운데 하나
+func _shard_el() -> int:
+	var gap := innate_gap()
+	var pick: Array = gap.missing.keys() if not gap.is_empty() and not gap.missing.is_empty() else Array(spirit.els)
+	return int(pick[rng.randi() % pick.size()])
+
+
+func _move_shards() -> void:
+	var m2 := maxf(magnet * magnet, 9.0)
+	var i := 0
+	while i < shard_pos.size():
+		var off := pos - shard_pos[i]
+		var d2 := off.length_squared()
+		if d2 < 0.8:
+			_take_shard(shard_el[i])
+			var last := shard_pos.size() - 1
+			shard_pos[i] = shard_pos[last]
+			shard_el[i] = shard_el[last]
+			shard_pos.resize(last)
+			shard_el.resize(last)
+			continue
+		if d2 < m2:
+			shard_pos[i] += off.normalized() * minf(14.0 * TICK, sqrt(d2))
+		i += 1
+
+
+func _take_shard(el: int) -> void:
+	shards_got += 1
+	var boon: bool = innate_tier >= (spirit.innate as Array).size()
+	if boon:
+		_apply_fx(Powers.SHARD_FX[el])
+	else:
+		bonus_el[el] += 1
+		_recount_elements()
+	events.append({type = &"shard", el = el, boon = boon})
 
 
 static func orb_tier(value: int) -> int:
@@ -1566,8 +1626,6 @@ func _roll_choices() -> void:
 			pool.append({type = &"fuse", id = fu.to, from = fu.a, with = fu.b, weight = 10})
 	if totems.size() < max_totems:
 		pool.append({type = &"totem", weight = 2})
-	for e: int in spirit.els:
-		pool.append({type = &"element", el = e, weight = 1})
 	var shapes := {}
 	for p in powers:
 		shapes[Powers.DEFS[p.id].shape] = true

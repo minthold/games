@@ -323,6 +323,7 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_villages()
 	_draw_orbs()
 	_draw_projs()
+	_draw_shards()
 	_draw_trail()
 	_draw_orbits()
 	_draw_auras()
@@ -470,6 +471,17 @@ func _draw_orbits() -> void:
 			fx.glow(&"star", at3, EVO_GLOW, o.r * 4.0, SpriteFx.Face.CAMERA, Vector3.ZERO, -_time * 4.0 + i)
 		fx.glow(&"soft", Vector3(o.at.x, 0.08, o.at.y), Color(c, 0.35), o.r * 3.0, SpriteFx.Face.GROUND)
 	_orbits.visible_instance_count = list.size()
+
+
+## 원소 결정: 원소색으로 빛나며 위아래로 떠 있는 별
+func _draw_shards() -> void:
+	for i in sim.shard_pos.size():
+		var o := sim.shard_pos[i]
+		var c: Color = Powers.EL_COLORS[sim.shard_el[i]]
+		var p := Vector3(o.x, 0.9 + sin(_time * 3.0 + i) * 0.15, o.y)
+		fx.glow(&"flare", p, c.lightened(0.2), 1.6, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 2.0 + i)
+		fx.glow(&"glint", p, Color(1, 1, 1, 0.9), 0.7, SpriteFx.Face.CAMERA, Vector3.ZERO, -_time * 3.0)
+		fx.glow(&"soft", Vector3(o.x, 0.08, o.y), Color(c, 0.4), 1.4, SpriteFx.Face.GROUND)
 
 
 func _draw_orbs() -> void:

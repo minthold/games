@@ -195,6 +195,11 @@ func _on_event(e: Dictionary) -> void:
 			hud.toast("%s: %s" % ["진화" if e.type == &"evolve" else "합성", Powers.DEFS[e.id].name], Color("#F2C94C"))
 			hud.refresh_powers()
 			Sfx.play(&"chime", 1.0, 1.5)
+		&"shard":
+			var c: Color = Powers.EL_COLORS[e.el]
+			overlay.number(Vector3(sim.pos.x, 2.8, sim.pos.y), Powers.SHARD_TEXT[e.el] if e.boon else "%s +1" % Powers.EL_NAMES[e.el], c.lightened(0.3), 40)
+			_tip(&"shard", "원소 결정: 모으면 내재 권능이 깨어나고, 다 깨운 뒤에는 기본 능력이 오릅니다", c.lightened(0.3))
+			hud.refresh_powers()
 		&"relic":
 			var r: Dictionary = Powers.RELICS[e.id]
 			hud.toast("유물 %s · %s" % [r.name, r.text], Color("#F2C94C"))
@@ -397,7 +402,7 @@ func _build_panel(parent: Control) -> void:
 		h.custom_minimum_size.x = 390
 		h.add_theme_constant_override(&"separation", 12)
 		h.mouse_filter = Control.MOUSE_FILTER_PASS
-		h.tooltip_text = "%s Lv%d\n%s" % [d.name, p.lv, Powers.describe(p.id, p.lv)]
+		h.tooltip_text = Hud.power_tip(p.id, p.lv)
 		var ic := Icon.medal(p.id, 64, color, "", el)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(ic)
@@ -413,6 +418,12 @@ func _build_panel(parent: Control) -> void:
 		grid.add_child(h)
 	if sim.powers.is_empty():
 		_label(info, "아직 없음", 28, Color(Style.IVORY, 0.5))
+	var lines := _recipe_lines()
+	if not lines.is_empty():
+		info.add_child(_section("진화 · 합성"))
+		for line: String in lines.slice(0, 4):
+			var l := _label(info, line, 24, Color("#F2C94C"))
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info.add_child(_section("유물 · 원소"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 10)
@@ -430,6 +441,22 @@ func _build_panel(parent: Control) -> void:
 			continue
 		row.add_child(Icon.make(e, 40, Color(0, 0, 0, 0), "%s 원소 %d개" % [Powers.EL_NAMES[e], sim.elements[e]]))
 		_label(row, str(sim.elements[e]), 30, Powers.EL_COLORS[e].lightened(0.3))
+
+
+## 가진 권능으로 갈 수 있는 진화·합성과 남은 조건
+func _recipe_lines() -> Array[String]:
+	var out: Array[String] = []
+	var seen := {}
+	for p: Dictionary in sim.powers:
+		for rc: Dictionary in Powers.recipes_with(p.id):
+			if seen.has(rc.to) or sim.power_level(rc.to) > 0:
+				continue
+			seen[rc.to] = true
+			var a_lv := sim.power_level(rc.a)
+			var b_lv := sim.power_level(rc.b)
+			var b_need := "Lv %d/%d" % [b_lv, Powers.MAX_LEVEL] if rc.both_max else ("있음" if b_lv > 0 else "없음")
+			out.append("%s %s: %s Lv %d/%d + %s %s" % [rc.kind, Powers.DEFS[rc.to].name, Powers.DEFS[rc.a].name, a_lv, Powers.MAX_LEVEL, Powers.DEFS[rc.b].name, b_need])
+	return out
 
 
 ## 판 안의 작은 소제목: 금색 글자와 옅은 선.
