@@ -808,3 +808,25 @@ func test_condition_relics() -> void:
 	sim._take_relic(&"gale_claw")
 	sim.dash()
 	assert_float(sim.rush_t).is_greater(0.0)
+
+
+func test_shards_feed_innate_then_stats() -> void:
+	var sim := Sim.new(3, &"bolt")
+	for c in 40:
+		sim._roll_choices()
+		for ch in sim.choices:
+			assert_str(String(ch.type)).is_not_equal("element")
+	var before := sim.innate_tier
+	for k in 20:
+		sim._drop_shards(sim.pos, 1)
+		sim._move_shards()
+	assert_int(sim.shards_got).is_equal(20)
+	assert_int(sim.innate_tier).is_greater(before)
+	assert_int(sim.innate_tier).is_equal(sim.spirit.innate.size())
+	var dmg := sim.dmg_bonus
+	var spd := sim.speed_bonus
+	for k in 8:
+		sim._take_shard(Powers.El.FIRE)
+		sim._take_shard(Powers.El.AIR)
+	assert_float(sim.dmg_bonus).is_greater(dmg)
+	assert_float(sim.speed_bonus).is_greater(spd)

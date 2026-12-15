@@ -201,6 +201,12 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		v.add_child(d_label)
 	if not rows.is_empty():
 		v.add_child(Icon.row(rows, 38, 30))
+	if c.type in [&"power", &"upgrade"]:
+		for rc: Dictionary in Powers.recipes_with(c.id):
+			var mate: StringName = rc.b if rc.a == c.id else rc.a
+			var l := _text("%s → %s\n짝: %s" % [rc.kind, Powers.DEFS[rc.to].name, Powers.DEFS[mate].name], 24, Color("#F2C94C"))
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(l)
 	var hint := _hint(sim, els)
 	if hint:
 		v.add_child(hint)
