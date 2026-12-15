@@ -182,8 +182,8 @@ func damage(i: int, amount: float) -> void:
 			rooted_kills += 1
 	elif kind[i] == Kind.SHIELD and root[i] <= 0.0:
 		amount *= SHIELD_GUARD
+	dealt += clampf(amount, 0.0, maxf(hp[i], 0.0))
 	hp[i] -= amount
-	dealt += amount
 	hit[i] = 0.12
 
 
