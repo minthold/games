@@ -499,3 +499,21 @@ func test_boss_slam_hurts_unless_dashing() -> void:
 	sim2.hazards.append({at = sim2.pos, r = 50.0, left = 0.01})
 	sim2.step(Vector2.ZERO)
 	assert_float(sim2.hp).is_greater(before - 5.0)
+
+
+func test_fear_cards_do_not_repeat_until_deck_empties() -> void:
+	var sim := Sim.new(5)
+	var seen := {}
+	for i in Sim.FEAR_CARDS.size():
+		sim._play_fear_card()
+		seen[sim.events.back().id] = true
+	assert_int(seen.size()).is_equal(Sim.FEAR_CARDS.size())
+
+
+func test_fear_stage_keeps_spawns_and_gives_relic() -> void:
+	var sim := Sim.new(5)
+	sim.fear = Sim.FEAR_PER_STAGE + 0.1
+	sim._check_fear()
+	assert_int(sim.fear_stage).is_equal(1)
+	assert_int(sim.pending_levelups).is_greater(0)
+	assert_str(String(sim.choices[0].type)).is_equal("relic")

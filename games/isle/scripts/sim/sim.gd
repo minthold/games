@@ -49,6 +49,13 @@ const FEAR_CARDS := {
 	&"halt": {name = "주저하는 일꾼", text = "다음 건설 1번이 취소됩니다"},
 	&"rout": {name = "무너진 기세", text = "다친 침략자가 겁에 질려 쓰러집니다"},
 	&"abandon": {name = "버려진 천막", text = "가장 가까운 천막 하나가 버려집니다"},
+	&"shriek": {name = "공포의 비명", text = "정령 둘레 8m 적이 모두 3초 동안 묶입니다"},
+	&"shrink": {name = "무너지는 마을", text = "가장 가까운 마을이 천막으로 줄어듭니다"},
+	&"harvest": {name = "흩어진 전리품", text = "섬의 빛 구슬이 모두 정령에게 날아옵니다"},
+	&"omen": {name = "불길한 징조", text = "다음 약탈 1번이 취소됩니다"},
+	&"rally": {name = "용기 얻은 섬사람", text = "섬사람 마을마다 섬사람 +1"},
+	&"calm": {name = "숨 고르기", text = "정령 체력이 가득 찹니다"},
+	&"spoils": {name = "버려진 보급품", text = "유물 하나를 고릅니다"},
 }
 ## 섬사람 마을: 둘레 침략자와 정착지에 맞서 싸운다
 const VILLAGE_R := 4.0
@@ -167,6 +174,10 @@ var sacred := PackedByteArray()
 var fear_cards := 0
 var cards_played := 0
 var skip_build := 0
+var skip_ravage := 0
+## 공포 카드 덮음(판마다 섞어 겹치지 않게 뽑는다)
+var _fear_deck: Array[StringName] = []
+var vacuum := 0.0
 var evolved := 0
 var _card_rng := RandomNumberGenerator.new()
 ## 유물(보스·도시를 부수면 3개 가운데 하나, 레벨업 카드로도 가끔)
@@ -339,7 +350,7 @@ func _take_contact() -> void:
 ## 시간이 갈수록 해안에서 쫓는 적이 늘어난다. 공포 1단계부터 줄어든다.
 func _spawn_chasers() -> void:
 	var minute := t / 60.0
-	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (1.0 - 0.2 * fear_stage) * (PRACTICE_RATE if practice else 1.0)
+	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (PRACTICE_RATE if practice else 1.0)
 	_spawn_acc += rate * TICK
 	while _spawn_acc >= 1.0:
 		_spawn_acc -= 1.0
@@ -483,7 +494,11 @@ func _invade() -> void:
 	cycles += 1
 	next_cycle = t + CYCLE
 	if card_ravage >= 0:
-		_ravage(card_ravage)
+		if skip_ravage > 0:
+			skip_ravage -= 1
+			events.append({type = &"build_halt", land = card_ravage})
+		else:
+			_ravage(card_ravage)
 	if card_build >= 0:
 		if skip_build > 0:
 			skip_build -= 1
@@ -586,12 +601,12 @@ func _found(at: Vector2) -> void:
 	events.append({type = &"settle", id = s.id})
 
 
-## 마을과 도시는 쫓는 적을 내보낸다. 공포 2단계부터는 내보내지 않는다.
+## 마을과 도시는 쫓는 적을 내보낸다.
 func _settlement_spawns() -> void:
 	for s in settlements:
 		if s.hit > 0.0:
 			s.hit -= TICK
-		if s.stage == 0 or fear_stage >= 2:
+		if s.stage == 0:
 			continue
 		s.spawn -= TICK
 		if s.spawn <= 0.0:
@@ -975,7 +990,9 @@ func _drop(at: Vector2, value: int) -> void:
 
 
 func _move_orbs() -> void:
-	var m2 := magnet * magnet
+	if vacuum > 0.0:
+		vacuum -= TICK
+	var m2 := 1.0e6 if vacuum > 0.0 else magnet * magnet
 	var i := 0
 	while i < orb_pos.size():
 		var off := pos - orb_pos[i]
@@ -989,7 +1006,7 @@ func _move_orbs() -> void:
 			orb_val.resize(last)
 			continue
 		if d2 < m2:
-			orb_pos[i] += off.normalized() * minf(16.0 * TICK, sqrt(d2))
+			orb_pos[i] += off.normalized() * minf((40.0 if vacuum > 0.0 else 16.0) * TICK, sqrt(d2))
 		i += 1
 
 
@@ -1313,7 +1330,10 @@ func _check_fear() -> void:
 		match fear_stage:
 			1:
 				enemies.remove_kind(EnemySim.Kind.EXPLORER)
+				_offer_relic()
 			2:
+				hp = max_hp
+				_offer_relic()
 				var i := 0
 				while i < settlements.size():
 					if settlements[i].stage == 0:
@@ -1326,8 +1346,15 @@ func _check_fear() -> void:
 
 func _play_fear_card(id: StringName = &"") -> void:
 	if id == &"":
-		var ids: Array = FEAR_CARDS.keys()
-		id = ids[_card_rng.randi() % ids.size()]
+		if _fear_deck.is_empty():
+			for k: StringName in FEAR_CARDS:
+				_fear_deck.append(k)
+			for i in range(_fear_deck.size() - 1, 0, -1):
+				var j := _card_rng.randi() % (i + 1)
+				var tmp := _fear_deck[i]
+				_fear_deck[i] = _fear_deck[j]
+				_fear_deck[j] = tmp
+		id = _fear_deck.pop_back()
 	match id:
 		&"flee":
 			enemies.scatter = 4.0
@@ -1353,6 +1380,34 @@ func _play_fear_card(id: StringName = &"") -> void:
 				settlements.remove_at(best)
 			else:
 				enemies.scatter = 4.0
+		&"shriek":
+			for e in enemies.query_circle(pos, 8.0):
+				enemies.root[e] = maxf(enemies.root[e], 3.0)
+		&"shrink":
+			var best := -1
+			for i in settlements.size():
+				if settlements[i].stage >= 1 and (best < 0 or pos.distance_to(settlements[i].pos) < pos.distance_to(settlements[best].pos)):
+					best = i
+			if best >= 0:
+				settlements[best].stage -= 1
+				settlements[best].hp = minf(settlements[best].hp, STAGE_HP[settlements[best].stage])
+			else:
+				enemies.scatter = 4.0
+		&"harvest":
+			vacuum = 2.5
+		&"omen":
+			skip_ravage += 1
+		&"rally":
+			for v in villages:
+				v.people += 1
+				v.max = maxi(v.max, v.people)
+		&"calm":
+			hp = max_hp
+		&"spoils":
+			if _free_relics().is_empty():
+				hp = max_hp
+			else:
+				_offer_relic()
 	cards_played += 1
 	var card: Dictionary = FEAR_CARDS[id]
 	events.append({type = &"fear_card", id = id, name = card.name, text = card.text})
@@ -1360,8 +1415,8 @@ func _play_fear_card(id: StringName = &"") -> void:
 
 const FEAR_TEXT: Array[String] = [
 	"",
-	"공포 1단계: 탐험가가 모두 달아나고 쫓는 적이 20% 줄어듭니다",
-	"공포 2단계: 천막이 버려지고 정착지가 적을 내보내지 않습니다",
+	"공포 1단계: 탐험가가 모두 달아나고 유물 하나를 고릅니다",
+	"공포 2단계: 천막이 모두 버려지고 체력이 가득 차며 유물 하나를 고릅니다",
 	"공포 3단계: 침략자들이 섬을 떠납니다",
 ]
 
