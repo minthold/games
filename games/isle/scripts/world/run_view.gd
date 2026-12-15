@@ -11,6 +11,7 @@ var _spirit: Node3D
 var _spirit_core: MeshInstance3D
 var _spirit_mat: StandardMaterial3D
 var _settlements := {}
+var _chests := {}
 var _totem_mesh: ArrayMesh
 var _orbs: MultiMesh
 var _projs: MultiMesh
@@ -22,7 +23,8 @@ var _time := 0.0
 var fx: FxPool
 var _villages := {}
 var _person_mesh: ArrayMesh
-const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A")]
+const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A"), Color("#F2C94C")]
+const GOLD := Color("#F2C94C")
 
 
 func _init(sim_in: Sim) -> void:
@@ -201,6 +203,26 @@ func _build_spirit() -> void:
 	_spirit.add_child(sparks)
 
 
+func _add_chest(id: int, at: Vector2) -> void:
+	var node := Node3D.new()
+	node.position = Vector3(at.x, 0, at.y)
+	add_child(node)
+	_chests[id] = node
+	var box := MeshInstance3D.new()
+	box.mesh = Meshes.cube(Vector3(1.0, 0.7, 0.7))
+	box.material_override = _glow(GOLD, 1.4)
+	box.position.y = 0.6
+	node.add_child(box)
+	var lid := MeshInstance3D.new()
+	lid.mesh = Meshes.cube(Vector3(1.08, 0.18, 0.78))
+	lid.material_override = _glow(Color("#7A4A1E"), 1.0)
+	lid.position.y = 1.0
+	node.add_child(lid)
+	var tw := node.create_tween().set_loops()
+	tw.tween_property(node, "position:y", 0.35, 0.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(node, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
+
+
 func _add_totem(at: Vector2) -> void:
 	var node := Node3D.new()
 	node.position = Vector3(at.x, 0, at.y)
@@ -368,6 +390,21 @@ func _on_event(e: Dictionary) -> void:
 				var k := int(d.z)
 				fx.burst(Vector3(d.x, 0.6, d.y), KIND_COLORS[k], 4 if k < 2 else 10, 0.22 if k < 2 else 0.4)
 				fx.burst(Vector3(d.x, 0.6, d.y), Color("#9FEFF5"), 1, 0.1, 4.0)
+		&"chest":
+			_add_chest(e.id, e.at)
+		&"chest_open":
+			var node: Node3D = _chests.get(e.id)
+			if node:
+				node.queue_free()
+				_chests.erase(e.id)
+			fx.burst(Vector3(e.at.x, 1.0, e.at.y), GOLD, 30, 0.3, 5.0, 0.8)
+			_ring(e.at, 4.0, GOLD)
+		&"slam":
+			world.shake(0.35)
+			_ring(e.at, e.r, Style.EMBER)
+			fx.burst(Vector3(e.at.x, 0.5, e.at.y), Color("#8A6A44"), 14, 0.3, 4.0, 0.5)
+		&"summon":
+			_ring(e.at, 3.0, Style.EMBER)
 		&"boss":
 			world.shake(0.8)
 		&"boss_down":

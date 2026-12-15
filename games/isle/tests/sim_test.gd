@@ -466,3 +466,36 @@ func test_mod_cards_offered_and_applied() -> void:
 		if seen:
 			break
 	assert_bool(seen).is_true()
+
+
+func test_elite_drops_chest_that_offers_relic() -> void:
+	var sim := Sim.new(3)
+	sim.t = Sim.ELITE_EVERY - 0.01
+	sim.step(Vector2.ZERO)
+	var e := -1
+	for i in sim.enemies.count:
+		if sim.enemies.kind[i] == EnemySim.Kind.ELITE:
+			e = i
+	assert_int(e).is_greater_equal(0)
+	sim.enemies.hp[e] = 0.0
+	sim.step(Vector2.ZERO)
+	assert_int(sim.chests.size()).is_equal(1)
+	sim.pos = sim.chests[0].pos
+	sim.step(Vector2.ZERO)
+	assert_int(sim.chests.size()).is_equal(0)
+	assert_int(sim.pending_levelups).is_greater(0)
+	assert_str(String(sim.choices[0].type)).is_equal("relic")
+
+
+func test_boss_slam_hurts_unless_dashing() -> void:
+	var sim := Sim.new(3)
+	var before := sim.hp
+	sim.hazards.append({at = sim.pos, r = Sim.SLAM_R, left = 0.01})
+	sim.step(Vector2.ZERO)
+	assert_float(sim.hp).is_less(before - 20.0)
+	var sim2 := Sim.new(3)
+	before = sim2.hp
+	sim2.dash()
+	sim2.hazards.append({at = sim2.pos, r = 50.0, left = 0.01})
+	sim2.step(Vector2.ZERO)
+	assert_float(sim2.hp).is_greater(before - 5.0)

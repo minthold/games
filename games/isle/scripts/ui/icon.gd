@@ -14,7 +14,7 @@ const TIPS := {
 	&"orb": "경험치", &"sacred": "성지", &"villager": "섬사람", &"dmg": "피해", &"cd": "재사용 시간",
 	&"count": "개수", &"area": "범위", &"range": "사거리", &"pierce": "관통", &"root": "얼리기",
 	&"speed": "이동 속도", &"guard": "받는 피해", &"regen": "체력 회복", &"magnet": "끌어당김", &"blight": "오염",
-	&"tent": "천막", &"village": "마을", &"city": "도시",
+	&"tent": "천막", &"village": "마을", &"city": "도시", &"crown": "보스", &"chest": "보물상자",
 }
 const SHORT := {
 	&"heart": "체력", &"island": "섬 체력", &"build": "정착지", &"totem": "토템", &"relic": "원소", &"orb": "경험치",
@@ -103,6 +103,7 @@ static func default_color(k: Variant) -> Color:
 		&"regen": return Style.SPROUT
 		&"magnet": return Color("#E05A5A")
 		&"blight": return Color("#A65FD0")
+		&"crown", &"chest": return Color("#F2C94C")
 	return Style.IVORY
 
 
@@ -155,6 +156,8 @@ func _paint(c: Vector2, s: float, col: Color) -> void:
 		&"tent": _tent(c, s, col)
 		&"village": _house(c, s, col)
 		&"city": _city(c, s, col)
+		&"crown": _crown(c, s, col)
+		&"chest": _chest(c, s, col)
 
 
 func _circle_pts(c: Vector2, r: float, n := 24) -> PackedVector2Array:
@@ -450,3 +453,16 @@ func _city(c: Vector2, s: float, col: Color) -> void:
 		for y: float in [-0.6, -0.2, 0.2]:
 			draw_rect(Rect2(c + Vector2(-0.65, y) * s, Vector2(0.35, 0.22) * s), Style.SEA)
 		draw_rect(Rect2(c + Vector2(0.32, 0.35) * s, Vector2(0.26, 0.5) * s), Style.SEA)
+
+
+func _crown(c: Vector2, s: float, col: Color) -> void:
+	_poly(c, s, [Vector2(-0.85, 0.6), Vector2(-0.85, -0.5), Vector2(-0.4, 0.0), Vector2(0, -0.75), Vector2(0.4, 0.0), Vector2(0.85, -0.5), Vector2(0.85, 0.6)], col)
+	if col.a > 0.9:
+		draw_rect(Rect2(c + Vector2(-0.85, 0.35) * s, Vector2(1.7, 0.12) * s), Style.SEA)
+
+
+func _chest(c: Vector2, s: float, col: Color) -> void:
+	draw_rect(Rect2(c + Vector2(-0.85, -0.2) * s, Vector2(1.7, 0.95) * s), col)
+	_poly(c, s, [Vector2(-0.85, -0.2), Vector2(-0.6, -0.7), Vector2(0.6, -0.7), Vector2(0.85, -0.2)], col.darkened(0.25))
+	if col.a > 0.9:
+		draw_rect(Rect2(c + Vector2(-0.14, -0.3) * s, Vector2(0.28, 0.4) * s), Style.SEA)
