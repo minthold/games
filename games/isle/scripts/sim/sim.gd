@@ -762,11 +762,7 @@ func _build(land: int) -> void:
 
 ## 약탈: 그 땅 종류의 정착지가 땅을 해친다. 지역마다 피해 2 이상이면 오염 1, 5 이상이면 하나 더.
 func _ravage(land: int) -> void:
-	var harm := PackedInt32Array()
-	harm.resize(Island.REGIONS)
-	for s in settlements:
-		if island.region_land[s.region] == land:
-			harm[s.region] += s.stage + 1
+	var harm := ravage_harm(land)
 	for r in Island.REGIONS:
 		if harm[r] >= 2:
 			_add_blight(r, 0)
@@ -779,16 +775,37 @@ func _ravage(land: int) -> void:
 	events.append({type = &"ravage", land = land})
 
 
+func ravage_harm(land: int) -> PackedInt32Array:
+	var harm := PackedInt32Array()
+	harm.resize(Island.REGIONS)
+	if land < 0:
+		return harm
+	for s in settlements:
+		if island.region_land[s.region] == land:
+			harm[s.region] += s.stage + 1
+	return harm
+
+
+## 다음 약탈에 섬사람이 다칠 마을 id
+func threatened_villages() -> Array[int]:
+	var harm := ravage_harm(card_ravage)
+	var out: Array[int] = []
+	for v in villages:
+		if v.people > 0 and harm[v.region] >= 2:
+			out.append(v.id)
+	return out
+
+
 ## 이미 오염된 지역에 또 오염이 오면 이웃 지역 하나로 번진다(연쇄).
-func _add_blight(r: int, depth: int) -> void:
+func _add_blight(r: int, depth: int, from := -1) -> void:
 	var cascade := region_blight[r] > 0
 	region_blight[r] += 1
 	island_hp -= 1
-	events.append({type = &"blight", region = r})
+	events.append({type = &"blight", region = r, from = from})
 	if cascade and depth < 1:
 		var adj := island.region_adj[r]
 		if not adj.is_empty():
-			_add_blight(adj[rng.randi() % adj.size()], depth + 1)
+			_add_blight(adj[rng.randi() % adj.size()], depth + 1, r)
 
 
 func _found(at: Vector2) -> void:
@@ -1430,16 +1447,17 @@ func _villagers_fight() -> void:
 		v.cd = 1.5
 		var vp: Vector2 = v.pos
 		var dmg: float = 5.0 * v.people * (1.0 + t / 600.0)
-		var hit := false
+		var targets := PackedVector2Array()
 		for e in enemies.query_circle(vp, VILLAGE_R):
 			enemies.damage(e, dmg)
-			hit = true
+			if targets.size() < 4:
+				targets.append(enemies.pos[e])
 		for s in settlements:
 			if s.pos.distance_to(vp) < VILLAGE_R + 2.0:
 				_damage_settlement(s, dmg * 0.5)
-				hit = true
-		if hit:
-			events.append({type = &"dahan", at = vp})
+				targets.append(s.pos)
+		if not targets.is_empty():
+			events.append({type = &"dahan", at = vp, targets = targets})
 
 
 ## 한 지역에 토템 2개면 성지. sacred_land 정령(햇살 강)은 그 땅에서 토템 1개로 성지.

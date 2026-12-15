@@ -20,6 +20,7 @@ var _stick: Control
 var _end: Control
 var _tips := {}
 var overlay: WorldOverlay
+var _god := false
 var _vignette: TextureRect
 var _pause: Control
 
@@ -58,6 +59,7 @@ func _ready() -> void:
 
 ## 스크린샷용: 시작 인자 warp=초 이면 그만큼 원을 그리며 미리 돌린다(레벨업은 첫 카드).
 func _warp() -> void:
+	_god = OS.get_cmdline_user_args().has("god")
 	for a in OS.get_cmdline_user_args():
 		if not a.begins_with("warp="):
 			continue
@@ -102,6 +104,8 @@ func _process(delta: float) -> void:
 		sim.dash()
 	while _acc >= Sim.TICK:
 		_acc -= Sim.TICK
+		if _god:
+			sim.hp = sim.max_hp
 		sim.step(move)
 		if sim.paused():
 			_acc = 0.0
@@ -128,11 +132,18 @@ func _on_event(e: Dictionary) -> void:
 			_tip(&"build", "건설: %s의 정착지가 커집니다" % Island.LAND_NAMES[e.land], Color("#F2C94C"))
 		&"cards":
 			if sim.card_ravage >= 0:
+				if _tips.has(&"ravage_warn") and not sim.threatened_villages().is_empty():
+					_tip(&"village_threat", "붉은 고리 마을은 다음 약탈에 섬사람이 다칩니다", Style.EMBER)
 				_tip(&"ravage_warn", LAND_TIP % Island.LAND_NAMES[sim.card_ravage], Style.EMBER)
 		&"ravage":
 			hud.toast("약탈: %s" % Island.LAND_NAMES[e.land], Style.EMBER)
 		&"blight":
 			Sfx.play(&"place", 0.7, 0.6)
+			overlay.pulse(sim.island.region_center[e.region], IslandView.BLIGHT_COLOR)
+			if e.get("from", -1) >= 0:
+				if _tips.has(&"blight_spread"):
+					hud.toast("오염이 %s에서 %s(으)로 번졌습니다" % [Island.LAND_NAMES[sim.island.region_land[e.from]], Island.LAND_NAMES[sim.island.region_land[e.region]]], IslandView.BLIGHT_COLOR)
+				_tip(&"blight_spread", "오염된 땅이 또 오염되면 옆 땅으로 번집니다", IslandView.BLIGHT_COLOR)
 		&"fear":
 			hud.toast(Sim.FEAR_TEXT[e.stage], Color("#B9B4E6"))
 			Sfx.play(&"chime", 1.0, 0.8)
