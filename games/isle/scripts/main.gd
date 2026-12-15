@@ -65,6 +65,9 @@ func _maybe_shot() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 3 or args[0] != "shot":
 		return
+	for a in args:
+		if a.begins_with("spirit="):
+			Game.spirit = StringName(a.substr(7))
 	Game.goto(StringName(args[1]))
 	for i in int(args[3]) if args.size() > 3 else 90:
 		await get_tree().process_frame

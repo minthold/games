@@ -8,8 +8,10 @@ var sim: Sim
 var world: IslandView
 var enemies: EnemyView
 var _spirit: Node3D
-var _spirit_core: MeshInstance3D
-var _spirit_mat: StandardMaterial3D
+var _spirit_core: Node3D
+var _spirit_mat: ShaderMaterial
+var _spirit_anim: AnimationPlayer
+var _spirit_yaw := 0.0
 var _settlements := {}
 var _chests := {}
 var _totem_mesh: ArrayMesh
@@ -24,7 +26,6 @@ var _blight_dirty := false
 var _time := 0.0
 var fx: FxPool
 var _villages := {}
-var _person_mesh: ArrayMesh
 const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A"), Color("#F2C94C"), Color("#D9763A"), Color("#9AA3AD"), Color("#3E6B3A"), Color("#FF9A3A")]
 const GOLD := Color("#F2C94C")
 ## 구슬 단계별 색(HDR로 빛남)과 크기
@@ -63,9 +64,18 @@ func _init(sim_in: Sim) -> void:
 	_projs = _multimesh(bolt, _glow(SPARK, 3.0))
 	for tp in sim.totems:
 		_add_totem(tp)
-	_person_mesh = Meshes.person()
 	for v in sim.villages:
 		_add_village(v)
+
+
+## 섬사람 마을: 천막 쉼터와 모닥불(Kenney 생존 키트), 섬사람은 미니 캐릭터
+const VILLAGE_PARTS := [
+	["survival/structure-canvas.glb", Vector3(-1.6, 0, -1.4), 3.2, 0.5],
+	["survival/structure-canvas.glb", Vector3(1.7, 0, -1.2), 3.2, -0.6],
+	["survival/tent-canvas.glb", Vector3(0.0, 0, 1.9), 3.0, 3.0],
+	["survival/campfire-pit.glb", Vector3(0, 0, 0), 3.0, 0.0],
+]
+const ISLANDERS := ["character-female-b", "character-male-e", "character-female-a", "character-zombie"]
 
 
 func _add_village(v: Dictionary) -> void:
@@ -83,19 +93,25 @@ func _add_village(v: Dictionary) -> void:
 	plaza.material_override = ground
 	plaza.position.y = 0.03
 	node.add_child(plaza)
-	var huts := MeshInstance3D.new()
-	huts.mesh = Meshes.village()
-	huts.material_override = _settle_mat
-	node.add_child(huts)
-	var people: Array[MeshInstance3D] = []
+	for part: Array in VILLAGE_PARTS:
+		var hut := Models.spawn(part[0])
+		hut.position = part[1]
+		hut.rotation.y = part[3]
+		hut.scale = Vector3.ONE * part[2]
+		node.add_child(hut)
+	var people: Array[Node3D] = []
 	var n: int = v.max
 	for i in n:
-		var m := MeshInstance3D.new()
-		m.mesh = _person_mesh
-		m.material_override = _settle_mat
+		var m := Models.spawn("mini/%s.glb" % ISLANDERS[i % ISLANDERS.size()])
 		var a := TAU * i / float(n) + 0.4
-		m.position = Vector3(cos(a) * 2.0, 0, sin(a) * 2.0)
+		m.position = Vector3(cos(a) * 1.4, 0, sin(a) * 1.4)
+		m.rotation.y = -a - PI / 2
+		m.scale = Vector3.ONE * 1.1
 		node.add_child(m)
+		var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap:
+			ap.play(&"idle")
+			ap.seek(float(i) * 0.37, true)
 		people.append(m)
 	_villages[v.id] = people
 
@@ -164,28 +180,36 @@ func _glow(color: Color, energy := 2.0, alpha := 1.0) -> StandardMaterial3D:
 
 # ── 정령 ────────────────────────────────────────────────
 
+## 정령마다 동물 모델(Gobkit CC0): 걷기·쉬기 애니메이션, 원소색 테두리 빛
+const SPIRIT_LOOKS := {
+	&"bolt": {model = "animals/StellersSeaEagle.glb", scale = 0.62},
+	&"river": {model = "animals/SeaOtter.glb", scale = 0.62},
+	&"earth": {model = "animals/SunBear.glb", scale = 0.7},
+	&"shade": {model = "animals/BlackWolf.glb", scale = 0.62},
+}
+
+
 func _build_spirit() -> void:
 	_spirit = Node3D.new()
 	add_child(_spirit)
-	_spirit_mat = StandardMaterial3D.new()
-	_spirit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var tint: Color = sim.spirit.color
-	_spirit_mat.albedo_color = Color(tint.r * 2.2, tint.g * 2.2, tint.b * 2.2)
-	_spirit_core = MeshInstance3D.new()
-	_spirit_core.mesh = Meshes.ball(0.42, 12)
-	_spirit_core.material_override = _spirit_mat
-	_spirit_core.position.y = 1.2
+	var look: Dictionary = SPIRIT_LOOKS.get(sim.spirit_id, SPIRIT_LOOKS[&"bolt"])
+	_spirit_core = Models.spawn(look.model)
+	_spirit_core.scale = Vector3.ONE * look.scale
 	_spirit.add_child(_spirit_core)
-	var halo := MeshInstance3D.new()
-	halo.mesh = Meshes.ball(0.8, 12)
-	halo.material_override = _glow(tint, 1.2, 0.25)
-	halo.position.y = 1.2
-	_spirit.add_child(halo)
+	_spirit_mat = ShaderMaterial.new()
+	_spirit_mat.shader = preload("res://shaders/spirit_rim.gdshader")
+	_spirit_mat.set_shader_parameter(&"rim_color", tint)
+	for mi: MeshInstance3D in _spirit_core.find_children("*", "MeshInstance3D", true, false):
+		mi.material_overlay = _spirit_mat
+	_spirit_anim = _spirit_core.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if _spirit_anim:
+		_spirit_anim.play(&"idle")
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.7
-	torus.outer_radius = 0.8
-	torus.rings = 24
+	torus.inner_radius = 0.9
+	torus.outer_radius = 1.0
+	torus.rings = 32
 	torus.ring_segments = 4
 	ring.mesh = torus
 	ring.material_override = _glow(tint, 1.5, 0.6)
@@ -289,11 +313,11 @@ func draw(alpha: float, delta: float) -> void:
 	if _blight_dirty:
 		_blight_dirty = false
 		world.recolor(sim.region_blight)
-	enemies.draw(alpha)
+	enemies.draw(alpha, delta)
 	var p := sim.prev_pos.lerp(sim.pos, alpha)
+	var moved := Vector3(p.x, 0, p.y) - _spirit.position
 	_spirit.position = Vector3(p.x, 0, p.y)
-	_spirit_core.position.y = 1.2 + sin(_time * 3.0) * 0.12
-	_spirit_mat.albedo_color = Color(2.6, 0.8, 0.6) if sim.hurt > 0.15 else Color(1.4, 2.2, 2.4)
+	_animate_spirit(moved, delta)
 	world.follow(_spirit.position)
 	var urgency := 1.0 - clampf((sim.next_cycle - sim.t) / Sim.CYCLE, 0.0, 1.0)
 	world.show_targets(sim.card_ravage, sim.card_build, urgency, _time)
@@ -304,9 +328,31 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_trail()
 	_draw_orbits()
 	_spirit.scale = Vector3.ONE * (1.0 + 0.2 * sim.stand / Sim.EARTH_STAND_MAX)
-	if sim.veil > 0.0:
-		_spirit_mat.albedo_color = Color(0.5, 0.35, 1.2)
 	fx.update(delta)
+
+
+func _animate_spirit(moved: Vector3, delta: float) -> void:
+	var walking := moved.length() > 0.02
+	if walking:
+		_spirit_yaw = atan2(moved.x, moved.z)
+	_spirit_core.rotation.y = lerp_angle(_spirit_core.rotation.y, _spirit_yaw, minf(1.0, delta * 14.0))
+	if _spirit_anim:
+		var want := &"walk" if walking else &"idle"
+		if _spirit_anim.current_animation != want:
+			_spirit_anim.play(want, 0.15)
+		_spirit_anim.speed_scale = 1.6 if walking else 1.0
+	var rim: Color = sim.spirit.color
+	var power := 1.0
+	if sim.hurt > 0.15:
+		rim = Color(2.6, 0.6, 0.4)
+		power = 2.5
+	elif sim.veil > 0.0:
+		rim = Color(0.6, 0.4, 1.4)
+		power = 2.0
+	_spirit_mat.set_shader_parameter(&"rim_color", rim)
+	_spirit_mat.set_shader_parameter(&"strength", power)
+	for mi: MeshInstance3D in _spirit_core.find_children("*", "MeshInstance3D", true, false):
+		mi.transparency = 0.55 if sim.veil > 0.0 else 0.0
 
 
 func _draw_settlements() -> void:
@@ -324,19 +370,49 @@ func _draw_villages() -> void:
 	for v in sim.villages:
 		var people: Array = _villages[v.id]
 		for i in people.size():
-			var m: MeshInstance3D = people[i]
+			var m: Node3D = people[i]
 			m.visible = i < v.people
-			m.position.y = absf(sin(_time * 4.0 + i * 1.3)) * 0.12
+
+
+## 정착지 단계별 모델(Kenney 생존·육각·성 키트): [모델, 자리, 크기, 돌림]
+const SETTLE_PARTS := [
+	[
+		["survival/tent.glb", Vector3(0, 0, 0), 4.6, 0.3],
+		["survival/campfire-pit.glb", Vector3(1.5, 0, 1.2), 4.0],
+		["survival/barrel.glb", Vector3(-1.5, 0, 0.9), 3.6],
+		["survival/box.glb", Vector3(-1.3, 0, -1.3), 3.6, 0.5],
+		["survival/bedroll.glb", Vector3(1.4, 0, -1.0), 3.6, 1.2],
+	],
+	[
+		["hex/unit-house.glb", Vector3(-1.7, 0, -1.1), 6.5, 0.2],
+		["hex/unit-house.glb", Vector3(1.6, 0, -1.3), 6.5, -0.4],
+		["hex/unit-house.glb", Vector3(-0.2, 0, 1.6), 6.5, 2.8],
+		["hex/unit-mill.glb", Vector3(2.0, 0, 1.7), 6.0],
+		["town/stall-red.glb", Vector3(-2.2, 0, 1.6), 1.4, 0.6],
+		["survival/barrel.glb", Vector3(0.4, 0, -0.1), 3.0],
+	],
+	[
+		["hex/unit-tower.glb", Vector3(0, 0, -0.4), 7.0],
+		["hex/unit-mansion.glb", Vector3(-2.4, 0, -1.4), 6.5, 0.3],
+		["hex/unit-mansion.glb", Vector3(2.4, 0, -1.2), 6.5, -0.3],
+		["hex/unit-house.glb", Vector3(-2.0, 0, 2.0), 6.5, 2.6],
+		["hex/unit-house.glb", Vector3(2.1, 0, 2.0), 6.5, 3.5],
+		["hex/unit-wall-tower.glb", Vector3(-3.6, 0, -3.4), 6.0],
+		["hex/unit-wall-tower.glb", Vector3(3.6, 0, -3.4), 6.0],
+		["hex/unit-wall-tower.glb", Vector3(-3.6, 0, 3.4), 6.0],
+		["hex/unit-wall-tower.glb", Vector3(3.6, 0, 3.4), 6.0],
+		["castle/flag-banner-long.glb", Vector3(0.4, 5.6, -0.4), 1.2],
+	],
+]
 
 
 func _make_settlement(s: Dictionary) -> Node3D:
 	var node := Node3D.new()
 	node.position = Vector3(s.pos.x, 0, s.pos.y)
 	node.rotation.y = float(s.id * 37 % 360)
-	var mi := MeshInstance3D.new()
-	mi.material_override = _settle_mat
-	mi.name = &"Body"
-	node.add_child(mi)
+	var body := Node3D.new()
+	body.name = &"Body"
+	node.add_child(body)
 	add_child(node)
 	_settlements[s.id] = node
 	_restage(node, s.stage)
@@ -346,7 +422,22 @@ func _make_settlement(s: Dictionary) -> Node3D:
 
 func _restage(node: Node3D, stage: int) -> void:
 	node.set_meta(&"stage", stage)
-	(node.get_node(^"Body") as MeshInstance3D).mesh = Meshes.settlement(stage)
+	var body := node.get_node(^"Body")
+	for c in body.get_children():
+		c.queue_free()
+	for part: Array in SETTLE_PARTS[mini(stage, SETTLE_PARTS.size() - 1)]:
+		var m := Models.spawn(part[0])
+		m.position = part[1]
+		m.rotation.y = part[3] if part.size() > 3 else 0.0
+		m.scale = Vector3.ONE * part[2]
+		body.add_child(m)
+	if stage == 0:
+		var fire := OmniLight3D.new()
+		fire.light_color = Color("#FF9A4A")
+		fire.light_energy = 1.5
+		fire.omni_range = 4.0
+		fire.position = Vector3(1.5, 0.8, 1.2)
+		body.add_child(fire)
 	_puff(node.position, Color("#E8DCC0"), 1.0 + stage)
 
 
