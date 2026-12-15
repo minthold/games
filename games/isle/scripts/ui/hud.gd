@@ -331,7 +331,7 @@ func _process(_delta: float) -> void:
 	_xp.max_value = sim.xp_next
 	_xp.value = sim.xp
 	_level.text = "Lv %d" % sim.level
-	var left := maxf(0.0, Sim.RUN_SECONDS - sim.t)
+	var left := maxf(0.0, sim.run_seconds - sim.t)
 	_time.text = "%02d:%02d" % [int(left) / 60, int(left) % 60]
 	_hp.max_value = sim.max_hp
 	_hp.value = sim.hp

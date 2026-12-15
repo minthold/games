@@ -381,3 +381,15 @@ func test_innate_gap_counts_card_elements() -> void:
 		for k in gap.missing[e]:
 			add.append(e)
 	assert_bool(sim.innate_gap(add).missing.is_empty()).is_true()
+
+
+func test_practice_island_is_short_and_gentle() -> void:
+	var easy := Sim.new(4, &"bolt", 1500, true)
+	var full := Sim.new(4)
+	assert_float(easy.run_seconds).is_equal(Sim.PRACTICE_SECONDS)
+	_run(easy, 1800)
+	_run(full, 1800)
+	assert_int(easy.enemies.count).is_less(full.enemies.count)
+	easy.t = easy.run_seconds
+	easy._check_end()
+	assert_str(String(easy.result)).is_equal("survive")
