@@ -440,8 +440,8 @@ const DEFS := {
 	},
 	&"overgrowth": {
 		name = "우거진 밀림", spirit = &"green", shape = &"zone", el = [El.PLANT, El.PLANT, El.EARTH], evo = true,
-		cd = 2.5, dmg = 26.0, r = 4.0, n = 2, n_lv = 1, r_lv = 0.3, life = 6.0, range = 9.0,
-		desc = "적이 몰린 곳 %d군데가 밀림으로 뒤덮입니다(초당 피해)",
+		cd = 2.5, dmg = 26.0, r = 4.0, n = 1, n_lv = 0, r_lv = 0.3, life = 6.0, range = 9.0,
+		desc = "적이 몰린 곳이 넓은 밀림으로 뒤덮입니다(초당 피해)",
 	},
 	&"island_fury": {
 		name = "섬의 분노", spirit = &"thunder", shape = &"chain", el = [El.AIR, El.AIR, El.SUN], evo = true,
