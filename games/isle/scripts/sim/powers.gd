@@ -422,6 +422,44 @@ const RELICS := {
 	&"sand_clock": {name = "모래시계", icon = El.SUN, text = "권능 재사용 -20%, 이동 속도 -10%", fx = {cd = 0.8, speed = -0.1}},
 }
 
+## 유물 조합: a와 b를 둘 다 가지면 fx가 한 번 더 붙는다
+const SYNERGIES := {
+	&"storm_net": {name = "번개 그물", a = &"fork_horn", b = &"skip_stone", text = "연쇄 갈래 +1, 튕김 +1", fx = {forks = 1, bounce = 1}},
+	&"ash_storm": {name = "잿불 폭풍", a = &"ember_ash", b = &"ember_heart", text = "처치 폭발 확률 +15%", fx = {pop = 0.15}},
+	&"living_wood": {name = "살아 있는 숲", a = &"leech_vine", b = &"old_root", text = "초당 회복 +1.5, 처치 회복 +0.4", fx = {regen = 1.5, leech = 0.4}},
+	&"tailwind": {name = "뒷바람", a = &"gale_claw", b = &"swift_feather", text = "대시 뒤 피해 +30%, 이동 속도 +10%", fx = {rush = 0.3, speed = 0.1}},
+	&"frenzy": {name = "광기", a = &"blood_oath", b = &"glass_fang", text = "체력이 절반 아래면 피해 +40% 더", fx = {low = 0.4}},
+	&"bedrock": {name = "바위산", a = &"still_moss", b = &"stone_skin", text = "멈춰 있으면 재사용 20% 더 빠름, 받는 피해 -15%", fx = {still = 0.2, taken = 0.85}},
+	&"flowing_time": {name = "흐르는 시간", a = &"wind_shoes", b = &"sand_clock", text = "이동 속도 +15%, 움직일 때 재사용 10% 더 빠름", fx = {speed = 0.15, run = 0.1}},
+	&"echo_totem": {name = "메아리 토템", a = &"echo_stone", b = &"twin_totem", text = "낙하 권능 개수 +1", fx = {strikes = 1}},
+	&"long_spear": {name = "긴 창", a = &"sharp_quill", b = &"long_vine", text = "관통 +2, 사거리 +15%", fx = {pierce = 2, reach = 0.15}},
+	&"golden_hand": {name = "황금 손", a = &"greed_bag", b = &"star_seed", text = "경험치 +30%, 끌어당김 +2", fx = {xp = 0.3, magnet = 2.0}},
+	&"dread_siege": {name = "공포의 공성", a = &"siege_ram", b = &"moon_mirror", text = "정착지 피해 +40%, 공포 +30%", fx = {siege = 0.4, fear = 0.3}},
+	&"tide_spiral": {name = "물소용돌이", a = &"spiral_shell", b = &"tide_pearl", text = "회전 권능 개수 +1, 재사용 -8%", fx = {orbs = 1, cd = 0.92}},
+}
+
+
+## 유물이 들어가는 조합들
+static func synergies_with(id: StringName) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for k: StringName in SYNERGIES:
+		if SYNERGIES[k].a == id or SYNERGIES[k].b == id:
+			out.append(k)
+	return out
+
+
+## 유물 툴팁: 이름, 효과, 조합(짝 이름과 효과). owned가 주어지면 켜진 조합에 표시
+static func relic_tip(id: StringName, owned: Array[StringName] = []) -> String:
+	var r: Dictionary = RELICS[id]
+	var lines: Array[String] = [r.name, r.text]
+	for k in synergies_with(id):
+		var s: Dictionary = SYNERGIES[k]
+		var mate: StringName = s.b if s.a == id else s.a
+		lines.append("조합 %s%s: %s 짝" % [s.name, " (켜짐)" if owned.has(mate) else "", RELICS[mate].name])
+		lines.append("  %s" % s.text)
+	return "\n".join(lines)
+
+
 ## 진화: a가 최대 레벨이고 짝 b를 가지면 레벨업 카드에 나온다. a 자리를 to가 차지한다.
 const EVOS: Array[Dictionary] = [
 	{a = &"bolt_chain", b = &"storm_herald", to = &"sky_wrath"},

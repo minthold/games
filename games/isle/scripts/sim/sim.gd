@@ -278,6 +278,7 @@ var _card_rng := RandomNumberGenerator.new()
 ## 유물(보스·도시를 부수면 3개 가운데 하나, 레벨업 카드로도 가끔)
 var relics: Array[StringName] = []
 var relic_offers := 0
+var synergies: Array[StringName] = []
 var max_totems := MAX_TOTEMS
 var cd_relic := 1.0
 var regen_relic := 0.0
@@ -1851,6 +1852,12 @@ func _take_relic(id: StringName) -> void:
 	seen[id] = true
 	_apply_fx(Powers.RELICS[id].fx)
 	events.append({type = &"relic", id = id})
+	for k in Powers.synergies_with(id):
+		var s: Dictionary = Powers.SYNERGIES[k]
+		if not synergies.has(k) and relics.has(s.a) and relics.has(s.b):
+			synergies.append(k)
+			_apply_fx(s.fx)
+			events.append({type = &"synergy", id = k})
 
 
 ## 유물·영구 강화 효과

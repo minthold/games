@@ -207,6 +207,14 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			var l := _text("%s → %s\n짝: %s" % [rc.kind, Powers.DEFS[rc.to].name, Powers.DEFS[mate].name], 24, Color("#F2C94C"))
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(l)
+	if c.type == &"relic":
+		for k in Powers.synergies_with(c.id):
+			var s: Dictionary = Powers.SYNERGIES[k]
+			var mate: StringName = s.b if s.a == c.id else s.a
+			var have := sim.relics.has(mate)
+			var l := _text(("조합 완성: %s\n%s" % [s.name, s.text]) if have else ("조합 %s\n짝: %s" % [s.name, Powers.RELICS[mate].name]), 24, GOLD if have else Color(GOLD, 0.7))
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(l)
 	var hint := _hint(sim, els)
 	if hint:
 		v.add_child(hint)

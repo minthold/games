@@ -409,7 +409,7 @@ func refresh_powers() -> void:
 		var r: Dictionary = Powers.RELICS[id]
 		var chip := PanelContainer.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
-		chip.tooltip_text = "%s\n%s" % [r.name, r.text]
+		chip.tooltip_text = Powers.relic_tip(id, sim.relics)
 		chip.add_theme_stylebox_override(&"panel", Style.box(Color(Style.SEA, 0.8), 12, Color("#F2C94C"), 2))
 		var ic := Icon.medal(id, 40, Color("#F2C94C"), "", r.icon)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -80,6 +80,9 @@ func _warp() -> void:
 			if g.begins_with("give="):
 				for id in g.substr(5).split(","):
 					sim._add_power(StringName(id))
+			if g.begins_with("relics="):
+				for k in g.substr(7).split(","):
+					sim._take_relic(StringName(k))
 			if g.begins_with("site="):
 				for k in g.substr(5).split(","):
 					sim._spawn_site(StringName(k))
@@ -229,6 +232,10 @@ func _on_event(e: Dictionary) -> void:
 			var r: Dictionary = Powers.RELICS[e.id]
 			hud.toast("유물 %s · %s" % [r.name, r.text], Color("#F2C94C"))
 			hud.refresh_powers()
+		&"synergy":
+			var sy: Dictionary = Powers.SYNERGIES[e.id]
+			hud.toast("유물 조합 %s · %s" % [sy.name, sy.text], Color("#F2C94C"))
+			Sfx.play(&"chime", 1.0, 1.8)
 		&"sacred":
 			_tip(&"sacred", "성지가 생겼습니다: 안에서 체력이 빨리 차고, 천막이 서지 못하고, 섬사람이 늘어납니다", Style.SPROUT)
 		&"dahan":
@@ -455,7 +462,7 @@ func _build_panel(parent: Control) -> void:
 	info.add_child(row)
 	for id: StringName in sim.relics:
 		var r: Dictionary = Powers.RELICS[id]
-		var ic := Icon.medal(id, 56, Color("#F2C94C"), "%s\n%s" % [r.name, r.text], r.icon)
+		var ic := Icon.medal(id, 56, Color("#F2C94C"), Powers.relic_tip(id, sim.relics), r.icon)
 		row.add_child(ic)
 	if not sim.relics.is_empty():
 		var gap := Control.new()
@@ -466,6 +473,10 @@ func _build_panel(parent: Control) -> void:
 			continue
 		row.add_child(Icon.make(e, 40, Color(0, 0, 0, 0), "%s 원소 %d개" % [Powers.EL_NAMES[e], sim.elements[e]]))
 		_label(row, str(sim.elements[e]), 30, Powers.EL_COLORS[e].lightened(0.3))
+	for k in sim.synergies:
+		var sy: Dictionary = Powers.SYNERGIES[k]
+		var sl := _label(info, "조합 %s: %s" % [sy.name, sy.text], 24, Color("#F2C94C"))
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
 ## 가진 권능으로 갈 수 있는 진화·합성과 남은 조건

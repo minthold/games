@@ -92,7 +92,7 @@ func _tile(id: StringName) -> Control:
 	var lock: Dictionary = Meta.UNLOCKS.get(id, {})
 	var is_locked: bool = not lock.is_empty() and Game.stat(lock.stat) < lock.need
 	var got: bool = Game.seen(id)
-	var tip: String = d.name + "\n" + (d.text if relic else Powers.describe(id, 1))
+	var tip: String = Powers.relic_tip(id) if relic else d.name + "\n" + Powers.describe(id, 1)
 	var recipe := _recipe(id)
 	if recipe != "":
 		tip += "\n" + recipe
