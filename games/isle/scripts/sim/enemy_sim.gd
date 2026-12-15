@@ -3,7 +3,7 @@ extends RefCounted
 ## 침략자 전체. 적 하나마다 노드를 만들지 않고 종류별 값을 배열(구조체 배열)로 든다(기획서 7.2).
 ## 이 클래스의 공개 함수가 Rust(GDExtension)로 바꿀 수 있는 경계다(기획서 7.4). 밖에서는 배열을 읽기만 한다.
 
-enum Kind { SOLDIER, EXPLORER, BRUTE, BOSS, ELITE }
+enum Kind { SOLDIER, EXPLORER, BRUTE, BOSS, ELITE, RUNNER, SHIELD, ARCHER, BOMBER }
 
 ## 종류별 값. speed m/s, radius m, dps = 닿았을 때 초당 피해, xp = 떨어뜨리는 에너지
 const KINDS: Array[Dictionary] = [
@@ -12,7 +12,15 @@ const KINDS: Array[Dictionary] = [
 	{hp = 70.0, speed = 2.5, radius = 0.8, dps = 14.0, xp = 6},
 	{hp = 1600.0, speed = 2.6, radius = 1.8, dps = 18.0, xp = 60},
 	{hp = 360.0, speed = 3.0, radius = 1.0, dps = 16.0, xp = 30},
+	{hp = 6.0, speed = 5.0, radius = 0.4, dps = 6.0, xp = 1},
+	{hp = 120.0, speed = 2.0, radius = 0.75, dps = 12.0, xp = 8},
+	{hp = 16.0, speed = 3.0, radius = 0.45, dps = 4.0, xp = 3},
+	{hp = 20.0, speed = 3.8, radius = 0.5, dps = 0.0, xp = 3},
 ]
+## 방패병: 묶이지 않았으면 받는 피해 배수. 궁수: 정령과 이만큼 떨어져 쏜다.
+const SHIELD_GUARD := 0.5
+const ARCHER_NEAR := 7.0
+const ARCHER_FAR := 10.0
 ## 밀어내기 세기, 한 적이 훑는 이웃 수 상한(빽빽할 때 계산량을 묶는다)
 ## KINDS를 빠르게 읽으려고 펼친 값(사전 조회는 GDScript에서 비싸다)
 static var RADIUS := PackedFloat32Array(KINDS.map(func(d: Dictionary) -> float: return d.radius))
@@ -34,6 +42,9 @@ var goal := PackedVector2Array()
 var root := PackedFloat32Array()
 ## 맞은 뒤 반짝임 남은 초(화면용)
 var hit := PackedFloat32Array()
+## 종류별로 쓰는 값: 궁수 쏘기 남은 초, 보스 종류(0~2)
+var cd := PackedFloat32Array()
+var aux := PackedByteArray()
 ## 이번 틱에 정령에게 닿은 적들의 초당 피해 합
 var contact_dps := 0.0
 ## 공포 카드: 남은 초 동안 보스 말고 모두 정령에게서 달아난다
@@ -64,6 +75,8 @@ func spawn(k: Kind, at: Vector2, hp_scale := 1.0) -> int:
 		kind.resize(cap)
 		root.resize(cap)
 		hit.resize(cap)
+		cd.resize(cap)
+		aux.resize(cap)
 		_next.resize(cap)
 	pos[i] = at
 	prev[i] = at
@@ -72,6 +85,8 @@ func spawn(k: Kind, at: Vector2, hp_scale := 1.0) -> int:
 	kind[i] = k
 	root[i] = 0.0
 	hit[i] = 0.0
+	cd[i] = 1.5
+	aux[i] = 0
 	count += 1
 	_insert(i)
 	return i
@@ -105,6 +120,8 @@ func step(dt: float, flow: FlowField, spirit: Vector2, spirit_radius: float) -> 
 		elif k == Kind.EXPLORER:
 			var g := goal[i] - p
 			d = g.normalized() if g.length_squared() > 0.25 else Vector2.ZERO
+		elif k == Kind.ARCHER and to_spirit.length_squared() < ARCHER_FAR * ARCHER_FAR:
+			d = -to_spirit.normalized() if to_spirit.length_squared() < ARCHER_NEAR * ARCHER_NEAR else Vector2.ZERO
 		elif to_spirit.length_squared() < 16.0:
 			d = to_spirit.normalized()
 		else:
@@ -154,6 +171,8 @@ func damage(i: int, amount: float) -> void:
 		amount *= crit_rooted
 		if hp[i] > 0.0 and hp[i] <= amount:
 			rooted_kills += 1
+	elif kind[i] == Kind.SHIELD and root[i] <= 0.0:
+		amount *= SHIELD_GUARD
 	hp[i] -= amount
 	hit[i] = 0.12
 
@@ -183,6 +202,8 @@ func _remove(i: int) -> void:
 		kind[i] = kind[last]
 		root[i] = root[last]
 		hit[i] = hit[last]
+		cd[i] = cd[last]
+		aux[i] = aux[last]
 	count -= 1
 
 
