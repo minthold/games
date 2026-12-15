@@ -279,6 +279,13 @@ var _card_rng := RandomNumberGenerator.new()
 var relics: Array[StringName] = []
 var relic_offers := 0
 var synergies: Array[StringName] = []
+var rule := &""
+var rule_spawn := 1.0
+var rule_hp := 1.0
+var rule_cycle := 1.0
+var shard_mult := 1.0
+var elite_every := ELITE_EVERY
+var site_gap := 1.0
 var max_totems := MAX_TOTEMS
 var cd_relic := 1.0
 var regen_relic := 0.0
@@ -500,13 +507,13 @@ func _take_contact() -> void:
 ## 시간이 갈수록 해안에서 쫓는 적이 늘어난다. 공포 1단계부터 줄어든다.
 func _spawn_chasers() -> void:
 	var minute := t / 60.0
-	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (PRACTICE_RATE if practice else 1.0) * (CURSE_RATE if curse_t > 0.0 else 1.0)
+	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (PRACTICE_RATE if practice else 1.0) * (CURSE_RATE if curse_t > 0.0 else 1.0) * rule_spawn
 	_spawn_acc += rate * TICK
 	while _spawn_acc >= 1.0:
 		_spawn_acc -= 1.0
 		if enemies.count >= max_enemies:
 			continue
-		var scale := (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0) * (CURSE_HP if curse_t > 0.0 else 1.0)
+		var scale := (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0) * (CURSE_HP if curse_t > 0.0 else 1.0) * rule_hp
 		var k := _chaser_kind(minute)
 		var at := _ring_point()
 		enemies.spawn(k, at, scale)
@@ -551,7 +558,7 @@ func _spawn_boss() -> void:
 func _spawn_elite() -> void:
 	if t < next_elite:
 		return
-	next_elite += ELITE_EVERY
+	next_elite += elite_every
 	var alive := 0
 	for i in enemies.count:
 		if enemies.kind[i] == EnemySim.Kind.ELITE:
@@ -707,7 +714,7 @@ func _open_chests() -> void:
 
 func _tick_sites() -> void:
 	if t >= next_site:
-		next_site = t + rng.randf_range(SITE_GAP.x, SITE_GAP.y)
+		next_site = t + rng.randf_range(SITE_GAP.x, SITE_GAP.y) * site_gap
 		var kinds := SITE_KINDS.duplicate()
 		if escort or villages.is_empty():
 			kinds.erase(&"rescue")
@@ -815,7 +822,7 @@ func _refill_deck() -> void:
 
 func _invade() -> void:
 	cycles += 1
-	next_cycle = t + CYCLE
+	next_cycle = t + CYCLE * rule_cycle
 	if card_ravage >= 0:
 		if skip_ravage > 0:
 			skip_ravage -= 1
@@ -1467,7 +1474,7 @@ func _sweep() -> void:
 			_chest_id += 1
 		kills += 1
 		fear += 0.005 * fear_mult
-		if int(d.z) != EnemySim.Kind.BOSS and int(d.z) != EnemySim.Kind.ELITE and rng.randf() < SHARD_CHANCE:
+		if int(d.z) != EnemySim.Kind.BOSS and int(d.z) != EnemySim.Kind.ELITE and rng.randf() < SHARD_CHANCE * shard_mult:
 			_drop_shards(Vector2(d.x, d.y), 1)
 		if leech > 0.0:
 			hp = minf(max_hp, hp + leech)
@@ -1809,6 +1816,8 @@ func choose(i: int) -> void:
 			for p in powers:
 				if p.id == c.id:
 					p.focus = p.get("focus", 0) + 1
+		&"rule":
+			_take_rule(c.id)
 		&"relic":
 			_take_relic(c.id)
 			if c.get("offer", false):
@@ -1818,6 +1827,38 @@ func choose(i: int) -> void:
 	if pending_levelups > 0:
 		_roll_choices()
 		events.append({type = &"levelup"})
+
+
+## 판 시작에 섬 규칙 카드 3장을 내놓는다
+func offer_rules() -> void:
+	var ids: Array = Powers.RULES.keys()
+	choices.clear()
+	for k in 3:
+		var j := rng.randi() % ids.size()
+		choices.append({type = &"rule", id = ids[j], offer = true})
+		ids.remove_at(j)
+	pending_levelups += 1
+	events.append({type = &"levelup"})
+
+
+func _take_rule(id: StringName) -> void:
+	rule = id
+	var fx: Dictionary = Powers.RULES[id].fx
+	_apply_fx(fx)
+	rule_spawn *= fx.get("spawn", 1.0)
+	rule_hp *= fx.get("ehp", 1.0)
+	rule_cycle *= fx.get("cycle", 1.0)
+	shard_mult *= fx.get("shards", 1.0)
+	site_gap *= fx.get("sites", 1.0)
+	if fx.has("elite"):
+		elite_every = fx.elite
+		next_elite = minf(next_elite, t + elite_every)
+	if fx.has("cycle"):
+		next_cycle = t + (next_cycle - t) * fx.cycle
+	if fx.has("sites"):
+		next_site = t + (next_site - t) * fx.sites
+	for k in int(fx.get("offer", 0)):
+		_offer_relic()
 
 
 ## 레벨업 카드를 새로 뽑는다(유물 선택에는 못 씀)

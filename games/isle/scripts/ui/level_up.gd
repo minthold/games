@@ -9,7 +9,7 @@ signal rerolled
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
 	&"element": "깨달음", &"evolve": "진화", &"fuse": "합성", &"vigor": "정령의 숨", &"magnet": "끌어당김",
-	&"relic": "유물", &"hone": "단련", &"mod": "수정", &"focus": "집중",
+	&"relic": "유물", &"rule": "섬 규칙", &"hone": "단련", &"mod": "수정", &"focus": "집중",
 }
 const GOLD := Color("#F2C94C")
 
@@ -52,7 +52,8 @@ func show_choices(sim: Sim) -> void:
 		b.queue_free()
 	_buttons.clear()
 	var offer: bool = not sim.choices.is_empty() and sim.choices[0].get("offer", false)
-	_title.text = "유물 고르기" if offer else "레벨 업"
+	var rule: bool = offer and sim.choices[0].type == &"rule"
+	_title.text = "섬 규칙 고르기" if rule else ("유물 고르기" if offer else "레벨 업")
 	_title.add_theme_color_override(&"font_color", GOLD if offer else Style.IVORY)
 	for i in sim.choices.size():
 		var b := _card(sim, sim.choices[i], i)
@@ -141,6 +142,12 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			rows = [[&"cd", "-%d%%" % roundi((1.0 - Powers.FOCUS_CD) * 100.0), "이 권능만 재사용 시간 감소"], [&"dmg", "+%d%%" % roundi(Powers.FOCUS_DMG * 100.0), "이 권능만 피해 증가"]]
 			icon = d.el[0]
 			color = Powers.EL_COLORS[d.el[0]]
+		&"rule":
+			var ru: Dictionary = Powers.RULES[c.id]
+			name = ru.name
+			rows = ru.rows.map(func(r: Array) -> Array: return [r[0], r[1], r[2], r[2]])
+			icon = ru.icon
+			color = GOLD
 		&"relic":
 			var r: Dictionary = Powers.RELICS[c.id]
 			name = r.name
