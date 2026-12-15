@@ -353,7 +353,8 @@ static func stats(id: StringName, lv: int, from_lv := 0) -> Array:
 	if d.shape != &"aura":
 		out.append([&"cd", _pair("%.1f초", id, &"cd", lv, from_lv)])
 	if d.n > 0 or d.n_lv > 0:
-		out.append([&"count", _pair("×%d", id, &"n", lv, from_lv), "튕김 횟수" if d.shape == &"chain" else "개수"])
+		var chain: bool = d.shape == &"chain"
+		out.append([&"count", _pair("×%d", id, &"n", lv, from_lv), "튕김 횟수" if chain else "개수", "튕김" if chain else "개수"])
 	if d.shape in [&"burst", &"aura", &"pulse", &"zone", &"heal", &"strike"]:
 		out.append([&"area", _pair("%.1f", id, &"r", lv, from_lv)])
 	if d.has("range"):

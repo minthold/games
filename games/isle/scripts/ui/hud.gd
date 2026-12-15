@@ -38,6 +38,8 @@ var _cycle: ProgressBar
 var _cycle_text: Label
 var _fear: ProgressBar
 var _fear_pips: Array[Icon] = []
+var _dash: ProgressBar
+var _dash_icon: Icon
 var _slots: HBoxContainer
 var _relics: HBoxContainer
 var _elements: HBoxContainer
@@ -172,6 +174,16 @@ func _build_left() -> void:
 		var pip := Icon.make(&"fear", 26, Color(0, 0, 0, 0), Sim.FEAR_TEXT[i + 1])
 		_fear_pips.append(pip)
 		fear_row.add_child(pip)
+	var dash_row := _hrow(col, 6)
+	dash_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	dash_row.tooltip_text = "대시 (Space · 패드 A): 짧게 돌진, 그동안 피해를 받지 않습니다"
+	_dash_icon = Icon.make(&"speed", 30)
+	_dash_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dash_row.add_child(_dash_icon)
+	_dash = _bar(Color("#9FEFF5"), 12)
+	_dash.max_value = Sim.DASH_CD
+	dash_row.add_child(_dash)
+	dash_row.add_child(_label("Space", 22, Color(Style.IVORY, 0.7)))
 
 
 func _build_cards() -> void:
@@ -430,6 +442,11 @@ func _process(_delta: float) -> void:
 		_boss_bar.value = bh
 		if bh <= 0.0:
 			_boss.visible = false
+	_dash.value = Sim.DASH_CD - sim.dash_cd
+	var ready := sim.dash_cd <= 0.0
+	if _dash_icon.dim == ready:
+		_dash_icon.dim = not ready
+		_dash_icon.queue_redraw()
 	_xp.max_value = sim.xp_next
 	_xp.value = sim.xp
 	_level.text = "Lv %d" % sim.level

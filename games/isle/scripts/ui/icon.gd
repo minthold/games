@@ -14,6 +14,11 @@ const TIPS := {
 	&"orb": "경험치", &"sacred": "성지", &"villager": "섬사람", &"dmg": "피해", &"cd": "재사용 시간",
 	&"count": "개수", &"area": "범위", &"range": "사거리", &"pierce": "관통", &"root": "얼리기",
 	&"speed": "이동 속도", &"guard": "받는 피해", &"regen": "체력 회복", &"magnet": "끌어당김", &"blight": "오염",
+	&"tent": "천막", &"village": "마을", &"city": "도시",
+}
+const SHORT := {
+	&"heart": "체력", &"island": "섬 체력", &"build": "정착지", &"totem": "토템", &"relic": "원소", &"orb": "경험치",
+	&"cd": "재사용", &"area": "범위", &"magnet": "끌기",
 }
 
 
@@ -34,31 +39,43 @@ static func default_tip(k: Variant) -> String:
 	return TIPS.get(k, "")
 
 
-## [아이콘 종류, 글, (설명)] 줄. 카드·정령 고르기에서 긴 문장 대신 쓴다.
-static func row(rows: Array, px := 38, font_size := 28, color := Style.IVORY) -> HFlowContainer:
-	var f := HFlowContainer.new()
-	f.alignment = FlowContainer.ALIGNMENT_CENTER
-	f.add_theme_constant_override(&"h_separation", 16)
-	f.add_theme_constant_override(&"v_separation", 4)
+## [아이콘 종류, 값, (설명), (이름)] 를 한 줄에 하나씩. 이름을 안 주면 아이콘 기본 이름.
+static func row(rows: Array, px := 38, font_size := 28, color := Style.IVORY) -> VBoxContainer:
+	var f := VBoxContainer.new()
+	f.add_theme_constant_override(&"separation", 2)
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for r: Array in rows:
 		var h := HBoxContainer.new()
-		h.add_theme_constant_override(&"separation", 4)
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		h.add_theme_constant_override(&"separation", 8)
 		h.mouse_filter = Control.MOUSE_FILTER_PASS
 		h.tooltip_text = r[2] if r.size() > 2 else default_tip(r[0])
 		var ic := make(r[0], px)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(ic)
-		var l := Label.new()
-		l.text = r[1]
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.add_theme_font_override(&"font", Style.bold())
-		l.add_theme_font_size_override(&"font_size", font_size)
-		l.add_theme_color_override(&"font_color", color)
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(l)
+		var name: String = r[3] if r.size() > 3 else short_name(r[0])
+		if name != "":
+			h.add_child(_row_label(name, font_size - 4, Color(color, 0.7)))
+		h.add_child(_row_label(r[1], font_size, color))
 		f.add_child(h)
 	return f
+
+
+static func _row_label(text: String, font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_override(&"font", Style.bold())
+	l.add_theme_font_size_override(&"font_size", font_size)
+	l.add_theme_color_override(&"font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+static func short_name(k: Variant) -> String:
+	if k is int:
+		return "원소"
+	return SHORT.get(k, TIPS.get(k, ""))
 
 
 static func default_color(k: Variant) -> Color:
@@ -135,6 +152,9 @@ func _paint(c: Vector2, s: float, col: Color) -> void:
 		&"regen": _regen(c, s, col)
 		&"magnet": _magnet(c, s, col)
 		&"blight": _blot(c, s, col)
+		&"tent": _tent(c, s, col)
+		&"village": _house(c, s, col)
+		&"city": _city(c, s, col)
 
 
 func _circle_pts(c: Vector2, r: float, n := 24) -> PackedVector2Array:
@@ -414,3 +434,19 @@ func _blot(c: Vector2, s: float, col: Color) -> void:
 	if col.a > 0.9:
 		draw_circle(c + Vector2(-0.22, -0.2) * s, s * 0.12, Style.SEA)
 		draw_circle(c + Vector2(0.22, -0.2) * s, s * 0.12, Style.SEA)
+
+
+func _tent(c: Vector2, s: float, col: Color) -> void:
+	_poly(c, s, [Vector2(0, -0.85), Vector2(0.9, 0.75), Vector2(-0.9, 0.75)], col)
+	if col.a > 0.9:
+		_poly(c, s, [Vector2(0, -0.1), Vector2(0.28, 0.75), Vector2(-0.28, 0.75)], Style.SEA)
+
+
+func _city(c: Vector2, s: float, col: Color) -> void:
+	draw_rect(Rect2(c + Vector2(-0.85, -0.85) * s, Vector2(0.75, 1.7) * s), col)
+	_poly(c, s, [Vector2(-0.05, 0.0), Vector2(0.45, -0.5), Vector2(0.95, 0.0)], col)
+	draw_rect(Rect2(c + Vector2(0.0, -0.05) * s, Vector2(0.9, 0.9) * s), col)
+	if col.a > 0.9:
+		for y: float in [-0.6, -0.2, 0.2]:
+			draw_rect(Rect2(c + Vector2(-0.65, y) * s, Vector2(0.35, 0.22) * s), Style.SEA)
+		draw_rect(Rect2(c + Vector2(0.32, 0.35) * s, Vector2(0.26, 0.5) * s), Style.SEA)

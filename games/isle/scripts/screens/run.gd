@@ -88,6 +88,8 @@ func _process(delta: float) -> void:
 		return
 	_acc += minf(delta, 0.1)
 	var move := Game.move_input() + _drag_vector()
+	if Input.is_action_just_pressed(&"dash"):
+		sim.dash()
 	while _acc >= Sim.TICK:
 		_acc -= Sim.TICK
 		sim.step(move)
@@ -131,6 +133,8 @@ func _on_event(e: Dictionary) -> void:
 			_tip(&"totem", "토템 둘레에선 적이 더 다치고 천막을 세우지 못합니다", Style.SPIRIT)
 		&"end":
 			_show_end()
+		&"dash":
+			Sfx.play(&"click", 0.7, 1.7)
 		&"hurt":
 			_vignette.modulate.a = 1.0
 			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 0.35)

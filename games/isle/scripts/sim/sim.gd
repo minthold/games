@@ -4,6 +4,9 @@ extends RefCounted
 ## 같은 seed와 같은 입력이면 같은 판이 나온다(고정 틱 30Hz).
 
 const TICK := 1.0 / 30.0
+const DASH_CD := 3.0
+const DASH_TIME := 0.2
+const DASH_MULT := 3.5
 const RUN_SECONDS := 20.0 * 60.0
 ## 연습 섬: 10분, 쫓는 적 60%·체력 75%, 보스는 5분에 한 번(약하게)
 const PRACTICE_SECONDS := 10.0 * 60.0
@@ -63,6 +66,9 @@ var facing := Vector2.RIGHT
 var hp := 120.0
 var max_hp := 120.0
 var hurt := 0.0
+var dash_cd := 0.0
+var dash_t := 0.0
+var dash_dir := Vector2.RIGHT
 var speed_bonus := 0.0
 var magnet := 3.0
 var dmg_bonus := 0.0
@@ -228,6 +234,17 @@ func step(move: Vector2) -> void:
 	_check_end()
 
 
+## Space·패드 A: 바라보는 쪽으로 짧게 돌진, 그동안 접촉 피해 없음.
+func dash() -> bool:
+	if dash_cd > 0.0 or paused() or result != &"":
+		return false
+	dash_cd = DASH_CD
+	dash_t = DASH_TIME
+	dash_dir = facing
+	events.append({type = &"dash", at = pos})
+	return true
+
+
 func _move_spirit(move: Vector2) -> void:
 	prev_pos = pos
 	if hurt > 0.0:
@@ -239,6 +256,12 @@ func _move_spirit(move: Vector2) -> void:
 	var speed: float = spirit.speed * (1.0 + speed_bonus + innate_speed)
 	if in_blight():
 		speed *= 0.85
+	if dash_cd > 0.0:
+		dash_cd -= TICK
+	if dash_t > 0.0:
+		dash_t -= TICK
+		move = dash_dir
+		speed *= DASH_MULT
 	var np := pos + move * speed * TICK
 	if island.is_land(np):
 		pos = np
@@ -278,7 +301,7 @@ func in_blight() -> bool:
 func _take_contact() -> void:
 	var holy := in_sacred()
 	hp = minf(max_hp, hp + (REGEN + innate_regen + regen_relic + (SACRED_REGEN if holy else 0.0)) * TICK)
-	if enemies.contact_dps <= 0.0:
+	if enemies.contact_dps <= 0.0 or dash_t > 0.0:
 		return
 	var dps: float = minf(enemies.contact_dps, 22.0) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0) * taken_relic
 	if holy:

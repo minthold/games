@@ -5,6 +5,7 @@ extends Control
 const BAR_W: Array[float] = [72.0, 104.0, 140.0]
 const BAR_Y: Array[float] = [2.2, 2.6, 4.2]
 const EDGE := 64.0
+const STAGE_ICONS: Array[StringName] = [&"tent", &"village", &"city"]
 
 var sim: Sim
 var camera: Camera3D
@@ -12,6 +13,9 @@ var _last_hp := {}
 var _tick := 0.0
 var _numbers: Array[Dictionary] = []
 var _time := 0.0
+var _arrows: Array[Dictionary] = []
+var _huts: Array[Dictionary] = []
+var _icons: Array[Icon] = []
 
 
 func _init(sim_in: Sim, camera_in: Camera3D) -> void:
@@ -49,10 +53,36 @@ func _process(delta: float) -> void:
 			_numbers.remove_at(i)
 		else:
 			i += 1
+	_place_icons()
 	queue_redraw()
 
 
+## 화면 밖 정착지 화살표 속 단계 아이콘, 섬사람 마을 아이콘. _draw에서 모은 자리에 놓는다.
+func _place_icons() -> void:
+	var need := _arrows.size() + _huts.size()
+	while _icons.size() < need:
+		var ic := Icon.make(&"tent", 32)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(ic)
+		_icons.append(ic)
+	var marks: Array[Dictionary] = _arrows + _huts
+	for i in _icons.size():
+		var ic := _icons[i]
+		ic.visible = i < need
+		if not ic.visible:
+			continue
+		var m: Dictionary = marks[i]
+		ic.kind = m.kind
+		ic.color = m.color
+		ic.custom_minimum_size = Vector2(m.size, m.size)
+		ic.size = ic.custom_minimum_size
+		ic.position = m.at - ic.size / 2.0
+		ic.queue_redraw()
+
+
 func _draw() -> void:
+	_arrows.clear()
+	_huts.clear()
 	if not camera.is_inside_tree():
 		return
 	var font := Style.bold()
@@ -83,18 +113,19 @@ func _draw() -> void:
 			var tip := edge + dir * size
 			var side := Vector2(-dir.y, dir.x) * size * 0.6
 			draw_colored_polygon(PackedVector2Array([tip, edge - side, edge + side]), color)
-			draw_circle(edge - dir * size * 0.6, size * 0.45, Color(Style.SEA, 0.85))
-			draw_string(font, edge - dir * size * 0.6 + Vector2(-size * 0.5, size * 0.3), Sim.STAGE_NAMES[s.stage].substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, size, int(size * 0.8), color)
+			draw_circle(edge - dir * size * 0.6, size * 0.62, Color(Style.SEA, 0.85))
+			_arrows.append({at = edge - dir * size * 0.6, size = size * 0.8, kind = STAGE_ICONS[s.stage], color = color})
 	for v in sim.villages:
 		var vw := Vector3(v.pos.x, 2.4, v.pos.y)
 		if camera.is_position_behind(vw):
 			continue
 		var vp := camera.unproject_position(vw)
 		if rect.has_point(vp):
-			var txt: String = "섬사람 %d" % v.people if v.people > 0 else "빈 마을"
 			var col := Style.SPROUT if v.people > 0 else Color(Style.IVORY, 0.5)
-			draw_string_outline(font, vp - Vector2(80, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 160, 28, 8, Color(Style.SEA, 0.9))
-			draw_string(font, vp - Vector2(80, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 160, 28, col)
+			_huts.append({at = vp - Vector2(18, 10), size = 40.0, kind = &"villager", color = col})
+			if v.people > 0:
+				draw_string_outline(font, vp + Vector2(4, 4), str(v.people), HORIZONTAL_ALIGNMENT_LEFT, 60, 32, 8, Color(Style.SEA, 0.9))
+				draw_string(font, vp + Vector2(4, 4), str(v.people), HORIZONTAL_ALIGNMENT_LEFT, 60, 32, col)
 	for n in _numbers:
 		var w: Vector3 = n.at + Vector3(0, n.age * 1.5, 0)
 		if camera.is_position_behind(w):

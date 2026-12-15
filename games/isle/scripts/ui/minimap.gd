@@ -14,6 +14,7 @@ var _boss := PackedVector2Array()
 var _scan := 0.0
 var _time := 0.0
 var _frame: StyleBoxFlat
+var _icons: Array[Icon] = []
 
 
 func _init(sim_in: Sim, px: float) -> void:
@@ -21,7 +22,7 @@ func _init(sim_in: Sim, px: float) -> void:
 	custom_minimum_size = Vector2(px, px)
 	size = Vector2(px, px)
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	tooltip_text = "미니맵\n빨간 집: 다음 약탈 땅의 정착지 · 노란 집: 다음 건설 땅\n초록 점: 섬사람 마을 · 하늘색: 토템\n보라색 땅: 오염(진할수록 심함) · 노란 고리: 보스"
+	tooltip_text = "미니맵\n천막·마을·도시 아이콘: 빨강 = 다음 약탈 땅, 노랑 = 다음 건설 땅\n초록 점: 섬사람 마을 · 하늘색: 토템\n보라색 땅: 오염(진할수록 심함) · 노란 고리: 보스"
 	_frame = Style.box(Color(Style.SEA, 0.8), 18, Color(Style.IVORY, 0.25), 2)
 	_img = Image.create(Island.N, Island.N, false, Image.FORMAT_RGBA8)
 	_tex = ImageTexture.create_from_image(_img)
@@ -57,7 +58,31 @@ func _process(delta: float) -> void:
 		for i in sim.enemies.count:
 			if sim.enemies.kind[i] == EnemySim.Kind.BOSS:
 				_boss.append(sim.enemies.pos[i])
+	_place_settlements()
 	queue_redraw()
+
+
+func _place_settlements() -> void:
+	while _icons.size() < sim.settlements.size():
+		var ic := Icon.make(&"tent", 18)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(ic)
+		_icons.append(ic)
+	var pulse := 0.6 + 0.4 * sin(_time * 8.0)
+	for i in _icons.size():
+		var ic := _icons[i]
+		ic.visible = i < sim.settlements.size()
+		if not ic.visible:
+			continue
+		var s: Dictionary = sim.settlements[i]
+		var land: int = sim.island.region_land[s.region]
+		ic.kind = WorldOverlay.STAGE_ICONS[s.stage]
+		ic.color = Color(Style.EMBER, pulse) if land == sim.card_ravage else (Color("#F2C94C") if land == sim.card_build else Style.IVORY)
+		var px := 16.0 + 4.0 * float(s.stage)
+		ic.custom_minimum_size = Vector2(px, px)
+		ic.size = ic.custom_minimum_size
+		ic.position = _to_map(s.pos) - ic.size / 2.0
+		ic.queue_redraw()
 
 
 func _inner() -> Rect2:
@@ -81,17 +106,6 @@ func _draw() -> void:
 		var tp := _to_map(t)
 		draw_colored_polygon(PackedVector2Array([tp + Vector2(0, -6), tp + Vector2(5, 0), tp + Vector2(0, 6), tp + Vector2(-5, 0)]), Style.SPIRIT)
 	var pulse := 0.6 + 0.4 * sin(_time * 8.0)
-	for s in sim.settlements:
-		var sp := _to_map(s.pos)
-		var land: int = sim.island.region_land[s.region]
-		var half := 4.0 + 2.0 * float(s.stage)
-		var col := Color(Style.IVORY, 0.9)
-		if land == sim.card_ravage:
-			col = Color(Style.EMBER, pulse)
-		elif land == sim.card_build:
-			col = Color("#F2C94C")
-		draw_rect(Rect2(sp - Vector2(half + 2, half + 2), Vector2(half + 2, half + 2) * 2.0), dark)
-		draw_rect(Rect2(sp - Vector2(half, half), Vector2(half, half) * 2.0), col)
 	for b in _boss:
 		var bp := _to_map(b)
 		draw_arc(bp, 11.0 + 3.0 * pulse, 0, TAU, 24, Color("#F2C94C"), 3.0, true)

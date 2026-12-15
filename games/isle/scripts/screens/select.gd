@@ -119,7 +119,7 @@ func _card(id: StringName) -> Button:
 		perks.append([p[0], p[1], sp.rule])
 	col.add_child(Icon.row(perks, 40, Style.BODY - 10))
 	var start: Dictionary = Powers.DEFS[sp.start]
-	var start_row: Array = [[start.el[0], start.name, "시작 권능: " + Powers.describe(sp.start, 1)]]
+	var start_row: Array = [[start.el[0], start.name, "시작 권능: " + Powers.describe(sp.start, 1), ""]]
 	col.add_child(Icon.row(start_row, 36, Style.BODY - 12, Color(Style.IVORY, 0.85)))
 	var innate := _wrap(col, "내재 「%s」" % sp.innate_name, Style.BODY - 12, Color(Style.IVORY, 0.85))
 	innate.mouse_filter = Control.MOUSE_FILTER_PASS
