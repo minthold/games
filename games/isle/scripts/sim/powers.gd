@@ -230,6 +230,26 @@ const DEFS := {
 ## 유물(기획서 2.4 보강): 보스·도시를 부수면 3개 가운데 하나. icon: 원소(int) 또는 Icon 종류
 ## fx: dmg(피해 +비율) cd(재사용 배수) speed regen taken(받는 피해 배수) fear reach xp magnet hp
 ##     island(섬 체력 +) totems(최대 토템 +) place(지금 자리에 토템) people(마을마다 섬사람 +) els(정령 원소마다 +)
+## 수정자 카드: 권능 전체의 모양을 바꾼다. shapes가 있으면 그 모양 권능을 가졌을 때만 나온다.
+const MODS := {
+	&"haste": {name = "서두름", icon = &"cd", max = 5, rows = [[&"cd", "-8%", "모든 권능 재사용 시간 -8%", "전체 재사용"]]},
+	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike"], rows = [[&"count", "+1", "발사·낙하 권능 개수 +1", "발사체"]]},
+	&"bounce": {name = "더 튕기기", icon = &"pierce", max = 3, shapes = [&"chain"], rows = [[&"count", "+1", "연쇄 권능 튕김 +1", "튕김"]]},
+	&"swell": {name = "넓게 퍼짐", icon = &"area", max = 4, rows = [[&"area", "+15%", "모든 권능 범위 +15%"]]},
+	&"far": {name = "멀리 닿음", icon = &"range", max = 3, rows = [[&"range", "+15%", "모든 권능 사거리 +15%"]]},
+	&"pierce": {name = "꿰뚫기", icon = &"pierce", max = 3, shapes = [&"bolt"], rows = [[&"pierce", "+1", "발사체가 적 하나를 더 뚫음"]]},
+	&"siege": {name = "정착지 허물기", icon = &"build", max = 3, rows = [[&"build", "+30%", "정착지에 주는 피해 +30%", "정착지 피해"]]},
+	&"dread": {name = "두려움 퍼뜨리기", icon = &"fear", max = 3, rows = [[&"fear", "+20%", "얻는 공포 +20%"]]},
+}
+const MOD_HASTE := 0.92
+const MOD_SWELL := 0.15
+const MOD_FAR := 0.15
+const MOD_SIEGE := 0.3
+const MOD_DREAD := 0.2
+const FOCUS_MAX := 2
+const FOCUS_CD := 0.8
+const FOCUS_DMG := 0.15
+
 const RELICS := {
 	&"ember_heart": {name = "불씨 심장", icon = El.FIRE, text = "모든 권능 피해 +20%", fx = {dmg = 0.2}},
 	&"tide_pearl": {name = "물결 진주", icon = El.WATER, text = "권능 재사용 -12%", fx = {cd = 0.88}},
