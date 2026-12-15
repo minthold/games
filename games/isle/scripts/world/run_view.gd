@@ -14,6 +14,8 @@ var _spirit_anim: AnimationPlayer
 var _spirit_yaw := 0.0
 var _settlements := {}
 var _chests := {}
+var _sites := {}
+var _escort: Node3D
 var _totem_mesh: ArrayMesh
 var _orbs: MultiMesh
 var _trail: MultiMesh
@@ -256,6 +258,85 @@ func _add_chest(id: int, at: Vector2) -> void:
 	tw.tween_property(node, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
 
 
+const SITE_COLORS := {&"altar": Color("#F2C94C"), &"curse": Color("#B05CFF"), &"rescue": Color("#7FD38A")}
+
+
+func _add_site(id: int, kind: StringName, at: Vector2) -> void:
+	var node := Node3D.new()
+	node.position = Vector3(at.x, 0, at.y)
+	node.scale = Vector3.ONE * 1.4
+	add_child(node)
+	_sites[id] = node
+	var c: Color = SITE_COLORS[kind]
+	match kind:
+		&"altar":
+			var rock := StandardMaterial3D.new()
+			rock.albedo_color = Color("#A8A296")
+			rock.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+			rock.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			for k in 4:
+				var a := TAU * k / 4.0 + 0.4
+				var stone := MeshInstance3D.new()
+				stone.mesh = Meshes.cube(Vector3(0.45, 1.6 + 0.3 * (k % 2), 0.35))
+				stone.material_override = rock
+				stone.position = Vector3(cos(a) * 1.3, 0.8, sin(a) * 1.3)
+				stone.rotation.y = -a
+				node.add_child(stone)
+			var top := MeshInstance3D.new()
+			top.mesh = Meshes.cyl(0.7, 0.9, 0.5, 8)
+			top.material_override = _glow(c, 1.2)
+			top.position.y = 0.25
+			node.add_child(top)
+		&"curse":
+			var box := MeshInstance3D.new()
+			box.mesh = Meshes.cube(Vector3(1.1, 0.75, 0.75))
+			box.material_override = _glow(Color("#3A2350"), 0.6)
+			box.position.y = 0.6
+			node.add_child(box)
+			var lid := MeshInstance3D.new()
+			lid.mesh = Meshes.cube(Vector3(1.18, 0.2, 0.83))
+			lid.material_override = _glow(c, 1.6)
+			lid.position.y = 1.05
+			node.add_child(lid)
+		&"rescue":
+			node.add_child(_islander(1))
+
+
+func _islander(i: int) -> Node3D:
+	var m := Models.spawn("mini/%s.glb" % ISLANDERS[i % ISLANDERS.size()])
+	m.scale = Vector3.ONE * 1.6
+	var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap:
+		ap.play(&"idle")
+	return m
+
+
+func _draw_sites() -> void:
+	for s: Dictionary in sim.sites:
+		var c: Color = SITE_COLORS[s.kind]
+		var p := Vector3(s.pos.x, 0.08, s.pos.y)
+		fx.glow(&"rune", p, Color(c, 0.55), Sim.SITE_R * 2.4, SpriteFx.Face.GROUND, Vector3.ZERO, _time)
+		fx.glow(&"flare", Vector3(s.pos.x, 3.2 + sin(_time * 3.0) * 0.2, s.pos.y), c.lightened(0.3), 2.2, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 2.0)
+		fx.glow(&"light", Vector3(s.pos.x, 0.2, s.pos.y), Color(c, 0.5), 2.0, SpriteFx.Face.STREAK, Vector3(s.pos.x, 7.0, s.pos.y))
+	if sim.curse_t > 0.0:
+		fx.glow(&"soft", Vector3(sim.pos.x, 0.06, sim.pos.y), Color("#B05CFF", 0.35 + 0.15 * sin(_time * 6.0)), 6.0, SpriteFx.Face.GROUND)
+	if sim.escort:
+		if _escort == null:
+			_escort = _islander(1)
+			_escort.position = _spirit.position
+			add_child(_escort)
+			var ap := _escort.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if ap:
+				ap.play(&"walk")
+		var target := _spirit.position - Vector3(sim.facing.x, 0, sim.facing.y) * 1.6
+		_escort.position = _escort.position.lerp(target, 0.12)
+		if _escort.position.distance_squared_to(target) > 0.01:
+			_escort.look_at(Vector3(target.x, 0, target.z) + (target - _escort.position), Vector3.UP, true)
+	elif _escort != null:
+		_escort.queue_free()
+		_escort = null
+
+
 func _add_totem(at: Vector2) -> void:
 	var node := Node3D.new()
 	node.position = Vector3(at.x, 0, at.y)
@@ -324,6 +405,7 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_orbs()
 	_draw_projs()
 	_draw_shards()
+	_draw_sites()
 	_draw_trail()
 	_draw_orbits()
 	_draw_auras()
@@ -563,6 +645,21 @@ func _on_event(e: Dictionary) -> void:
 				fx.spawn(&"flare", at, KIND_COLORS[k].lightened(0.3), 1.6 if k < 2 else 3.0, 0.22, SpriteFx.Face.CAMERA, 1.5)
 		&"chest":
 			_add_chest(e.id, e.at)
+		&"site":
+			_add_site(e.id, e.kind, e.at)
+			_beam(e.at, SITE_COLORS[e.kind], 2.0, 1.2)
+		&"site_end":
+			var sn: Node3D = _sites.get(e.id)
+			if sn:
+				sn.queue_free()
+				_sites.erase(e.id)
+			if e.used:
+				fx.burst(Vector3(e.at.x, 1.0, e.at.y), SITE_COLORS[e.kind], 24, 0.3, 5.0, 0.8)
+				_ring(e.at, 4.0, SITE_COLORS[e.kind])
+		&"rescue", &"curse_end":
+			fx.burst(Vector3(e.at.x, 1.0, e.at.y), GOLD, 30, 0.3, 5.0, 0.8)
+			_ring(e.at, 5.0, GOLD)
+			_beam(e.at, GOLD, 3.0, 1.0)
 		&"chest_open":
 			var node: Node3D = _chests.get(e.id)
 			if node:

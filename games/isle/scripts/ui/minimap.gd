@@ -113,6 +113,11 @@ func _draw() -> void:
 	for c in sim.chests:
 		var cp := _to_map(c.pos)
 		draw_rect(Rect2(cp - Vector2(6, 5), Vector2(12, 10)), Color("#F2C94C"))
+	for s: Dictionary in sim.sites:
+		var sp := _to_map(s.pos)
+		var sc: Color = {&"altar": Color("#F2C94C"), &"curse": Color("#B05CFF"), &"rescue": Color("#7FD38A")}[s.kind]
+		draw_colored_polygon(PackedVector2Array([sp + Vector2(0, -8), sp + Vector2(7, 0), sp + Vector2(0, 8), sp + Vector2(-7, 0)]), sc)
+		draw_polyline(PackedVector2Array([sp + Vector2(0, -8), sp + Vector2(7, 0), sp + Vector2(0, 8), sp + Vector2(-7, 0), sp + Vector2(0, -8)]), Style.SEA, 2.0)
 	for el in _elite:
 		draw_circle(_to_map(el), 6.0, Color("#F2C94C"))
 		draw_arc(_to_map(el), 6.0, 0, TAU, 12, Style.SEA, 2.0, true)

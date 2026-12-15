@@ -25,6 +25,9 @@ var _vignette: TextureRect
 var _pause: Control
 
 
+const SITE_HINTS := {&"altar": "고리 안에 2초 서 있으면 체력 15%를 바치고 유물", &"curse": "열면 30초 저주, 버티면 유물과 큰 구슬", &"rescue": "데려가서 마을로 가면 회복과 공포"}
+const SITE_TINT := {&"altar": Color("#F2C94C"), &"curse": Color("#D59BFF"), &"rescue": Color("#7FD38A")}
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var cap := 600 if OS.has_feature("web") else 1500
@@ -77,12 +80,17 @@ func _warp() -> void:
 			if g.begins_with("give="):
 				for id in g.substr(5).split(","):
 					sim._add_power(StringName(id))
+			if g.begins_with("site="):
+				for k in g.substr(5).split(","):
+					sim._spawn_site(StringName(k))
 		if OS.get_cmdline_user_args().has("peek=village") and not sim.villages.is_empty():
 			sim.pos = sim.villages[0].pos + Vector2(0, -6)
 			sim.prev_pos = sim.pos
 			sim.totems.append(sim.pos)
 			sim.events.append({type = &"totem", at = sim.pos})
 			sim._recount_sacred()
+		if OS.get_cmdline_user_args().has("escort"):
+			sim.escort = true
 		if OS.get_cmdline_user_args().has("offer=relic"):
 			sim._offer_relic()
 		if OS.get_cmdline_user_args().has("offer=level"):
@@ -170,6 +178,23 @@ func _on_event(e: Dictionary) -> void:
 			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 1.5)
 		&"elite":
 			hud.toast("금빛 엘리트 출현 · 잡으면 보물상자", Color("#F2C94C"))
+		&"site":
+			hud.toast("%s: %s" % [Sim.SITE_NAMES[e.kind], SITE_HINTS[e.kind]], SITE_TINT[e.kind])
+			Sfx.play(&"chime", 0.8, 1.2)
+		&"site_use":
+			match e.kind:
+				&"curse":
+					hud.toast("저주: 30초 동안 적이 많고 단단해집니다. 버티면 유물", SITE_TINT.curse)
+				&"rescue":
+					hud.toast("섬사람이 따라옵니다. 초록 고리 마을로 데려가세요", SITE_TINT.rescue)
+				&"altar":
+					hud.toast("제단에 체력을 바쳤습니다", SITE_TINT.altar)
+		&"curse_end":
+			hud.toast("저주를 버텼습니다: 유물 하나 고르기", Color("#F2C94C"))
+			Sfx.play(&"chime", 1.0, 1.5)
+		&"rescue":
+			hud.toast("섬사람 구출: 마을 회복, 체력 회복, 공포 +3", Color("#7FD38A"))
+			Sfx.play(&"chime", 1.0, 1.5)
 		&"chest_open":
 			hud.toast("보물상자: 유물을 고르세요" if e.relic else "보물상자: 체력 회복 + 빛 구슬", Color("#F2C94C"))
 			Sfx.play(&"chime", 1.0, 1.5)
