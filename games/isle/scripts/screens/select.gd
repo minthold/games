@@ -110,7 +110,10 @@ func _card(id: StringName) -> Button:
 	col.add_child(chips)
 	for e: int in sp.els:
 		chips.add_child(Icon.make(e, 44))
-	chips.add_child(_chip("★".repeat(sp.difficulty) + "☆".repeat(3 - sp.difficulty), Color("#3A4A5C")))
+	var stars := _chip("★".repeat(sp.difficulty) + "☆".repeat(3 - sp.difficulty), Color("#3A4A5C"))
+	stars.mouse_filter = Control.MOUSE_FILTER_PASS
+	stars.tooltip_text = "난이도: %s" % ["쉬움", "보통", "어려움"][sp.difficulty - 1]
+	chips.add_child(stars)
 	var perks: Array = []
 	for p: Array in sp.perks:
 		perks.append([p[0], p[1], sp.rule])
