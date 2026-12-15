@@ -32,6 +32,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var cap := 600 if OS.has_feature("web") else 1500
 	sim = Sim.new(Game.next_seed(), Game.spirit, cap, Game.practice, Game.meta_levels(), Game.locked())
+	if not OS.get_cmdline_user_args().has("norule"):
+		sim.offer_rules()
 	view = RunView.new(sim)
 	get_tree().root.get_node("Main").add_child.call_deferred(view)
 	tree_exiting.connect(view.queue_free)
@@ -473,6 +475,10 @@ func _build_panel(parent: Control) -> void:
 			continue
 		row.add_child(Icon.make(e, 40, Color(0, 0, 0, 0), "%s 원소 %d개" % [Powers.EL_NAMES[e], sim.elements[e]]))
 		_label(row, str(sim.elements[e]), 30, Powers.EL_COLORS[e].lightened(0.3))
+	if sim.rule != &"":
+		var ru: Dictionary = Powers.RULES[sim.rule]
+		var rl := _label(info, "섬 규칙 %s: %s" % [ru.name, ", ".join(ru.rows.map(func(r: Array) -> String: return "%s %s" % [r[2], r[1]]))], 24, Color("#F2C94C"))
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	for k in sim.synergies:
 		var sy: Dictionary = Powers.SYNERGIES[k]
 		var sl := _label(info, "조합 %s: %s" % [sy.name, sy.text], 24, Color("#F2C94C"))

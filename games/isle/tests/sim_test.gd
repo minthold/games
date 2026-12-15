@@ -874,3 +874,26 @@ func test_relic_synergy() -> void:
 	assert_array(sim.synergies).contains([&"storm_net"])
 	assert_int(sim.relic_forks).is_equal(2)
 	assert_int(sim.relic_bounce).is_equal(2)
+
+
+func test_rule_cards() -> void:
+	var sim := Sim.new(5)
+	sim.offer_rules()
+	assert_int(sim.choices.size()).is_equal(3)
+	assert_bool(sim.paused()).is_true()
+	for c in sim.choices:
+		assert_str(str(c.type)).is_equal("rule")
+	var s2 := Sim.new(5)
+	s2.choices = [{type = &"rule", id = &"hunt", offer = true}]
+	s2.pending_levelups = 1
+	s2.choose(0)
+	assert_str(str(s2.rule)).is_equal("hunt")
+	assert_float(s2.elite_every).is_equal(30.0)
+	assert_float(s2.rule_hp).is_equal_approx(1.15, 0.001)
+	assert_bool(s2.paused()).is_false()
+	var s3 := Sim.new(5)
+	s3.choices = [{type = &"rule", id = &"iron", offer = true}]
+	s3.pending_levelups = 1
+	s3.choose(0)
+	assert_int(s3.relic_offers).is_equal(1)
+	assert_str(str(s3.choices[0].type)).is_equal("relic")

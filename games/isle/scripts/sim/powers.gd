@@ -422,6 +422,19 @@ const RELICS := {
 	&"sand_clock": {name = "모래시계", icon = El.SUN, text = "권능 재사용 -20%, 이동 속도 -10%", fx = {cd = 0.8, speed = -0.1}},
 }
 
+## 판 시작 섬 규칙: 하나를 골라 판 내내 적용
+const RULES := {
+	&"plenty": {name = "풍요의 섬", icon = &"orb", fx = {spawn = 1.3, xp = 0.3}, rows = [[&"count", "+30%", "적 수"], [&"orb", "+30%", "얻는 경험치"]]},
+	&"iron": {name = "강철 침략자", icon = &"guard", fx = {ehp = 1.4, offer = 1}, rows = [[&"heart", "+40%", "적 체력"], [&"relic", "+1", "지금 유물 하나"]]},
+	&"tide": {name = "빠른 조류", icon = &"explore", fx = {cycle = 0.75, fear = 0.3}, rows = [[&"build", "-25%", "침략 주기"], [&"fear", "+30%", "얻는 공포"]]},
+	&"glass": {name = "얇은 껍질", icon = &"dmg", fx = {taken = 1.3, dmg = 0.25}, rows = [[&"guard", "+30%", "받는 피해"], [&"dmg", "+25%", "모든 권능 피해"]]},
+	&"crystal": {name = "결정 바람", icon = &"relic", fx = {shards = 3.0, xp = -0.2}, rows = [[&"relic", "x3", "원소 결정"], [&"orb", "-20%", "얻는 경험치"]]},
+	&"hunt": {name = "사냥의 밤", icon = &"crown", fx = {elite = 30.0, ehp = 1.15}, rows = [[&"crown", "30초", "엘리트 주기"], [&"heart", "+15%", "적 체력"]]},
+	&"omen": {name = "사건의 섬", icon = &"chest", fx = {sites = 0.5, taken = 1.15}, rows = [[&"chest", "x2", "섬의 사건"], [&"guard", "+15%", "받는 피해"]]},
+	&"calm": {name = "고요한 바다", icon = &"island", fx = {spawn = 0.8, xp = -0.15}, rows = [[&"count", "-20%", "적 수"], [&"orb", "-15%", "얻는 경험치"]]},
+}
+
+
 ## 유물 조합: a와 b를 둘 다 가지면 fx가 한 번 더 붙는다
 const SYNERGIES := {
 	&"storm_net": {name = "번개 그물", a = &"fork_horn", b = &"skip_stone", text = "연쇄 갈래 +1, 튕김 +1", fx = {forks = 1, bounce = 1}},
