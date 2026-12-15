@@ -13,6 +13,10 @@ const LOOK_EVO := 16
 ## 낙하 권능이 튕길 때 피해 비율과 거리
 const STRIKE_BOUNCE_DMG := 0.5
 const STRIKE_BOUNCE_R := 6.0
+## 유물: 대시 뒤 피해가 오르는 시간, 처치 폭발 반경·피해
+const RUSH_TIME := 3.0
+const POP_R := 2.6
+const POP_DMG := 22.0
 const SLOTS := 6
 
 ## shape: chain(적 사이를 튐) · burst(정령 둘레 터짐) · strike(한 곳 내리침) · bolt(날아가는 탄)
@@ -389,6 +393,24 @@ const RELICS := {
 	&"guardian_mask": {name = "지킴이 탈", icon = &"villager", text = "마을마다 섬사람 +1, 섬 체력 +5", fx = {people = 1, island = 5}},
 	&"twin_totem": {name = "쌍둥이 토템", icon = &"totem", text = "지금 자리에 토템, 최대 토템 +2", fx = {totems = 2, place = 1}},
 	&"prism": {name = "무지개 조각", icon = &"relic", text = "정령의 원소마다 +1 (내재 권능에 보탬)", fx = {els = 1}},
+	# ── 권능 모양을 바꾸는 유물 ──
+	&"fork_horn": {name = "갈래 뿔", icon = El.AIR, text = "연쇄 권능 갈래 +1", fx = {forks = 1}},
+	&"echo_stone": {name = "메아리 돌", icon = El.EARTH, text = "낙하 권능 개수 +1", fx = {strikes = 1}},
+	&"sharp_quill": {name = "뾰족 깃", icon = El.AIR, text = "발사체 관통 +2", fx = {pierce = 2}},
+	&"spiral_shell": {name = "소용돌이 조개", icon = El.WATER, text = "회전 권능 개수 +1", fx = {orbs = 1}},
+	&"skip_stone": {name = "물수제비 돌", icon = El.WATER, text = "튕김 +1 (연쇄·낙하)", fx = {bounce = 1}},
+	# ── 조건이 붙는 유물 ──
+	&"gale_claw": {name = "질풍 발톱", icon = El.ANIMAL, text = "대시 뒤 3초 동안 피해 +40%", fx = {rush = 0.4}},
+	&"blood_oath": {name = "피의 맹세", icon = El.FIRE, text = "체력이 절반 아래면 피해 +40%", fx = {low = 0.4}},
+	&"still_moss": {name = "고요 이끼", icon = El.PLANT, text = "멈춰 있으면 권능 재사용 30% 빠름", fx = {still = 0.3}},
+	&"wind_shoes": {name = "바람 신발", icon = El.AIR, text = "움직이는 동안 권능 재사용 12% 빠름", fx = {run = 0.12}},
+	&"ember_ash": {name = "불씨 재", icon = El.FIRE, text = "적을 잡으면 10% 확률로 그 자리가 터짐", fx = {pop = 0.1}},
+	&"leech_vine": {name = "피 빠는 덩굴", icon = El.PLANT, text = "적을 잡을 때마다 체력 0.4 회복", fx = {leech = 0.4}},
+	&"siege_ram": {name = "성벽 부수개", icon = &"build", text = "정착지에 주는 피해 +60%", fx = {siege = 0.6}},
+	# ── 대가가 있는 유물 ──
+	&"glass_fang": {name = "유리 송곳니", icon = El.ANIMAL, text = "피해 +45%, 최대 체력 -30", fx = {dmg = 0.45, hp = -30.0}},
+	&"greed_bag": {name = "욕심 자루", icon = &"orb", text = "경험치 +45%, 받는 피해 +20%", fx = {xp = 0.45, taken = 1.2}},
+	&"sand_clock": {name = "모래시계", icon = El.SUN, text = "권능 재사용 -20%, 이동 속도 -10%", fx = {cd = 0.8, speed = -0.1}},
 }
 
 ## 진화: a가 최대 레벨이고 짝 b를 가지면 레벨업 카드에 나온다. a 자리를 to가 차지한다.
@@ -554,11 +576,11 @@ static func fx_stats(fx: Dictionary) -> Array:
 	if fx.has("cd"):
 		out.append([&"cd", "-%d%%" % roundi((1.0 - fx.cd) * 100.0), "권능 재사용 시간"])
 	if fx.has("speed"):
-		out.append([&"speed", "+%d%%" % roundi(fx.speed * 100.0)])
+		out.append([&"speed", "%+d%%" % roundi(fx.speed * 100.0)])
 	if fx.has("regen"):
 		out.append([&"regen", "+%.1f/초" % fx.regen, "초당 체력 회복"])
 	if fx.has("taken"):
-		out.append([&"guard", "-%d%%" % roundi((1.0 - fx.taken) * 100.0)])
+		out.append([&"guard", "%+d%%" % roundi((fx.taken - 1.0) * 100.0)])
 	if fx.has("fear"):
 		out.append([&"fear", "+%d%%" % roundi(fx.fear * 100.0), "얻는 공포"])
 	if fx.has("reach"):
@@ -568,13 +590,37 @@ static func fx_stats(fx: Dictionary) -> Array:
 	if fx.has("magnet"):
 		out.append([&"magnet", "+%d" % int(fx.magnet), "빛 구슬 끌어당김"])
 	if fx.has("hp"):
-		out.append([&"heart", "+%d" % int(fx.hp), "최대 체력"])
+		out.append([&"heart", "%+d" % int(fx.hp), "최대 체력"])
 	if fx.has("island"):
 		out.append([&"island", "+%d" % int(fx.island)])
 	if fx.has("people"):
 		out.append([&"villager", "+%d" % int(fx.people), "마을마다 섬사람"])
 	if fx.has("totems"):
 		out.append([&"totem", "+%d" % int(fx.totems), "최대 토템 (지금 자리에도 하나)" if fx.has("place") else "최대 토템"])
+	if fx.has("forks"):
+		out.append([&"count", "+%d" % int(fx.forks), "연쇄 권능 갈래", "갈래"])
+	if fx.has("strikes"):
+		out.append([&"count", "+%d" % int(fx.strikes), "낙하 권능 개수", "낙하"])
+	if fx.has("pierce"):
+		out.append([&"pierce", "+%d" % int(fx.pierce), "발사체 관통"])
+	if fx.has("orbs"):
+		out.append([&"count", "+%d" % int(fx.orbs), "회전 권능 개수", "회전"])
+	if fx.has("bounce"):
+		out.append([&"count", "+%d" % int(fx.bounce), "연쇄·낙하 튕김", "튕김"])
+	if fx.has("rush"):
+		out.append([&"dmg", "+%d%%" % roundi(fx.rush * 100.0), "대시 뒤 3초 피해", "대시 뒤"])
+	if fx.has("low"):
+		out.append([&"dmg", "+%d%%" % roundi(fx.low * 100.0), "체력 절반 아래일 때 피해", "위기"])
+	if fx.has("still"):
+		out.append([&"cd", "-%d%%" % roundi(fx.still * 100.0), "멈춰 있을 때 재사용", "멈춤"])
+	if fx.has("run"):
+		out.append([&"cd", "-%d%%" % roundi(fx.run * 100.0), "움직일 때 재사용", "이동 중"])
+	if fx.has("pop"):
+		out.append([&"area", "%d%%" % roundi(fx.pop * 100.0), "처치한 자리 폭발 확률", "폭발"])
+	if fx.has("leech"):
+		out.append([&"regen", "+%.1f" % fx.leech, "처치마다 체력 회복", "처치 회복"])
+	if fx.has("siege"):
+		out.append([&"build", "+%d%%" % roundi(fx.siege * 100.0), "정착지 피해"])
 	if fx.has("els"):
 		out.append([&"relic", "원소 +%d" % int(fx.els), "정령의 원소마다 +1 (내재 권능에 보탬)"])
 	return out

@@ -145,6 +145,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			var r: Dictionary = Powers.RELICS[c.id]
 			name = r.name
 			rows = Powers.fx_stats(r.fx)
+			desc = r.text
 			tip = r.text
 			color = GOLD
 			icon = r.icon
