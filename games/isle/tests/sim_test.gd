@@ -860,3 +860,17 @@ func test_island_sites() -> void:
 	sim._tick_sites()
 	assert_bool(sim.escort).is_false()
 	assert_int(sim.villages[0].people).is_equal(sim.villages[0].max)
+
+
+func test_relic_synergy() -> void:
+	for k: StringName in Powers.SYNERGIES:
+		var s: Dictionary = Powers.SYNERGIES[k]
+		assert_bool(Powers.RELICS.has(s.a) and Powers.RELICS.has(s.b)).is_true()
+	var sim := Sim.new(3)
+	sim._take_relic(&"fork_horn")
+	assert_int(sim.synergies.size()).is_equal(0)
+	assert_int(sim.relic_forks).is_equal(1)
+	sim._take_relic(&"skip_stone")
+	assert_array(sim.synergies).contains([&"storm_net"])
+	assert_int(sim.relic_forks).is_equal(2)
+	assert_int(sim.relic_bounce).is_equal(2)
