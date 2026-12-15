@@ -27,7 +27,7 @@ var _pause: Control
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var cap := 600 if OS.has_feature("web") else 1500
-	sim = Sim.new(Game.next_seed(), Game.spirit, cap, Game.practice, Game.meta_levels())
+	sim = Sim.new(Game.next_seed(), Game.spirit, cap, Game.practice, Game.meta_levels(), Game.locked())
 	view = RunView.new(sim)
 	get_tree().root.get_node("Main").add_child.call_deferred(view)
 	tree_exiting.connect(view.queue_free)
@@ -369,6 +369,7 @@ func _score_burst(col: VBoxContainer) -> void:
 	var score := sim.score()
 	var best := Game.best(sim.spirit_id)
 	var is_best := not sim.practice and Game.record(sim.spirit_id, score)
+	var opened := Game.add_run(sim)
 	var gained := Meta.earned(score, sim.result in [&"fear", &"survive"], sim.practice)
 	Game.add_memory(gained)
 	var tw := _end.create_tween()
@@ -396,5 +397,14 @@ func _score_burst(col: VBoxContainer) -> void:
 		total.pivot_offset = total.size / 2.0
 		total.scale = Vector2(1.6, 1.6)
 		total.create_tween().tween_property(total, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		note.text = ("최고 기록!" if is_best else "최고 기록 %d" % best) + "   ◆ 기억 +%d (모두 %d)" % [gained, Game.memory()]
+		note.text = ("최고 기록!" if is_best else "최고 기록 %d" % best) + "   ◆ 기억 +%d (모두 %d)" % [gained, Game.memory()] + _opened_text(opened)
 		Sfx.play(&"chime", 1.0, 1.4))
+
+
+func _opened_text(opened: Array[StringName]) -> String:
+	if opened.is_empty():
+		return ""
+	var names: Array[String] = []
+	for id in opened:
+		names.append(Powers.DEFS[id].name if Powers.DEFS.has(id) else Powers.RELICS[id].name)
+	return "   새로 열림: " + ", ".join(names)
