@@ -393,7 +393,7 @@ func refresh_powers() -> void:
 			var el: int = d.el[0]
 			var border := Color("#F2C94C") if d.get("evo", false) else Powers.EL_COLORS[el]
 			box.add_theme_stylebox_override(&"panel", Style.box(Color(Powers.EL_COLORS[el].darkened(0.6), 0.8), 14, border, 3))
-			box.tooltip_text = power_tip(p.id, p.lv)
+			Tips.attach(box, Tips.power_card.bind(p.id, p.lv))
 			var ic := Icon.medal(p.id, 48, border, "", el)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -409,7 +409,7 @@ func refresh_powers() -> void:
 		var r: Dictionary = Powers.RELICS[id]
 		var chip := PanelContainer.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
-		chip.tooltip_text = Powers.relic_tip(id, sim.relics)
+		Tips.attach(chip, Tips.relic_card.bind(id, sim.relics.duplicate()))
 		chip.add_theme_stylebox_override(&"panel", Style.box(Color(Style.SEA, 0.8), 12, Color("#F2C94C"), 2))
 		var ic := Icon.medal(id, 40, Color("#F2C94C"), "", r.icon)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -440,7 +440,7 @@ func refresh_powers() -> void:
 	var head := _label("내재 %s %d/%d" % [sim.spirit.innate_name, sim.innate_tier, tiers.size()], 22, Style.SPIRIT)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.mouse_filter = Control.MOUSE_FILTER_PASS
-	head.tooltip_text = Powers.innate_tip(sim.spirit_id)
+	Tips.attach(head, Tips.innate_card.bind(sim.spirit_id, sim.innate_tier))
 	_innate.add_child(head)
 	if gap.is_empty():
 		var done := _label("모두 깨어났습니다", 22, Color(Style.IVORY, 0.8))

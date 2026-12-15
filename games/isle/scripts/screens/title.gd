@@ -13,22 +13,12 @@ func _ready() -> void:
 	get_tree().root.get_node("Main").add_child.call_deferred(_world)
 	tree_exiting.connect(_world.queue_free)
 	_edge_shade(0.1, 0.7, 0.85)
-	var spirits := SpiritPortrait.new(Powers.SPIRIT_ORDER, 0, 0.0, 1.15)
-	spirits.anchor_left = 0.4
+	var spirits := SpiritPortrait.new(Powers.SPIRIT_ORDER, 0, 0.0, 0.9)
+	spirits.anchor_left = 0.36
 	spirits.anchor_right = 1.0
 	spirits.anchor_top = 0.3
 	spirits.anchor_bottom = 1.0
 	add_child(spirits)
-	var names := HBoxContainer.new()
-	names.anchor_left = 0.4
-	names.anchor_right = 1.0
-	names.anchor_top = 0.88
-	names.anchor_bottom = 0.95
-	names.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(names)
-	for id in Powers.SPIRIT_ORDER:
-		var l := _label(names, Powers.SPIRITS[id].name, 34, (Powers.SPIRITS[id].color as Color).lightened(0.35))
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -897,3 +897,29 @@ func test_rule_cards() -> void:
 	s3.choose(0)
 	assert_int(s3.relic_offers).is_equal(1)
 	assert_str(str(s3.choices[0].type)).is_equal("relic")
+
+
+func test_new_spirits() -> void:
+	for id: StringName in [&"green", &"thunder", &"ocean", &"dream"]:
+		var sim := Sim.new(7, id)
+		assert_bool(Powers.DEFS.has(sim.spirit.start)).is_true()
+		for k in 240:
+			sim.step(Vector2(cos(k * 0.05), sin(k * 0.05)))
+			if sim.pending_levelups > 0:
+				sim.choose(0)
+		assert_float(sim.hp).is_greater(0.0)
+	var g := Sim.new(7, &"green")
+	for k in 100:
+		g.step(Vector2.RIGHT)
+	assert_int(g.sprouts.size()).is_greater(0)
+	assert_bool(g.sprout_near(g.sprouts[0].at, 1.0)).is_true()
+	var th := Sim.new(7, &"thunder")
+	assert_int(th.warriors).is_equal(Sim.THUNDER_WARRIORS)
+	var d := Sim.new(7, &"dream")
+	var from := d.pos
+	d.facing = Vector2.RIGHT
+	assert_bool(d.dash()).is_true()
+	assert_float(d.pos.distance_to(from)).is_greater(0.5)
+	assert_float(d.veil).is_greater(0.0)
+	var o := Sim.new(7, &"ocean")
+	assert_bool(o.near_sea(Vector2(Island.HALF - 1.0, 0.0), 3.0)).is_true()

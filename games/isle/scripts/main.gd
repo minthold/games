@@ -71,5 +71,12 @@ func _maybe_shot() -> void:
 	Game.goto(StringName(args[1]))
 	for i in int(args[3]) if args.size() > 3 else 90:
 		await get_tree().process_frame
+	for a in args:
+		if a.begins_with("hover="):
+			var xy := a.substr(6).split(",")
+			var at := Vector2(float(xy[0]), float(xy[1]))
+			Tips.force_at = at
+			for i in 6:
+				await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(args[2])
 	get_tree().quit()

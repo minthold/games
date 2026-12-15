@@ -1,7 +1,7 @@
 extends ScreenBase
 ## 정령 고르기: 왼쪽 정령 목록, 오른쪽 고른 정령의 큰 모습과 설명. 목록을 누르거나 「시작」으로 판을 연다.
 
-const TAB := Vector2(470, 150)
+const TAB := Vector2(470, 84)
 const DETAIL := Vector2(1150, 740)
 
 var _world: IslandView
@@ -24,7 +24,7 @@ func _ready() -> void:
 	var body := _row(col, 28)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override(&"separation", 14)
+	list.add_theme_constant_override(&"separation", 8)
 	list.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(list)
 	var first: Button
@@ -133,9 +133,9 @@ func _tab(id: StringName) -> Button:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override(&"separation", 2)
 	h.add_child(v)
-	var name := _label(v, sp.name, 48, color.lightened(0.35))
+	var name := _label(v, sp.name, 34, color.lightened(0.35))
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var sub := _label(v, sp.title, 24, Color(Style.IVORY, 0.7))
+	var sub := _label(v, sp.title, 20, Color(Style.IVORY, 0.7))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var side := VBoxContainer.new()
 	side.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -146,10 +146,10 @@ func _tab(id: StringName) -> Button:
 	els.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	side.add_child(els)
 	for e: int in sp.els:
-		var ic := Icon.make(e, 36)
+		var ic := Icon.make(e, 28)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		els.add_child(ic)
-	var stars := _label(side, ["쉬움", "보통", "어려움"][sp.difficulty - 1], 26, Color("#F2C94C"))
+	var stars := _label(side, ["쉬움", "보통", "어려움"][sp.difficulty - 1], 22, Color("#F2C94C"))
 	stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return b
 
@@ -200,9 +200,10 @@ func _show(id: StringName) -> void:
 	var start: Dictionary = Powers.DEFS[sp.start]
 	_feature(right, Icon.make(&"speed", 56, color.lightened(0.3)), "대시 · " + sp.dash_name, sp.dash_text)
 	_feature(right, Icon.make(sp.play_icon, 56, color.lightened(0.3)), "조작 · " + sp.play_name, sp.play_text)
-	_feature(right, Icon.medal(sp.start, 60, Powers.EL_COLORS[start.el[0]], "", start.el[0]), "시작 권능 · " + start.name, Powers.describe(sp.start, 1))
+	var first := _feature(right, Icon.medal(sp.start, 60, Powers.EL_COLORS[start.el[0]], "", start.el[0]), "시작 권능 · " + start.name, Powers.describe(sp.start, 1))
+	Tips.attach(first, Tips.power_card.bind(sp.start, 1))
 	var innate := _feature(right, Icon.make(&"totem", 56, Style.GOLD), "내재 · " + sp.innate_name, "원소가 모이면 깨어납니다. 가리키면 자세히")
-	innate.tooltip_text = Powers.innate_tip(id)
+	Tips.attach(innate, Tips.innate_card.bind(id, -1))
 
 
 func _feature(parent: Control, icon: Control, head: String, text: String) -> HBoxContainer:

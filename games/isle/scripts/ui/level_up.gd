@@ -163,6 +163,13 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	b.custom_minimum_size = Vector2(460, 790)
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = tip if tip != "" else desc
+	match c.type:
+		&"power", &"evolve", &"fuse":
+			Tips.attach(b, Tips.power_card.bind(c.id, 1))
+		&"upgrade":
+			Tips.attach(b, Tips.power_card.bind(c.id, sim.power_level(c.id) + 1))
+		&"relic":
+			Tips.attach(b, Tips.relic_card.bind(c.id, sim.relics.duplicate()))
 	b.add_theme_stylebox_override(&"normal", Style.box(Color(Style.SEA.darkened(0.45).lerp(color, 0.16), 0.96), 28, Color(color, 0.85), 4, 12))
 	b.add_theme_stylebox_override(&"hover", Style.box(Color(Style.SEA.darkened(0.3).lerp(color, 0.24), 0.98), 28, Style.IVORY, 6, 16))
 	b.add_theme_stylebox_override(&"focus", Style.box(Color(0, 0, 0, 0), 28, Style.IVORY, 6))

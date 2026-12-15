@@ -92,17 +92,15 @@ func _tile(id: StringName) -> Control:
 	var lock: Dictionary = Meta.UNLOCKS.get(id, {})
 	var is_locked: bool = not lock.is_empty() and Game.stat(lock.stat) < lock.need
 	var got: bool = Game.seen(id)
-	var tip: String = Powers.relic_tip(id) if relic else d.name + "\n" + Powers.describe(id, 1)
-	var recipe := _recipe(id)
-	if recipe != "":
-		tip += "\n" + recipe
+	var extra := ""
 	if is_locked:
-		tip += "\n잠김: %s (%d/%d)" % [lock.text, mini(Game.stat(lock.stat), lock.need), lock.need]
+		extra = "잠김: %s (%d/%d)" % [lock.text, mini(Game.stat(lock.stat), lock.need), lock.need]
 	elif not got:
-		tip += "\n아직 얻지 못했습니다"
+		extra = "아직 얻지 못했습니다"
 	var p := PanelContainer.new()
 	p.custom_minimum_size = TILE
-	p.tooltip_text = tip
+	var none: Array[StringName] = []
+	Tips.attach(p, Tips.relic_card.bind(id, none, extra) if relic else Tips.power_card.bind(id, 1, extra))
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	var edge := color if got else Color(color, 0.25)
 	var sb := Style.box(Color(color.darkened(0.75), 0.9 if got else 0.6), 18, edge, 3 if got else 2, 6)
@@ -124,16 +122,6 @@ func _tile(id: StringName) -> Control:
 		var l := _label(v, "잠김 %d/%d" % [mini(Game.stat(lock.stat), lock.need), lock.need], Style.BODY - 14, Style.EMBER)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
-
-
-static func _recipe(id: StringName) -> String:
-	for e: Dictionary in Powers.EVOS:
-		if e.to == id:
-			return "진화: %s 최대 레벨 + %s" % [Powers.DEFS[e.a].name, Powers.DEFS[e.b].name]
-	for f: Dictionary in Powers.FUSIONS:
-		if f.to == id:
-			return "합성: %s + %s (둘 다 최대 레벨)" % [Powers.DEFS[f.a].name, Powers.DEFS[f.b].name]
-	return ""
 
 
 func _process(delta: float) -> void:
