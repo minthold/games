@@ -81,6 +81,35 @@ func _init(sim_in: Sim) -> void:
 	_apply_mode()
 
 
+## 권능 칸 툴팁: 설명, 수치 한 줄에 하나, 다음 레벨 변화, 진화·합성 조건
+static func power_tip(id: StringName, lv: int) -> String:
+	var d: Dictionary = Powers.DEFS[id]
+	var kind := "합성" if d.get("fused", false) else ("진화" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능"))
+	var lines: Array[String] = ["%s  Lv %d/%d · %s" % [d.name, lv, Powers.MAX_LEVEL, kind], Powers.describe(id, lv), ""]
+	for row: Array in Powers.stats(id, lv):
+		lines.append("%s  %s" % [row[2] if row.size() > 2 else Icon.TIPS.get(row[0], ""), row[1]])
+	if lv < Powers.MAX_LEVEL:
+		var next: Array[String] = []
+		for row: Array in Powers.stats(id, lv + 1, lv):
+			if (row[1] as String).contains("→"):
+				next.append("%s %s" % [row[3] if row.size() > 3 else Icon.TIPS.get(row[0], ""), row[1]])
+		if not next.is_empty():
+			lines.append("")
+			lines.append("다음 레벨")
+			lines.append_array(next)
+	var recipes: Array[String] = []
+	for e: Dictionary in Powers.EVOS:
+		if e.a == id or e.b == id:
+			recipes.append("진화 → %s: %s 최대 레벨 + %s" % [Powers.DEFS[e.to].name, Powers.DEFS[e.a].name, Powers.DEFS[e.b].name])
+	for f: Dictionary in Powers.FUSIONS:
+		if f.a == id or f.b == id:
+			recipes.append("합성 → %s: %s + %s 둘 다 최대 레벨" % [Powers.DEFS[f.to].name, Powers.DEFS[f.a].name, Powers.DEFS[f.b].name])
+	if not recipes.is_empty():
+		lines.append("")
+		lines.append_array(recipes)
+	return "\n".join(lines)
+
+
 func _label(text: String, size := Style.BODY, color := Style.IVORY) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -364,7 +393,7 @@ func refresh_powers() -> void:
 			var el: int = d.el[0]
 			var border := Color("#F2C94C") if d.get("evo", false) else Powers.EL_COLORS[el]
 			box.add_theme_stylebox_override(&"panel", Style.box(Color(Powers.EL_COLORS[el].darkened(0.6), 0.8), 14, border, 3))
-			box.tooltip_text = "%s Lv%d\n%s" % [d.name, p.lv, Powers.describe(p.id, p.lv)]
+			box.tooltip_text = power_tip(p.id, p.lv)
 			var ic := Icon.medal(p.id, 48, border, "", el)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -380,7 +409,7 @@ func refresh_powers() -> void:
 		var r: Dictionary = Powers.RELICS[id]
 		var chip := PanelContainer.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
-		chip.tooltip_text = "유물 「%s」\n%s" % [r.name, r.text]
+		chip.tooltip_text = "%s\n%s" % [r.name, r.text]
 		chip.add_theme_stylebox_override(&"panel", Style.box(Color(Style.SEA, 0.8), 12, Color("#F2C94C"), 2))
 		var ic := Icon.medal(id, 40, Color("#F2C94C"), "", r.icon)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -408,7 +437,7 @@ func refresh_powers() -> void:
 	for c in _innate.get_children():
 		c.queue_free()
 	var tiers: Array = sim.spirit.innate
-	var head := _label("내재 「%s」 %s" % [sim.spirit.innate_name, "◆".repeat(sim.innate_tier) + "◇".repeat(tiers.size() - sim.innate_tier)], 22, Style.SPIRIT)
+	var head := _label("내재 %s %d/%d" % [sim.spirit.innate_name, sim.innate_tier, tiers.size()], 22, Style.SPIRIT)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.mouse_filter = Control.MOUSE_FILTER_PASS
 	head.tooltip_text = Powers.innate_tip(sim.spirit_id)

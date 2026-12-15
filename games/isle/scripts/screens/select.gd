@@ -44,7 +44,7 @@ func _ready() -> void:
 	var bottom := _row(col, 20)
 	_button(bottom, Art.ICON_HOME, "뒤로", Game.goto.bind(&"title"), 260).custom_minimum_size.y = 112
 	_button(bottom, Art.ICON_HELP, "하는 법", _open_guide.bind("닫기", Callable()), 300).custom_minimum_size.y = 112
-	_button(bottom, Art.ICON_SETTINGS, "성장 ◆%d" % Game.memory(), Game.goto.bind(&"grow"), 320).custom_minimum_size.y = 112
+	_button(bottom, Art.ICON_SETTINGS, "성장 · 기억 %d" % Game.memory(), Game.goto.bind(&"grow"), 320).custom_minimum_size.y = 112
 	if Game.needs_guide():
 		Game.practice = true
 	var practice := Button.new()
@@ -149,7 +149,7 @@ func _tab(id: StringName) -> Button:
 		var ic := Icon.make(e, 36)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		els.add_child(ic)
-	var stars := _label(side, "★".repeat(sp.difficulty) + "☆".repeat(3 - sp.difficulty), 26, Color("#F2C94C"))
+	var stars := _label(side, ["쉬움", "보통", "어려움"][sp.difficulty - 1], 26, Color("#F2C94C"))
 	stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return b
 
@@ -171,11 +171,11 @@ func _show(id: StringName) -> void:
 	var niche := PanelContainer.new()
 	niche.add_theme_stylebox_override(&"panel", Style.frame(Color(color.darkened(0.8), 0.9), color, &"chip"))
 	left.add_child(niche)
-	niche.add_child(SpiritPortrait.new([id], 420, 0.35, 0.8))
+	niche.add_child(SpiritPortrait.new([id], 420, 0.0, 0.9))
 	var chips := _row(left, 10)
 	for e: int in sp.els:
 		chips.add_child(Icon.make(e, 48))
-	var diff := _label(left, "★".repeat(sp.difficulty) + "☆".repeat(3 - sp.difficulty) + "  " + ["쉬움", "보통", "어려움"][sp.difficulty - 1], 30, Color("#F2C94C"))
+	var diff := _label(left, "난이도 " + ["쉬움", "보통", "어려움"][sp.difficulty - 1], 30, Color("#F2C94C"))
 	diff.mouse_filter = Control.MOUSE_FILTER_PASS
 	diff.tooltip_text = "난이도"
 	var best := Game.best(id)

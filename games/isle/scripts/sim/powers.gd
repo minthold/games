@@ -9,6 +9,10 @@ const EL_COLORS: Array[Color] = [
 	Color("#3D8FD1"), Color("#9C7A4E"), Color("#7CC461"), Color("#C9824A"),
 ]
 const MAX_LEVEL := 5
+const LOOK_EVO := 16
+## 낙하 권능이 튕길 때 피해 비율과 거리
+const STRIKE_BOUNCE_DMG := 0.5
+const STRIKE_BOUNCE_R := 6.0
 const SLOTS := 6
 
 ## shape: chain(적 사이를 튐) · burst(정령 둘레 터짐) · strike(한 곳 내리침) · bolt(날아가는 탄)
@@ -354,8 +358,8 @@ const DEFS := {
 ## 수정자 카드: 권능 전체의 모양을 바꾼다. shapes가 있으면 그 모양 권능을 가졌을 때만 나온다.
 const MODS := {
 	&"haste": {name = "서두름", icon = &"cd", max = 5, rows = [[&"cd", "-8%", "모든 권능 재사용 시간 -8%", "전체 재사용"]]},
-	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike", &"orbit"], rows = [[&"count", "+1", "발사·낙하·회전 권능 개수 +1", "발사체"]]},
-	&"bounce": {name = "더 튕기기", icon = &"pierce", max = 3, shapes = [&"chain"], rows = [[&"count", "+1", "연쇄 권능 튕김 +1", "튕김"]]},
+	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike", &"orbit", &"chain"], rows = [[&"count", "+1", "발사·낙하·회전 개수, 연쇄 갈래 +1", "발사체"]]},
+	&"bounce": {name = "더 튕기기", icon = &"pierce", max = 3, shapes = [&"chain", &"strike"], rows = [[&"count", "+1", "연쇄 권능 튕김 +1", "튕김"], [&"area", "+1", "낙하 권능: 떨어진 자리에서 번개가 튐", "낙하 튕김"]]},
 	&"swell": {name = "넓게 퍼짐", icon = &"area", max = 4, rows = [[&"area", "+15%", "모든 권능 범위 +15%"]]},
 	&"far": {name = "멀리 닿음", icon = &"range", max = 3, rows = [[&"range", "+15%", "모든 권능 사거리 +15%"]]},
 	&"pierce": {name = "꿰뚫기", icon = &"pierce", max = 3, shapes = [&"bolt"], rows = [[&"pierce", "+1", "발사체가 적 하나를 더 뚫음"]]},
@@ -579,7 +583,7 @@ static func fx_stats(fx: Dictionary) -> Array:
 ## 내재 권능 단계 설명(툴팁)
 static func innate_tip(spirit_id: StringName) -> String:
 	var sp: Dictionary = SPIRITS[spirit_id]
-	var lines: Array[String] = ["내재 권능 「%s」: 원소가 모이면 깨어납니다" % sp.innate_name]
+	var lines: Array[String] = ["내재 권능 %s · 원소가 모이면 깨어납니다" % sp.innate_name]
 	var tiers: Array = sp.innate
 	for i in tiers.size():
 		var parts: Array[String] = []
@@ -594,3 +598,11 @@ static func describe(id: StringName, lv: int) -> String:
 	var d: Dictionary = DEFS[id]
 	var text: String = d.desc
 	return text % int(level_value(id, &"n", lv)) if text.contains("%d") else text
+
+
+## 그림용 번호: 첫 원소, 진화·합성 권능이면 LOOK_EVO를 더한다
+static func look(id: StringName) -> int:
+	var d: Dictionary = DEFS.get(id, {})
+	if d.is_empty():
+		return 0
+	return int(d.el[0]) + (LOOK_EVO if d.get("evo", false) else 0)

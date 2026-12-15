@@ -39,7 +39,7 @@ func _ready() -> void:
 
 
 func _refresh() -> void:
-	_total.text = "◆ %d" % Game.memory()
+	_total.text = "기억 %d" % Game.memory()
 	for c in _grid.get_children():
 		c.queue_free()
 	for id in Meta.ORDER:
@@ -96,7 +96,7 @@ func _card(id: StringName) -> Button:
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(s)
-	_text(v, "최대" if cost <= 0 else "◆ %d" % cost, Style.BODY - 8, GEM if can else Color(Style.IVORY, 0.45))
+	_text(v, "최대" if cost <= 0 else "기억 %d" % cost, Style.BODY - 8, GEM if can else Color(Style.IVORY, 0.45))
 	b.set_meta(&"id", id)
 	return b
 

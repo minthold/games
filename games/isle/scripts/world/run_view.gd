@@ -24,9 +24,13 @@ var _blight_dirty := false
 var _time := 0.0
 var fx: SpriteFx
 var _zones: Array[Dictionary] = []
+## 날아가는 궁수 화살: {from, to, t, age}
+var _arrows: Array[Dictionary] = []
 var _villages := {}
 const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A"), Color("#F2C94C"), Color("#D9763A"), Color("#9AA3AD"), Color("#3E6B3A"), Color("#FF9A3A")]
 const GOLD := Color("#F2C94C")
+## 진화·합성 권능의 덧빛: 같은 원소라도 한눈에 달라 보이게 금빛 테와 큰 마법진을 더한다
+const EVO_GLOW := Color("#FFE9A8")
 ## 구슬 단계별 색(HDR로 빛남)과 크기
 const ORB_COLORS: Array[Color] = [Color(0.35, 1.3, 1.6), Color(0.45, 1.8, 0.45), Color(2.0, 1.5, 0.3), Color(1.9, 0.45, 1.6)]
 const ORB_SCALE: Array[float] = [1.0, 1.5, 2.1, 2.8]
@@ -323,6 +327,7 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_orbits()
 	_draw_auras()
 	_draw_zones(delta)
+	_draw_arrows(delta)
 	_spirit.scale = Vector3.ONE * (1.0 + 0.2 * sim.stand / Sim.EARTH_STAND_MAX)
 	fx.update(delta)
 
@@ -458,6 +463,11 @@ func _draw_orbits() -> void:
 		_orbits.set_instance_color(i, Powers.EL_COLORS[o.el].lightened(0.3))
 		var c: Color = Powers.EL_COLORS[o.el]
 		fx.glow(&"flare", Vector3(o.at.x, 0.9, o.at.y), c.lightened(0.2), o.r * 3.2, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 3.0 + i)
+		if o.evo:
+			var at3 := Vector3(o.at.x, 0.9, o.at.y)
+			var side := (at3 - Vector3(sim.pos.x, 0.9, sim.pos.y)).cross(Vector3.UP).normalized()
+			fx.glow(&"trail", at3 + side * o.r * 4.0, Color(EVO_GLOW, 0.7), o.r * 2.0, SpriteFx.Face.STREAK, at3)
+			fx.glow(&"star", at3, EVO_GLOW, o.r * 4.0, SpriteFx.Face.CAMERA, Vector3.ZERO, -_time * 4.0 + i)
 		fx.glow(&"soft", Vector3(o.at.x, 0.08, o.at.y), Color(c, 0.35), o.r * 3.0, SpriteFx.Face.GROUND)
 	_orbits.visible_instance_count = list.size()
 
@@ -480,9 +490,18 @@ func _draw_projs() -> void:
 	for i in sim.proj_pos.size():
 		var p := Vector3(sim.proj_pos[i].x, 0.8, sim.proj_pos[i].y)
 		var v := sim.proj_vel[i]
-		var back := p - Vector3(v.x, 0, v.y).normalized() * 1.6
-		fx.glow(&"trail", back, Color(0.5, 0.9, 1.0, 0.9), 0.9, SpriteFx.Face.STREAK, p)
-		fx.glow(&"flare", p, SPARK, 1.6, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 6.0 + i)
+		var look := sim.proj_look[i] if i < sim.proj_look.size() else 0
+		var evo := look >= Powers.LOOK_EVO
+		var c: Color = Powers.EL_COLORS[look % Powers.LOOK_EVO].lightened(0.35)
+		var dir := Vector3(v.x, 0, v.y).normalized()
+		if evo:
+			fx.glow(&"trail", p - dir * 3.0, Color(EVO_GLOW, 0.8), 1.8, SpriteFx.Face.STREAK, p)
+			fx.glow(&"trail", p - dir * 2.0, Color(c, 0.95), 1.1, SpriteFx.Face.STREAK, p)
+			fx.glow(&"star", p, EVO_GLOW, 2.6, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 8.0 + i)
+			fx.glow(&"flare", p, c, 2.4, SpriteFx.Face.CAMERA, Vector3.ZERO, -_time * 5.0 + i)
+		else:
+			fx.glow(&"trail", p - dir * 1.6, Color(c, 0.9), 0.9, SpriteFx.Face.STREAK, p)
+			fx.glow(&"flare", p, c, 1.6, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 6.0 + i)
 
 
 # ── 효과 ────────────────────────────────────────────────
@@ -490,7 +509,8 @@ func _draw_projs() -> void:
 func _on_event(e: Dictionary) -> void:
 	match e.type:
 		&"chain":
-			_bolt_line(e.points, SPARK)
+			var cid: StringName = e.get("id", &"")
+			_bolt_line(e.points, _power_color(cid) if cid != &"" else SPARK, _is_evo(cid))
 		&"burst":
 			_ring(e.at, e.r, e.color)
 		&"strike":
@@ -501,11 +521,18 @@ func _on_event(e: Dictionary) -> void:
 			else:
 				_sky_fall(e.at, e.r, color)
 			_ring(e.at, e.r, color)
+			if _is_evo(e.id):
+				_evo_mark(e.at, e.r, color)
 		&"lightning":
 			_sky_bolt(e.at, Color("#D9F7FF"))
 			_ring(e.at, 1.6, Color("#D9F7FF"))
+		&"arrow":
+			var from3 := Vector3(e.from.x, 1.3, e.from.y)
+			fx.spawn(&"glint", from3, Color("#FFF2B0"), 1.8, 0.35, SpriteFx.Face.CAMERA, 1.6)
+			fx.spawn(&"ring", Vector3(e.from.x, 0.15, e.from.y), Color("#F2E3A0"), 1.2, 0.3, SpriteFx.Face.GROUND, 2.0)
+			_arrows.append({from = e.from, to = e.to, t = e.t, age = 0.0})
 		&"zone":
-			_thorns(e.at, e.r, e.life, _power_color(e.id))
+			_thorns(e.at, e.r, e.life, _power_color(e.id), _is_evo(e.id))
 		&"raze":
 			var node: Node3D = _settlements.get(e.id)
 			if node:
@@ -626,6 +653,8 @@ func _draw_auras() -> void:
 		var at := Vector3(sim.pos.x, 0.1 + k * 0.01, sim.pos.y)
 		fx.glow(&"magic", at, Color(c, 0.55), r * 2.3, SpriteFx.Face.GROUND, Vector3.ZERO, _time * (0.5 + k * 0.2))
 		fx.glow(&"soft", at, Color(c, 0.25), r * 2.2, SpriteFx.Face.GROUND)
+		if d.get("evo", false):
+			fx.glow(&"rune", at + Vector3(0, 0.01, 0), Color(EVO_GLOW, 0.5), r * 2.6, SpriteFx.Face.GROUND, Vector3.ZERO, -_time * 0.7)
 		if randf() < 0.3:
 			var a := randf() * TAU
 			var q := at + Vector3(cos(a), 0, sin(a)) * r * sqrt(randf())
@@ -647,11 +676,41 @@ func _draw_zones(dt: float) -> void:
 		var at := Vector3(z.at.x, 0.12, z.at.y)
 		fx.glow(&"magic", at, Color(c, 0.9 * fade), z.r * 2.4, SpriteFx.Face.GROUND, Vector3.ZERO, z.left * 0.8)
 		fx.glow(&"rune", at, Color(c.lightened(0.2), 0.6 * fade), z.r * 1.5, SpriteFx.Face.GROUND, Vector3.ZERO, -z.left * 1.2)
+		if z.evo:
+			fx.glow(&"magic", at + Vector3(0, 0.01, 0), Color(EVO_GLOW, 0.7 * fade), z.r * 2.9, SpriteFx.Face.GROUND, Vector3.ZERO, -z.left * 0.5)
+			if randf() < dt * 6.0:
+				var a2 := randf() * TAU
+				var q2: Vector3 = at + Vector3(cos(a2), 0, sin(a2)) * z.r
+				fx.spawn(&"star", q2, EVO_GLOW, 1.2, 0.5, SpriteFx.Face.CAMERA, 1.2, Vector3(0, 3.0, 0))
 		if randf() < dt * z.r * 3.0:
 			var a := randf() * TAU
 			var q: Vector3 = at + Vector3(cos(a), 0, sin(a)) * z.r * sqrt(randf())
 			fx.spawn(&"flame", q, c, 0.9, 0.6, SpriteFx.Face.CAMERA, 0.4, Vector3(0, 2.2, 0))
 		i += 1
+
+
+## 궁수 화살: 활 쏜 자리에서 포물선으로 날아가 예고 원에 꽂힌다
+func _draw_arrows(dt: float) -> void:
+	var i := 0
+	while i < _arrows.size():
+		var a: Dictionary = _arrows[i]
+		a.age += dt
+		var k := clampf(a.age / a.t, 0.0, 1.0)
+		var tail := clampf(k - 0.12, 0.0, 1.0)
+		var head := _arrow_at(a, k)
+		fx.glow(&"trail", _arrow_at(a, tail), Color("#FFF2B0", 0.9), 0.5, SpriteFx.Face.STREAK, head)
+		fx.glow(&"glint", head, Color("#FFF8D8"), 0.9, SpriteFx.Face.CAMERA)
+		if k >= 1.0:
+			_dirt(a.to, 0.9, Color("#B89A6A"))
+			fx.spawn(&"ring", Vector3(a.to.x, 0.15, a.to.y), Color("#F2E3A0"), 1.0, 0.3, SpriteFx.Face.GROUND, 2.2)
+			_arrows.remove_at(i)
+			continue
+		i += 1
+
+
+func _arrow_at(a: Dictionary, k: float) -> Vector3:
+	var p: Vector2 = (a.from as Vector2).lerp(a.to, k)
+	return Vector3(p.x, 1.3 * (1.0 - k) + sin(k * PI) * 7.0, p.y)
 
 
 func _flash(at: Vector3, color: Color, size: float, life := 0.25) -> void:
@@ -677,13 +736,20 @@ func _beam(at: Vector2, color: Color, width: float, life := 0.6) -> void:
 	fx.streak(&"light", Vector3(at.x, 0, at.y), Vector3(at.x, 16, at.y), Color(color, 0.8), width, life)
 
 
-func _bolt_line(points: PackedVector2Array, color: Color) -> void:
+func _bolt_line(points: PackedVector2Array, color: Color, evo := false) -> void:
 	for i in points.size() - 1:
 		var a := Vector3(points[i].x, 1.2 if i == 0 else 0.8, points[i].y)
 		var b := Vector3(points[i + 1].x, 0.8, points[i + 1].y)
-		fx.streak(&"bolt", a, b, color, 1.4, 0.22)
-		fx.streak(&"arc", a, b, Color(1, 1, 1, 0.9), 0.5, 0.15)
-		_flash(b, color, 2.2, 0.2)
+		if evo:
+			fx.streak(&"bolt", a, b, Color(EVO_GLOW, 0.9), 2.8, 0.3)
+			fx.streak(&"bolt2", a, b, color, 1.6, 0.26)
+			fx.streak(&"arc", a, b, Color(1, 1, 1, 0.95), 0.7, 0.2)
+			_flash(b, EVO_GLOW, 3.6, 0.28)
+			fx.spawn(&"ring", Vector3(b.x, 0.15, b.z), color, 1.4, 0.35, SpriteFx.Face.GROUND, 3.0)
+		else:
+			fx.streak(&"bolt", a, b, color, 1.4, 0.22)
+			fx.streak(&"arc", a, b, Color(1, 1, 1, 0.9), 0.5, 0.15)
+			_flash(b, color, 2.2, 0.2)
 
 
 ## 오염이 이웃 지역으로 번질 때: 두 지역 가운데를 잇는 보랏빛 활
@@ -722,6 +788,19 @@ func _ring(at: Vector2, r: float, color: Color) -> void:
 	fx.spawn(&"soft", p, Color(color, 0.2), r * 2.0, 0.3, SpriteFx.Face.GROUND, 1.2)
 
 
+func _is_evo(id: StringName) -> bool:
+	return Powers.DEFS.get(id, {}).get("evo", false)
+
+
+## 진화 낙하: 금빛 빛기둥과 땅에 크게 도는 마법진
+func _evo_mark(at: Vector2, r: float, color: Color) -> void:
+	_beam(at, EVO_GLOW, r * 1.2, 0.45)
+	var p := Vector3(at.x, 0.13, at.y)
+	fx.spawn(&"magic", p, Color(EVO_GLOW, 0.85), r * 3.0, 0.7, SpriteFx.Face.GROUND, 1.0, Vector3.ZERO, 2.0)
+	fx.spawn(&"rune", p, Color(color.lightened(0.3), 0.8), r * 2.0, 0.6, SpriteFx.Face.GROUND, 1.0, Vector3.ZERO, -3.0)
+	fx.burst(p + Vector3(0, 0.4, 0), EVO_GLOW, 14, 0.3, 7.0, 0.6)
+
+
 ## 벼락걸음 권능은 번개 빛, 나머지는 첫 원소 빛
 func _power_color(id: StringName) -> Color:
 	var d: Dictionary = Powers.DEFS.get(id, {})
@@ -730,8 +809,8 @@ func _power_color(id: StringName) -> Color:
 	return Powers.EL_COLORS[d.el[0]]
 
 
-func _thorns(at: Vector2, r: float, life: float, color: Color) -> void:
-	_zones.append({at = at, r = r, life = life, left = life, color = color})
+func _thorns(at: Vector2, r: float, life: float, color: Color, evo := false) -> void:
+	_zones.append({at = at, r = r, life = life, left = life, color = color, evo = evo})
 	_ring(at, r, color)
 
 
