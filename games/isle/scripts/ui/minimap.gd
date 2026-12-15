@@ -11,6 +11,7 @@ var _img: Image
 var _tex: ImageTexture
 var _blight_seen := -1
 var _boss := PackedVector2Array()
+var _elite := PackedVector2Array()
 var _scan := 0.0
 var _time := 0.0
 var _frame: StyleBoxFlat
@@ -22,7 +23,7 @@ func _init(sim_in: Sim, px: float) -> void:
 	custom_minimum_size = Vector2(px, px)
 	size = Vector2(px, px)
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	tooltip_text = "미니맵\n천막·마을·도시 아이콘: 빨강 = 다음 약탈 땅, 노랑 = 다음 건설 땅\n초록 점: 섬사람 마을 · 하늘색: 토템\n보라색 땅: 오염(진할수록 심함) · 노란 고리: 보스"
+	tooltip_text = "미니맵\n천막·마을·도시 아이콘: 빨강 = 다음 약탈 땅, 노랑 = 다음 건설 땅\n초록 점: 섬사람 마을 · 하늘색: 토템\n보라색 땅: 오염(진할수록 심함) · 노란 고리: 보스 · 금빛 점: 엘리트 · 금빛 상자: 보물상자"
 	_frame = Style.box(Color(Style.SEA, 0.8), 18, Color(Style.IVORY, 0.25), 2)
 	_img = Image.create(Island.N, Island.N, false, Image.FORMAT_RGBA8)
 	_tex = ImageTexture.create_from_image(_img)
@@ -55,9 +56,12 @@ func _process(delta: float) -> void:
 			_blight_seen = sum
 			_paint()
 		_boss.clear()
+		_elite.clear()
 		for i in sim.enemies.count:
 			if sim.enemies.kind[i] == EnemySim.Kind.BOSS:
 				_boss.append(sim.enemies.pos[i])
+			elif sim.enemies.kind[i] == EnemySim.Kind.ELITE:
+				_elite.append(sim.enemies.pos[i])
 	_place_settlements()
 	queue_redraw()
 
@@ -106,6 +110,12 @@ func _draw() -> void:
 		var tp := _to_map(t)
 		draw_colored_polygon(PackedVector2Array([tp + Vector2(0, -6), tp + Vector2(5, 0), tp + Vector2(0, 6), tp + Vector2(-5, 0)]), Style.SPIRIT)
 	var pulse := 0.6 + 0.4 * sin(_time * 8.0)
+	for c in sim.chests:
+		var cp := _to_map(c.pos)
+		draw_rect(Rect2(cp - Vector2(6, 5), Vector2(12, 10)), Color("#F2C94C"))
+	for el in _elite:
+		draw_circle(_to_map(el), 6.0, Color("#F2C94C"))
+		draw_arc(_to_map(el), 6.0, 0, TAU, 12, Style.SEA, 2.0, true)
 	for b in _boss:
 		var bp := _to_map(b)
 		draw_arc(bp, 11.0 + 3.0 * pulse, 0, TAU, 24, Color("#F2C94C"), 3.0, true)

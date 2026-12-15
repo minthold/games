@@ -3,7 +3,7 @@ extends RefCounted
 ## 침략자 전체. 적 하나마다 노드를 만들지 않고 종류별 값을 배열(구조체 배열)로 든다(기획서 7.2).
 ## 이 클래스의 공개 함수가 Rust(GDExtension)로 바꿀 수 있는 경계다(기획서 7.4). 밖에서는 배열을 읽기만 한다.
 
-enum Kind { SOLDIER, EXPLORER, BRUTE, BOSS }
+enum Kind { SOLDIER, EXPLORER, BRUTE, BOSS, ELITE }
 
 ## 종류별 값. speed m/s, radius m, dps = 닿았을 때 초당 피해, xp = 떨어뜨리는 에너지
 const KINDS: Array[Dictionary] = [
@@ -11,6 +11,7 @@ const KINDS: Array[Dictionary] = [
 	{hp = 10.0, speed = 3.6, radius = 0.45, dps = 4.0, xp = 2},
 	{hp = 70.0, speed = 2.5, radius = 0.8, dps = 14.0, xp = 6},
 	{hp = 1600.0, speed = 2.6, radius = 1.8, dps = 18.0, xp = 60},
+	{hp = 360.0, speed = 3.0, radius = 1.0, dps = 16.0, xp = 30},
 ]
 ## 밀어내기 세기, 한 적이 훑는 이웃 수 상한(빽빽할 때 계산량을 묶는다)
 ## KINDS를 빠르게 읽으려고 펼친 값(사전 조회는 GDScript에서 비싸다)

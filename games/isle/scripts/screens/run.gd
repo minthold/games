@@ -138,6 +138,18 @@ func _on_event(e: Dictionary) -> void:
 		&"hurt":
 			_vignette.modulate.a = 1.0
 			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 0.35)
+		&"boss_warn":
+			hud.toast("5초 뒤 보스 「%s」 상륙! 붉은 원은 Space로 피하세요" % e.name, Style.EMBER)
+			Sfx.play(&"place", 1.0, 0.4)
+			_vignette.modulate.a = 1.0
+			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 1.5)
+		&"elite":
+			hud.toast("금빛 엘리트 등장! 잡으면 보물상자", Color("#F2C94C"))
+		&"chest_open":
+			hud.toast("보물상자: 유물을 고르세요" if e.relic else "보물상자: 체력 회복 + 빛 구슬", Color("#F2C94C"))
+			Sfx.play(&"chime", 1.0, 1.5)
+		&"slam":
+			Sfx.play(&"place", 0.8, 0.7)
 		&"boss":
 			hud.show_boss(e.name)
 			hud.toast("보스 「%s」 상륙!" % e.name, Color("#F2C94C"))

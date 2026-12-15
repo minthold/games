@@ -3,7 +3,7 @@ extends Node3D
 ## 침략자 그리기: 종류마다 MultiMeshInstance3D 하나. 두 틱 사이를 보간해서 그린다(기획서 7.2).
 
 ## 종류별 크기(몸 메시는 1.2m 사람 기준)
-const SCALE: Array[float] = [1.0, 0.95, 1.5, 3.2]
+const SCALE: Array[float] = [1.0, 0.95, 1.5, 3.2, 2.0]
 ## 인스턴스마다: 변환 12 + 색 4 + 사용자 값 4
 const FLOATS := 20
 

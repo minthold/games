@@ -32,6 +32,15 @@ const REGEN := 0.6
 ## 보스가 나오는 때(초). 기획서 5.3
 const BOSS_TIMES: Array[float] = [300.0, 600.0, 900.0]
 const BOSS_NAMES: Array[String] = ["개척단장", "총독", "정복 함대 제독"]
+## 1분마다 금빛 엘리트. 잡으면 보물상자(홀수 번째는 유물, 짝수 번째는 회복 + 빛 구슬)
+const ELITE_EVERY := 60.0
+const CHEST_R := 1.5
+const ELITE_MAX := 3
+## 보스 기술: 내려찍기 예고 원(1.2초 뒤 터짐, 대시로 피함)과 부하 부르기를 번갈아
+const BOSS_SKILL_CD := 5.0
+const SLAM_DELAY := 1.2
+const SLAM_R := 3.0
+const SLAM_DMG := 28.0
 ## 공포가 한 단계의 1/3 찰 때마다 공포 카드 1장(단계가 오르는 칸은 단계 효과로 대신)
 const FEAR_PER_CARD := FEAR_PER_STAGE / 3.0
 const FEAR_CARDS := {
@@ -131,6 +140,16 @@ var practice := false
 var run_seconds := RUN_SECONDS
 var boss_n := 0
 var boss_kills := 0
+var elite_kills := 0
+var next_elite := ELITE_EVERY
+var elite_max := 0.0
+var chests: Array[Dictionary] = []
+var chests_opened := 0
+var hazards: Array[Dictionary] = []
+var _chest_id := 0
+var _boss_cd := 3.0
+var _boss_skill_n := 0
+var _boss_warned := 0
 ## 열린 내재 권능 효과(_recount_elements가 채움)
 var innate_speed := 0.0
 var innate_regen := 0.0
@@ -215,6 +234,10 @@ func step(move: Vector2) -> void:
 		_flow_at = pos
 	_spawn_chasers()
 	_spawn_boss()
+	_spawn_elite()
+	_boss_skills()
+	_tick_hazards()
+	_open_chests()
 	enemies.step(TICK, flow, pos, SPIRIT_R)
 	for at in enemies.settle_arrived(0.9):
 		_found(at)
@@ -328,6 +351,10 @@ func _spawn_chasers() -> void:
 
 
 func _spawn_boss() -> void:
+	var limit := 1 if practice else BOSS_TIMES.size()
+	if _boss_warned == boss_n and boss_n < limit and t >= BOSS_TIMES[boss_n] - 5.0:
+		_boss_warned += 1
+		events.append({type = &"boss_warn", name = BOSS_NAMES[boss_n]})
 	if boss_n >= (1 if practice else BOSS_TIMES.size()) or t < BOSS_TIMES[boss_n]:
 		return
 	var scale := (1.0 + boss_n * 0.9) * (0.6 if practice else 1.0)
@@ -335,6 +362,83 @@ func _spawn_boss() -> void:
 	boss_max = EnemySim.KINDS[EnemySim.Kind.BOSS].hp * scale
 	events.append({type = &"boss", n = boss_n, name = BOSS_NAMES[boss_n]})
 	boss_n += 1
+
+
+func _spawn_elite() -> void:
+	if t < next_elite:
+		return
+	next_elite += ELITE_EVERY
+	var alive := 0
+	for i in enemies.count:
+		if enemies.kind[i] == EnemySim.Kind.ELITE:
+			alive += 1
+	if alive >= ELITE_MAX:
+		return
+	var scale := (1.0 + t / 240.0) * (0.7 if practice else 1.0)
+	var at := _ring_point()
+	enemies.spawn(EnemySim.Kind.ELITE, at, scale)
+	elite_max = EnemySim.KINDS[EnemySim.Kind.ELITE].hp * scale
+	events.append({type = &"elite", at = at})
+
+
+func _boss_skills() -> void:
+	if boss_max <= 0.0:
+		return
+	_boss_cd -= TICK
+	if _boss_cd > 0.0:
+		return
+	_boss_cd = BOSS_SKILL_CD
+	for i in enemies.count:
+		if enemies.kind[i] != EnemySim.Kind.BOSS:
+			continue
+		_boss_skill_n += 1
+		var bp := enemies.pos[i]
+		if _boss_skill_n % 2 == 1:
+			for k in 3:
+				var off := Vector2.ZERO if k == 0 else Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(2.5, 5.0)
+				hazards.append({at = pos + off, r = SLAM_R, left = SLAM_DELAY + 0.25 * k})
+			events.append({type = &"slam_warn", at = pos})
+		else:
+			for k in 6:
+				var p := bp + Vector2.from_angle(TAU * k / 6.0) * 2.5
+				if enemies.count < max_enemies and island.is_land(p):
+					enemies.spawn(EnemySim.Kind.SOLDIER, p)
+			events.append({type = &"summon", at = bp})
+
+
+func _tick_hazards() -> void:
+	var i := 0
+	while i < hazards.size():
+		var h := hazards[i]
+		h.left -= TICK
+		if h.left > 0.0:
+			i += 1
+			continue
+		if dash_t <= 0.0 and pos.distance_to(h.at) < h.r:
+			hp -= SLAM_DMG * spirit.get("taken", 1.0) * taken_relic
+			hurt = 0.3
+			events.append({type = &"hurt"})
+		events.append({type = &"slam", at = h.at, r = h.r})
+		hazards.remove_at(i)
+
+
+func _open_chests() -> void:
+	var i := 0
+	while i < chests.size():
+		var c := chests[i]
+		if c.pos.distance_squared_to(pos) > CHEST_R * CHEST_R:
+			i += 1
+			continue
+		chests.remove_at(i)
+		chests_opened += 1
+		var relic := chests_opened % 2 == 1 and not _free_relics().is_empty()
+		if relic:
+			_offer_relic()
+		else:
+			hp = max_hp
+			for k in 6:
+				_drop(c.pos + Vector2.from_angle(TAU * k / 6.0) * 1.2, 8)
+		events.append({type = &"chest_open", id = c.id, at = c.pos, relic = relic})
 
 
 ## 살아 있는 보스 체력 합(없으면 0)
@@ -836,6 +940,12 @@ func _sweep() -> void:
 			boss_kills += 1
 			_offer_relic()
 			events.append({type = &"boss_down", at = Vector2(d.x, d.y)})
+		elif int(d.z) == EnemySim.Kind.ELITE:
+			elite_kills += 1
+			fear += 1.0 * fear_mult
+			chests.append({id = _chest_id, pos = Vector2(d.x, d.y)})
+			events.append({type = &"chest", id = _chest_id, at = Vector2(d.x, d.y)})
+			_chest_id += 1
 		kills += 1
 		fear += 0.005 * fear_mult
 		_drop(Vector2(d.x, d.y), EnemySim.KINDS[int(d.z)].xp)
@@ -1172,6 +1282,7 @@ func score_parts() -> Array[Array]:
 		["침략자 처치", kills, kills],
 		["정착지 부숨", razed, razed * 40],
 		["보스 쓰러뜨림", boss_kills, boss_kills * 500],
+		["엘리트 처치", elite_kills, elite_kills * 150],
 		["공포 단계", fear_stage, fear_stage * 300],
 		["살린 섬사람", alive(), alive() * 60],
 		["진화", evolved, evolved * 200],

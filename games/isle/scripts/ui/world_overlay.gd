@@ -80,6 +80,63 @@ func _place_icons() -> void:
 		ic.queue_redraw()
 
 
+func _ground_circle(at: Vector2, r: float, color: Color, width := 0.0) -> void:
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a := TAU * i / 24.0
+		var w := Vector3(at.x + cos(a) * r, 0.1, at.y + sin(a) * r)
+		if camera.is_position_behind(w):
+			return
+		pts.append(camera.unproject_position(w))
+	if width > 0.0:
+		pts.append(pts[0])
+		draw_polyline(pts, color, width, true)
+	else:
+		draw_colored_polygon(pts, color)
+
+
+## 보스·엘리트: 발밑 고리, 머리 위 왕관과 체력 막대. 보스가 화면 밖이면 금빛 화살표.
+func _draw_big(rect: Rect2, center: Vector2) -> void:
+	for h in sim.hazards:
+		var k := 1.0 - clampf(h.left / Sim.SLAM_DELAY, 0.0, 1.0)
+		_ground_circle(h.at, h.r, Color(Style.EMBER, 0.15 + 0.35 * k))
+		_ground_circle(h.at, h.r * k, Color(Style.EMBER, 0.45))
+		_ground_circle(h.at, h.r, Color(Style.EMBER, 0.9), 4.0)
+	for c in sim.chests:
+		var cw := Vector3(c.pos.x, 2.2, c.pos.y)
+		if not camera.is_position_behind(cw):
+			_huts.append({at = camera.unproject_position(cw), size = 44.0, kind = &"chest", color = Color("#F2C94C")})
+	var en := sim.enemies
+	for i in en.count:
+		var k: int = en.kind[i]
+		if k != EnemySim.Kind.BOSS and k != EnemySim.Kind.ELITE:
+			continue
+		var boss := k == EnemySim.Kind.BOSS
+		var p := en.pos[i]
+		var head := Vector3(p.x, 5.6 if boss else 3.4, p.y)
+		if camera.is_position_behind(head):
+			continue
+		var sp := camera.unproject_position(head)
+		var gold := Color("#F2C94C")
+		if rect.grow(-EDGE).has_point(sp):
+			_ground_circle(p, EnemySim.RADIUS[k] * 1.4, Color(Style.EMBER if boss else gold, 0.6 + 0.3 * sin(_time * 6.0)), 5.0)
+			var w := 180.0 if boss else 110.0
+			var frac := clampf(en.hp[i] / maxf(sim.boss_max if boss else sim.elite_max, 1.0), 0.0, 1.0)
+			var r := Rect2(sp - Vector2(w / 2, 0), Vector2(w, 14))
+			draw_rect(r.grow(3), Color(Style.SEA, 0.85))
+			draw_rect(Rect2(r.position, Vector2(w * frac, 14)), Style.EMBER if boss else gold)
+			_huts.append({at = sp - Vector2(0, 34), size = 56.0 if boss else 34.0, kind = &"crown" if boss else &"chest", color = gold})
+		elif boss:
+			var dir := (sp - center).normalized()
+			var edge := _edge_point(center, dir, rect.size / 2.0 - Vector2(EDGE + 24, EDGE + 24))
+			var size := 52.0
+			var tip := edge + dir * size
+			var side := Vector2(-dir.y, dir.x) * size * 0.6
+			draw_colored_polygon(PackedVector2Array([tip, edge - side, edge + side]), gold)
+			draw_circle(edge - dir * size * 0.6, size * 0.62, Color(Style.SEA, 0.9))
+			_arrows.append({at = edge - dir * size * 0.6, size = size * 0.8, kind = &"crown", color = gold})
+
+
 func _draw() -> void:
 	_arrows.clear()
 	_huts.clear()
@@ -88,6 +145,7 @@ func _draw() -> void:
 	var font := Style.bold()
 	var rect := get_viewport_rect()
 	var center := rect.size / 2.0
+	_draw_big(rect, center)
 	var arrows := 0
 	for s in sim.settlements:
 		var world := Vector3(s.pos.x, BAR_Y[s.stage], s.pos.y)
