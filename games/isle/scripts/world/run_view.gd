@@ -25,6 +25,9 @@ var _villages := {}
 var _person_mesh: ArrayMesh
 const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A"), Color("#F2C94C")]
 const GOLD := Color("#F2C94C")
+## 구슬 단계별 색(HDR로 빛남)과 크기
+const ORB_COLORS: Array[Color] = [Color(0.35, 1.3, 1.6), Color(0.45, 1.8, 0.45), Color(2.0, 1.5, 0.3), Color(1.9, 0.45, 1.6)]
+const ORB_SCALE: Array[float] = [1.0, 1.5, 2.1, 2.8]
 
 
 func _init(sim_in: Sim) -> void:
@@ -44,7 +47,10 @@ func _init(sim_in: Sim) -> void:
 	fx = FxPool.new()
 	add_child(fx)
 	_build_spirit()
-	_orbs = _multimesh(Meshes.ball(0.18, 4), _glow(Style.SPIRIT, 2.5))
+	var orb_mat := StandardMaterial3D.new()
+	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	orb_mat.vertex_color_use_as_albedo = true
+	_orbs = _multimesh(Meshes.ball(0.18, 4), orb_mat, true)
 	var bolt := CapsuleMesh.new()
 	bolt.radius = 0.12
 	bolt.height = 0.9
@@ -123,9 +129,10 @@ func _add_sacred(r: int) -> void:
 	_ring(c, 7.0, Style.SPROUT)
 
 
-func _multimesh(mesh: Mesh, mat: Material) -> MultiMesh:
+func _multimesh(mesh: Mesh, mat: Material, colors := false) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = colors
 	mm.mesh = mesh
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
@@ -341,8 +348,10 @@ func _draw_orbs() -> void:
 	for i in n:
 		var o := sim.orb_pos[i]
 		var y := 0.45 + sin(_time * 4.0 + i) * 0.1
-		var sc := 1.0 + minf(sim.orb_val[i] - 1, 8) * 0.12
-		_orbs.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * sc), Vector3(o.x, y, o.y)))
+		var tier := Sim.orb_tier(sim.orb_val[i])
+		var sc: float = ORB_SCALE[tier]
+		_orbs.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * sc), Vector3(o.x, y + sc * 0.1, o.y)))
+		_orbs.set_instance_color(i, ORB_COLORS[tier])
 	_orbs.visible_instance_count = n
 
 

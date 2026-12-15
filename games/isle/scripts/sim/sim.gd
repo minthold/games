@@ -21,6 +21,8 @@ const TOTEM_R := 5.5
 const MAX_TOTEMS := 6
 const SPIRIT_R := 0.6
 const ORB_CAP := 300
+## 구슬 값이 이 이상이면 한 단계 큰 구슬(화면: 하늘 → 초록 → 금 → 붉은 보라)
+const ORB_TIERS: Array[int] = [1, 5, 20, 60]
 ## 정착지 단계: 천막, 마을, 도시
 const STAGE_NAMES: Array[String] = ["천막", "마을", "도시"]
 const STAGE_HP: Array[float] = [40.0, 110.0, 260.0]
@@ -983,10 +985,25 @@ func _sweep() -> void:
 
 func _drop(at: Vector2, value: int) -> void:
 	if orb_pos.size() >= ORB_CAP:
-		orb_val[rng.randi() % orb_val.size()] += value
+		var best := 0
+		var best_d := INF
+		for i in orb_pos.size():
+			var d := orb_pos[i].distance_squared_to(at)
+			if d < best_d:
+				best_d = d
+				best = i
+		orb_val[best] += value
 		return
 	orb_pos.append(at)
 	orb_val.append(value)
+
+
+static func orb_tier(value: int) -> int:
+	var tier := 0
+	for i in ORB_TIERS.size():
+		if value >= ORB_TIERS[i]:
+			tier = i
+	return tier
 
 
 func _move_orbs() -> void:
