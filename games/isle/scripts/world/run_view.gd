@@ -374,6 +374,8 @@ func _on_event(e: Dictionary) -> void:
 			world.shake(1.0)
 			_ring(e.at, 8.0, Color("#E0B04A"))
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#E0B04A"), 60, 0.5, 7.0, 0.9)
+		&"dash":
+			fx.burst(Vector3(e.at.x, 0.8, e.at.y), sim.spirit.color, 16, 0.2, 4.0, 0.35)
 		&"hurt":
 			world.shake(0.25)
 		&"heal":

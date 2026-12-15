@@ -107,6 +107,14 @@ static func _add_inputs() -> void:
 		j.axis = axes[action][0]
 		j.axis_value = axes[action][1]
 		InputMap.action_add_event(action, j)
+	if not InputMap.has_action(&"dash"):
+		InputMap.add_action(&"dash")
+		var space := InputEventKey.new()
+		space.physical_keycode = KEY_SPACE
+		InputMap.action_add_event(&"dash", space)
+		var a := InputEventJoypadButton.new()
+		a.button_index = JOY_BUTTON_A
+		InputMap.action_add_event(&"dash", a)
 
 
 static func move_input() -> Vector2:

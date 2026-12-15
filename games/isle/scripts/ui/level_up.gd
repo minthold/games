@@ -92,7 +92,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			icon = &"totem"
 		&"element":
 			name = "깨달음"
-			rows = [[c.el, "+1", "%s 원소 +1 (내재 권능에 보탬)" % Powers.EL_NAMES[c.el]]]
+			rows = [[c.el, "+1", "%s 원소 +1 (내재 권능에 보탬)" % Powers.EL_NAMES[c.el], ""]]
 			els = [c.el]
 			show_els = false
 		&"vigor":
@@ -121,7 +121,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 		color = Powers.EL_COLORS[els[0]]
 		icon = els[0]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(460, 600)
+	b.custom_minimum_size = Vector2(460, 680)
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = tip if tip != "" else desc
 	b.add_theme_stylebox_override(&"normal", Style.box(Color(color.darkened(0.6), 0.95), 28, color, 4, 12))
@@ -141,7 +141,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	v.add_child(_text("%d  %s" % [i + 1, kind_text], Style.BODY - 10, Color(color.lightened(0.3), 1.0)))
-	var big := Icon.make(icon, 104, GOLD if c.type == &"relic" and not (icon is int) else Color(0, 0, 0, 0))
+	var big := Icon.make(icon, 84, GOLD if c.type == &"relic" and not (icon is int) else Color(0, 0, 0, 0))
 	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(big)

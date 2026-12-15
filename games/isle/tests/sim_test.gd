@@ -416,3 +416,17 @@ func test_stat_rows_cover_powers_and_relics() -> void:
 		assert_bool(Powers.fx_stats(Powers.RELICS[id].fx).is_empty()).override_failure_message(String(id)).is_false()
 	for id: StringName in Powers.SPIRITS:
 		assert_bool(Powers.SPIRITS[id].perks.is_empty()).is_false()
+
+
+func test_dash_moves_fast_and_has_cooldown() -> void:
+	var sim := Sim.new(3)
+	var start := sim.pos
+	sim.facing = Vector2.RIGHT
+	assert_bool(sim.dash()).is_true()
+	assert_bool(sim.dash()).is_false()
+	for i in 6:
+		sim.step(Vector2.ZERO)
+	assert_float(sim.pos.distance_to(start)).is_greater(1.5)
+	for i in int(Sim.DASH_CD / Sim.TICK):
+		sim.step(Vector2.ZERO)
+	assert_bool(sim.dash()).is_true()

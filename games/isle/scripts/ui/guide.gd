@@ -5,7 +5,7 @@ extends Control
 signal closed
 
 const PAGES: Array[Dictionary] = [
-	{icons = [&"heart", &"orb"], title = "움직이기만 하세요", text = "권능은 저절로 나갑니다. 빛 구슬을 주우면 레벨 업. Tab: 화면 표시 줄이기, Esc: 멈춤"},
+	{icons = [&"heart", &"orb"], title = "움직이기만 하세요", text = "권능은 저절로 나갑니다. 빛 구슬을 주우면 레벨 업. Space: 대시, Tab: 화면 표시 줄이기, Esc: 멈춤"},
 	{icons = [&"explore", &"build", &"ravage"], title = "침략 카드", text = "위 카드 줄이 탐험 → 건설 → 약탈로 흐릅니다. 약탈당한 땅은 오염되고 섬 체력이 줄어듭니다"},
 	{icons = [&"build", &"fear"], title = "정착지를 부수면 공포", text = "천막·마을·도시를 부수면 공포가 쌓이고 공포 카드가 나옵니다. 공포 3단계 또는 20분을 버티면 승리"},
 	{icons = [5, 0, 7], title = "원소 → 내재 권능", text = "권능마다 원소가 붙어 있습니다. 오른쪽 아래에 보이는 만큼 원소가 모이면 정령만의 힘이 깨어납니다"},
