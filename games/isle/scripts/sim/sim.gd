@@ -219,6 +219,8 @@ var _fear_deck: Array[StringName] = []
 var vacuum := 0.0
 var evolved := 0
 var fused := 0
+## 레벨업 카드 다시 뽑기(영구 강화)
+var rerolls := 0
 var _card_rng := RandomNumberGenerator.new()
 ## 유물(보스·도시를 부수면 3개 가운데 하나, 레벨업 카드로도 가끔)
 var relics: Array[StringName] = []
@@ -231,7 +233,7 @@ var xp_mult := 1.0
 var _xp_carry := 0.0
 
 
-func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, practice_in := false) -> void:
+func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, practice_in := false, meta := {}) -> void:
 	rng.seed = seed_value
 	practice = practice_in
 	run_seconds = PRACTICE_SECONDS if practice else RUN_SECONDS
@@ -264,6 +266,14 @@ func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, 
 	card_explore = _deck.pop_back()
 	flow.build(pos)
 	_flow_at = pos
+	if not meta.is_empty():
+		var fx := Meta.fx_for(meta)
+		_apply_fx(fx)
+		rerolls = int(fx.get("reroll", 0))
+		dash_max += int(fx.get("dash", 0))
+		dash_charges = dash_max
+		if fx.get("offer", 0) > 0:
+			_offer_relic()
 
 
 func take_events() -> Array[Dictionary]:
@@ -1441,6 +1451,15 @@ func choose(i: int) -> void:
 		events.append({type = &"levelup"})
 
 
+## 레벨업 카드를 새로 뽑는다(유물 선택에는 못 씀)
+func reroll() -> bool:
+	if rerolls <= 0 or choices.is_empty() or choices[0].get("offer", false):
+		return false
+	rerolls -= 1
+	_roll_choices()
+	return true
+
+
 func _free_relics() -> Array[StringName]:
 	var out: Array[StringName] = []
 	for id: StringName in Powers.RELICS:
@@ -1461,7 +1480,12 @@ func _offer_relic() -> void:
 
 func _take_relic(id: StringName) -> void:
 	relics.append(id)
-	var fx: Dictionary = Powers.RELICS[id].fx
+	_apply_fx(Powers.RELICS[id].fx)
+	events.append({type = &"relic", id = id})
+
+
+## 유물·영구 강화 효과
+func _apply_fx(fx: Dictionary) -> void:
 	dmg_bonus += fx.get("dmg", 0.0)
 	cd_relic *= fx.get("cd", 1.0)
 	speed_bonus += fx.get("speed", 0.0)
@@ -1486,7 +1510,6 @@ func _take_relic(id: StringName) -> void:
 		for e: int in spirit.els:
 			bonus_el[e] += int(fx.els)
 		_recount_elements()
-	events.append({type = &"relic", id = id})
 
 
 ## 다음 내재 권능 단계까지 모자란 원소. add: 카드로 얻을 원소들. 다 열렸으면 빈 사전.

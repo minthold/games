@@ -27,7 +27,7 @@ var _pause: Control
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var cap := 600 if OS.has_feature("web") else 1500
-	sim = Sim.new(Game.next_seed(), Game.spirit, cap, Game.practice)
+	sim = Sim.new(Game.next_seed(), Game.spirit, cap, Game.practice, Game.meta_levels())
 	view = RunView.new(sim)
 	get_tree().root.get_node("Main").add_child.call_deferred(view)
 	tree_exiting.connect(view.queue_free)
@@ -43,6 +43,9 @@ func _ready() -> void:
 	levelup = LevelUpPanel.new()
 	levelup.visible = false
 	levelup.picked.connect(_on_pick)
+	levelup.rerolled.connect(func() -> void:
+		if sim.reroll():
+			levelup.show_choices(sim))
 	if Game.needs_coach() and not Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("warp=")):
 		var coach := Coach.new(sim)
 		coach.finished.connect(Game.set_coached)
@@ -293,8 +296,9 @@ func _show_end() -> void:
 	var row := _row(col)
 	var again := _button(row, Art.ICON_RETRY, "다시", Game.goto.bind(&"run"), 420)
 	again.theme_type_variation = &"AccentButton"
-	_button(row, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 460)
-	_button(row, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 420)
+	_button(row, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 420)
+	_button(row, Art.ICON_SETTINGS, "성장", Game.goto.bind(&"grow"), 360)
+	_button(row, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 380)
 	again.grab_focus.call_deferred()
 	Sfx.play(&"chime", 1.0, 1.2 if won else 0.6)
 
@@ -362,6 +366,8 @@ func _score_burst(col: VBoxContainer) -> void:
 	var score := sim.score()
 	var best := Game.best(sim.spirit_id)
 	var is_best := not sim.practice and Game.record(sim.spirit_id, score)
+	var gained := Meta.earned(score, sim.result in [&"fear", &"survive"], sim.practice)
+	Game.add_memory(gained)
 	var tw := _end.create_tween()
 	tw.tween_interval(0.6)
 	var running := 0
@@ -387,5 +393,5 @@ func _score_burst(col: VBoxContainer) -> void:
 		total.pivot_offset = total.size / 2.0
 		total.scale = Vector2(1.6, 1.6)
 		total.create_tween().tween_property(total, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		note.text = "최고 기록!" if is_best else "최고 기록 %d" % best
+		note.text = ("최고 기록!" if is_best else "최고 기록 %d" % best) + "   ◆ 기억 +%d (모두 %d)" % [gained, Game.memory()]
 		Sfx.play(&"chime", 1.0, 1.4))

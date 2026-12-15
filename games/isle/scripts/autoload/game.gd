@@ -8,6 +8,7 @@ const SCREENS := {
 	&"bench": preload("res://scenes/screens/bench.tscn"),
 	&"run": preload("res://scenes/screens/run.tscn"),
 	&"select": preload("res://scenes/screens/select.tscn"),
+	&"grow": preload("res://scenes/screens/grow.tscn"),
 }
 
 const SAVE_PATH := "user://isle.cfg"
@@ -56,6 +57,40 @@ func record(id: StringName, score: int) -> bool:
 	if score <= best(id):
 		return false
 	_save.set_value("best", String(id), score)
+	_save.save(SAVE_PATH)
+	return true
+
+
+## 영구 성장: 모은 기억과 강화 레벨
+func memory() -> int:
+	return _save.get_value("meta", "memory", 0)
+
+
+func add_memory(n: int) -> void:
+	_save.set_value("meta", "memory", memory() + n)
+	_save.save(SAVE_PATH)
+
+
+func meta_level(id: StringName) -> int:
+	return _save.get_value("meta_lv", String(id), 0)
+
+
+func meta_levels() -> Dictionary:
+	var out := {}
+	for id: StringName in Meta.UPGRADES:
+		var lv := meta_level(id)
+		if lv > 0:
+			out[id] = lv
+	return out
+
+
+func buy(id: StringName) -> bool:
+	var lv := meta_level(id)
+	var c := Meta.cost(id, lv)
+	if c <= 0 or memory() < c:
+		return false
+	_save.set_value("meta", "memory", memory() - c)
+	_save.set_value("meta_lv", String(id), lv + 1)
 	_save.save(SAVE_PATH)
 	return true
 
