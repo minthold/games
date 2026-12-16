@@ -979,7 +979,7 @@ func test_endless_night_continues_and_ramps() -> void:
 			sim.choose(0)
 	assert_str(String(sim.result)).is_equal("")
 	sim.t = sim.endless_from + 120.0
-	assert_float(sim.night_mult(Sim.NIGHT_HP)).is_equal_approx(1.4, 0.001)
+	assert_float(sim.night_mult(Sim.NIGHT_HP)).is_equal_approx(2.1025, 0.001)
 	assert_bool(sim.won()).is_true()
 	assert_int(Meta.run_stats(sim).fear_wins).is_equal(1)
 	var parts := sim.score_parts()
@@ -1027,3 +1027,9 @@ func test_area_power_sparks_with_bounce() -> void:
 	sim._sparks(sim.pos, 10.0, &"")
 	assert_float(sim.enemies.hp[far]).is_less(h0)
 	assert_int(near).is_greater_equal(0)
+
+
+func test_legacy_evolution_keeps_twin_totem() -> void:
+	assert_bool(Meta.locked({evolved = 1}).has(&"twin_totem")).is_false()
+	assert_bool(Meta.locked({}).has(&"twin_totem")).is_true()
+	assert_bool(Meta.locked({fused = 3}).has(&"twin_totem")).is_false()

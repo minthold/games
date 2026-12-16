@@ -55,6 +55,7 @@ static func earned(score: int, won: bool, practice: bool) -> int:
 
 
 ## 해금: 처음엔 잠긴 권능·유물. 판마다 쌓이는 기록(Game.stat)이 need에 닿으면 열린다.
+## legacy: 예전 기록. 1 이상이면 이미 연 것으로 친다.
 const UNLOCKS := {
 	&"owl_hunt": {stat = &"runs", need = 3, text = "3판 하기"},
 	&"meteor": {stat = &"boss", need = 1, text = "보스 1번 쓰러뜨리기"},
@@ -62,7 +63,7 @@ const UNLOCKS := {
 	&"tide_crash": {stat = &"best_time", need = 600, text = "한 판에 10분 버티기"},
 	&"sky_pillar": {stat = &"wins", need = 1, text = "1번 이기기"},
 	&"ash_cloud": {stat = &"fear_wins", need = 1, text = "공포 3단계로 1번 이기기"},
-	&"twin_totem": {stat = &"fused", need = 3, text = "합성 모두 3번"},
+	&"twin_totem": {stat = &"fused", need = 3, text = "합성 모두 3번", legacy = &"evolved"},
 	&"prism": {stat = &"fused", need = 1, text = "합성 1번"},
 	&"spirit_drum": {stat = &"kills", need = 5000, text = "침략자 모두 5000 쓰러뜨리기"},
 }
@@ -83,6 +84,7 @@ static func run_stats(sim: Sim) -> Dictionary:
 static func locked(stats: Dictionary) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for id: StringName in UNLOCKS:
-		if int(stats.get(UNLOCKS[id].stat, 0)) < UNLOCKS[id].need:
+		var u: Dictionary = UNLOCKS[id]
+		if int(stats.get(u.stat, 0)) < u.need and int(stats.get(u.get("legacy", &""), 0)) <= 0:
 			out.append(id)
 	return out
