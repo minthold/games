@@ -1049,3 +1049,38 @@ func test_meta_tree_links() -> void:
 			assert_bool(Meta.UPGRADES.has(u.req)).is_true()
 		if u.has("excl"):
 			assert_str(String(Meta.UPGRADES[u.excl].excl)).is_equal(String(id))
+
+
+func test_star_tiers_offer_pairs() -> void:
+	var sim := Sim.new(4)
+	while sim.level < Powers.STAR_LEVELS[0]:
+		sim._gain(sim.xp_next - sim.xp)
+		while sim.pending_levelups > 0 and sim.star_offers == 0:
+			sim.choose(0)
+	assert_int(sim.star_offers).is_equal(1)
+	while sim.choices.is_empty() or sim.choices[0].type != &"star":
+		sim.choose(0)
+	assert_int(sim.choices.size()).is_equal(2)
+	assert_bool(sim.can_skip()).is_false()
+	assert_bool(sim.can_banish(sim.choices[0])).is_false()
+	sim.rerolls = 1
+	assert_bool(sim.reroll()).is_false()
+	var cd := sim.cd_relic
+	sim.choose(1)
+	assert_int(sim.stars.size()).is_equal(1)
+	assert_int(sim.star_offers).is_equal(0)
+	assert_str(String(sim.stars[0])).is_equal("bolt_1b")
+	assert_float(sim.cd_relic).is_equal(cd)
+
+
+func test_star_data_valid() -> void:
+	var ids := {}
+	for sp: StringName in Powers.SPIRITS:
+		var tiers: Array = Powers.STARS[sp]
+		assert_int(tiers.size()).is_equal(Powers.STAR_LEVELS.size())
+		for pair: Array in tiers:
+			assert_int(pair.size()).is_equal(2)
+			for s: Dictionary in pair:
+				assert_bool(ids.has(s.id)).is_false()
+				ids[s.id] = true
+				assert_bool(Powers.fx_stats(s.fx).is_empty()).is_false()

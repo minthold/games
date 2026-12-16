@@ -280,6 +280,14 @@ static func meta_card(id: StringName, levels: Dictionary) -> Control:
 	return v
 
 
+static func star_card(id: StringName, color: Color) -> Control:
+	var s := Powers.star(id)
+	var v := _box()
+	_head(v, Icon.medal(id, 64, color, "", s.icon), s.name, "별자리", color)
+	_rows(v, Powers.fx_stats(s.fx))
+	return v
+
+
 static func relic_card(id: StringName, owned: Array[StringName] = [], extra := "") -> Control:
 	var r: Dictionary = Powers.RELICS[id]
 	var v := _box()

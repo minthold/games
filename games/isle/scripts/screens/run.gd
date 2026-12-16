@@ -106,6 +106,12 @@ func _warp() -> void:
 			sim.escort = true
 		if OS.get_cmdline_user_args().has("offer=relic"):
 			sim._offer_relic()
+		if OS.get_cmdline_user_args().has("offer=star"):
+			sim.stars.append(Powers.STARS[sim.spirit_id][0][0].id)
+			sim.star_offers += 1
+			sim.pending_levelups += 1
+			sim._roll_choices()
+			sim.events.append({type = &"levelup"})
 		if OS.get_cmdline_user_args().has("offer=level"):
 			sim.pending_levelups += 1
 			sim._roll_choices()
@@ -259,6 +265,9 @@ func _on_event(e: Dictionary) -> void:
 			var c: Color = Powers.EL_COLORS[e.el]
 			overlay.number(Vector3(sim.pos.x, 2.8, sim.pos.y), Powers.SHARD_TEXT[e.el] if e.boon else "%s +1" % Powers.EL_NAMES[e.el], c.lightened(0.3), 40)
 			_tip(&"shard", "원소 결정: 모으면 내재 권능이 깨어나고, 다 깨운 뒤에는 기본 능력이 오릅니다", c.lightened(0.3))
+			hud.refresh_powers()
+		&"star":
+			hud.toast("별자리: %s" % Powers.star(e.id).name, Powers.SPIRITS[sim.spirit_id].color)
 			hud.refresh_powers()
 		&"relic":
 			var r: Dictionary = Powers.RELICS[e.id]
@@ -562,6 +571,10 @@ func _build_panel(parent: Control) -> void:
 			continue
 		row.add_child(Icon.make(e, 40, Color(0, 0, 0, 0), "%s 원소 %d개" % [Powers.EL_NAMES[e], sim.elements[e]]))
 		_label(row, str(sim.elements[e]), 30, Powers.EL_COLORS[e].lightened(0.3))
+	var tiers: Array = Powers.STARS.get(sim.spirit_id, [])
+	if not tiers.is_empty():
+		info.add_child(_section("별자리"))
+		info.add_child(_star_row(tiers))
 	if sim.rule != &"":
 		var ru: Dictionary = Powers.RULES[sim.rule]
 		var rl := _label(info, "섬 규칙 %s: %s" % [ru.name, ", ".join(ru.rows.map(func(r: Array) -> String: return "%s %s" % [r[2], r[1]]))], 24, Color("#F2C94C"))
@@ -570,6 +583,28 @@ func _build_panel(parent: Control) -> void:
 		var sy: Dictionary = Powers.SYNERGIES[k]
 		var sl := _label(info, "조합 %s: %s" % [sy.name, sy.text], 24, Color("#F2C94C"))
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+## 단마다 두 노드. 고른 것은 밝게, 안 고른 것은 흐리게, 아직 못 간 단은 더 흐리게.
+func _star_row(tiers: Array) -> Control:
+	var color: Color = Powers.SPIRITS[sim.spirit_id].color
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 6)
+	for k in tiers.size():
+		var gap := Label.new()
+		gap.text = "Lv %d" % Powers.STAR_LEVELS[k]
+		gap.add_theme_font_size_override(&"font_size", 20)
+		gap.add_theme_color_override(&"font_color", Color(Style.IVORY, 0.5))
+		gap.custom_minimum_size.x = 64
+		gap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(gap)
+		for s: Dictionary in tiers[k]:
+			var ic := Icon.medal(s.id, 48, color, "", s.icon)
+			ic.modulate.a = 1.0 if sim.stars.has(s.id) else (0.45 if k < sim.stars.size() else 0.25)
+			Tips.attach(ic, Tips.star_card.bind(s.id, color))
+			row.add_child(ic)
+	return row
 
 
 ## 가진 권능으로 갈 수 있는 합성: (재료 Lv) + (짝 Lv) → (결과). 없는 재료는 흐리다.
