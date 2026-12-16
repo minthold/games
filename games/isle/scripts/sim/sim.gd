@@ -328,6 +328,9 @@ var _card_rng := RandomNumberGenerator.new()
 ## 유물(보스·도시를 부수면 3개 가운데 하나, 레벨업 카드로도 가끔)
 var relics: Array[StringName] = []
 var relic_offers := 0
+## 정령 별자리: 고른 노드, 아직 안 고른 단 수
+var stars: Array[StringName] = []
+var star_offers := 0
 var synergies: Array[StringName] = []
 var rule := &""
 var rule_spawn := 1.0
@@ -1875,6 +1878,8 @@ func _gain(value: int) -> void:
 		level += 1
 		xp_next = 5 + level * 5 + level * level / 4
 		pending_levelups += 1
+		if Powers.STAR_LEVELS.has(level) and Powers.STARS.has(spirit_id):
+			star_offers += 1
 	if pending_levelups > 0 and choices.is_empty():
 		_roll_choices()
 		events.append({type = &"levelup"})
@@ -1990,6 +1995,13 @@ func _roll_choices() -> void:
 			choices.append({type = &"relic", id = free[j], offer = true})
 			free.remove_at(j)
 		return
+	if star_offers > 0:
+		var tiers: Array = Powers.STARS.get(spirit_id, [])
+		if stars.size() < tiers.size():
+			for s: Dictionary in tiers[stars.size()]:
+				choices.append({type = &"star", id = s.id})
+			return
+		star_offers = 0
 	var pool: Array[Dictionary] = []
 	if powers.size() < Powers.SLOTS:
 		for id: StringName in Powers.DEFS:
@@ -2086,6 +2098,11 @@ func choose(i: int) -> void:
 					p.focus = p.get("focus", 0) + 1
 		&"rule":
 			_take_rule(c.id)
+		&"star":
+			stars.append(c.id)
+			star_offers -= 1
+			_apply_fx(Powers.star(c.id).fx)
+			events.append({type = &"star", id = c.id})
 		&"relic":
 			_take_relic(c.id)
 			if c.get("offer", false):
@@ -2112,7 +2129,7 @@ func skip() -> bool:
 
 
 func can_skip() -> bool:
-	return not choices.is_empty() and choices[0].type != &"rule"
+	return not choices.is_empty() and not choices[0].type in [&"rule", &"star"]
 
 
 func skip_xp() -> int:
@@ -2153,7 +2170,7 @@ func _take_rule(id: StringName) -> void:
 
 ## 레벨업·유물 카드를 새로 뽑는다(섬 규칙에는 못 씀)
 func reroll() -> bool:
-	if rerolls <= 0 or choices.is_empty() or choices[0].type == &"rule":
+	if rerolls <= 0 or not can_skip():
 		return false
 	rerolls -= 1
 	_roll_choices()
@@ -2171,7 +2188,7 @@ func banish(i: int) -> bool:
 
 
 func can_banish(c: Dictionary) -> bool:
-	return not c.type in [&"rule", &"vigor"]
+	return not c.type in [&"rule", &"vigor", &"star"]
 
 
 ## 뺀 카드를 가리는 열쇠. 유물은 레벨업 카드든 유물 선택이든 같다.

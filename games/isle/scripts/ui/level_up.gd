@@ -11,7 +11,7 @@ signal skipped
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
 	&"element": "깨달음", &"fuse": "합성", &"vigor": "정령의 숨", &"magnet": "끌어당김",
-	&"relic": "유물", &"rule": "섬 규칙", &"hone": "단련", &"mod": "수정", &"focus": "집중",
+	&"relic": "유물", &"rule": "섬 규칙", &"hone": "단련", &"mod": "수정", &"focus": "집중", &"star": "별자리",
 }
 const GOLD := Color("#F2C94C")
 
@@ -100,8 +100,9 @@ func show_choices(sim: Sim) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var offer: bool = not sim.choices.is_empty() and sim.choices[0].get("offer", false)
 	var rule: bool = offer and sim.choices[0].type == &"rule"
-	_title.text = "섬 규칙 고르기" if rule else ("유물 고르기" if offer else "레벨 업")
-	_title.add_theme_color_override(&"font_color", GOLD if offer else Style.IVORY)
+	var star: bool = not sim.choices.is_empty() and sim.choices[0].type == &"star"
+	_title.text = "섬 규칙 고르기" if rule else ("유물 고르기" if offer else ("별자리 %d/%d" % [sim.stars.size() + 1, Powers.STAR_LEVELS.size()] if star else "레벨 업"))
+	_title.add_theme_color_override(&"font_color", GOLD if offer else (Powers.SPIRITS[sim.spirit_id].color if star else Style.IVORY))
 	for i in sim.choices.size():
 		var slot := VBoxContainer.new()
 		slot.add_theme_constant_override(&"separation", 12)
@@ -203,6 +204,13 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			rows = ru.rows.map(func(r: Array) -> Array: return [r[0], r[1], r[2], r[2]])
 			icon = ru.icon
 			color = GOLD
+		&"star":
+			var s := Powers.star(c.id)
+			name = s.name
+			rows = Powers.fx_stats(s.fx)
+			desc = "둘 중 하나만 고릅니다"
+			icon = s.icon
+			color = Powers.SPIRITS[sim.spirit_id].color
 		&"relic":
 			var r: Dictionary = Powers.RELICS[c.id]
 			name = r.name

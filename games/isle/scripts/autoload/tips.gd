@@ -10,6 +10,8 @@ var _owner: Control
 var _theme: Theme
 ## 스크린샷용: 0 이상이면 마우스 대신 이 자리를 가리킨 것으로 본다
 var force_at := Vector2(-1, -1)
+## 키보드·패드로 움직였으면 마우스 대신 포커스 받은 칸의 툴팁을 띄운다
+var _keys := false
 
 
 func _ready() -> void:
@@ -56,15 +58,26 @@ static func recipe_medal(id: StringName, px: float, have: int, lv := 1, relics: 
 	return box
 
 
-static func attach(c: Control, build: Callable) -> void:
+## on_focus: 키보드·패드로 골랐을 때도 띄움(카드처럼 내용이 이미 보이는 칸은 끔)
+static func attach(c: Control, build: Callable, on_focus := false) -> void:
 	c.tooltip_text = ""
 	c.set_meta(&"tip", build)
+	if on_focus:
+		c.set_meta(&"tip_focus", true)
 	if c.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 		c.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		_keys = false
+	elif e is InputEventKey or e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		_keys = true
+
+
 func _process(_delta: float) -> void:
 	var target: Control = null
+	var focused := false
 	if force_at.x >= 0.0:
 		target = _find(get_tree().root, force_at)
 	else:
@@ -74,6 +87,14 @@ func _process(_delta: float) -> void:
 				target = n
 				break
 			n = n.get_parent()
+		if target == null and _keys:
+			n = get_viewport().gui_get_focus_owner()
+			while n is Control:
+				if n.has_meta(&"tip_focus"):
+					target = n
+					focused = true
+					break
+				n = n.get_parent()
 	if target != _owner:
 		_owner = target
 		if is_instance_valid(_panel):
@@ -85,6 +106,9 @@ func _process(_delta: float) -> void:
 	if _panel != null:
 		var vp := get_viewport().get_visible_rect().size
 		var at := (force_at if force_at.x >= 0.0 else get_viewport().get_mouse_position()) + OFFSET
+		if focused:
+			var r := _owner.get_global_rect()
+			at = Vector2(r.end.x + OFFSET.x, r.position.y)
 		var sz := _panel.get_combined_minimum_size()
 		if at.x + sz.x > vp.x:
 			at.x = at.x - sz.x - OFFSET.x * 2.0
@@ -219,6 +243,51 @@ static func power_card(id: StringName, lv: int, extra := "") -> Control:
 		_ref(v, _power_icon(mate, 28), "짝: %s 최대 레벨" % Powers.DEFS[mate].name, Color(Style.IVORY, 0.8))
 	if extra != "":
 		_section(v, extra)
+	return v
+
+
+## 섬의 나무 노드 한 레벨 효과
+static func meta_rows(id: StringName) -> Array:
+	var fx := Meta.fx_for({id: 1})
+	var rows := Powers.fx_stats(fx)
+	if fx.has("reroll"):
+		rows.append([&"count", "+1", "레벨업·유물 카드 다시 뽑기 (R)", "다시 뽑기"])
+	if fx.has("banish"):
+		rows.append([&"blight", "+1", "카드 하나를 이번 판에서 빼기", "빼기"])
+	if fx.has("dash"):
+		rows.append([&"speed", "+1", "대시를 1번 더 모아 둠", "대시"])
+	if fx.has("offer"):
+		rows.append([&"relic", "1개", "판을 시작할 때 유물 하나를 고름", "시작 유물"])
+	return rows
+
+
+static func meta_card(id: StringName, levels: Dictionary) -> Control:
+	var u: Dictionary = Meta.UPGRADES[id]
+	var lv: int = levels.get(id, 0)
+	var v := _box()
+	_head(v, Icon.medal(id, 64, Icon.default_color(u.icon), "", u.icon), u.name, "Lv %d/%d" % [lv, u.max], Style.IVORY)
+	_text(v, u.text)
+	_rows(v, meta_rows(id))
+	var cost := Meta.cost(id, lv)
+	if cost > 0:
+		_text(v, "다음 레벨: 기억 %d" % cost, 22, Color("#C9A8F0"))
+	var req: StringName = u.get("req", &"")
+	if not Meta.is_open(id, levels):
+		_section(v, "먼저 찍을 노드")
+		_ref(v, Icon.medal(req, 36, Icon.default_color(Meta.UPGRADES[req].icon), "", Meta.UPGRADES[req].icon), Meta.UPGRADES[req].name)
+	var other: StringName = u.get("excl", &"")
+	if other != &"":
+		_section(v, "둘 중 하나")
+		_ref(v, Icon.medal(other, 36, Icon.default_color(Meta.UPGRADES[other].icon), "", Meta.UPGRADES[other].icon), Meta.UPGRADES[other].name)
+		_text(v, "바꾸면 쓴 기억을 모두 돌려받습니다", 20, Color(Style.IVORY, 0.7))
+	return v
+
+
+static func star_card(id: StringName, color: Color) -> Control:
+	var s := Powers.star(id)
+	var v := _box()
+	_head(v, Icon.medal(id, 64, color, "", s.icon), s.name, "별자리", color)
+	_rows(v, Powers.fx_stats(s.fx))
 	return v
 
 

@@ -890,3 +890,83 @@ static func look(id: StringName) -> int:
 	if d.is_empty():
 		return 0
 	return int(d.el[0]) + (LOOK_EVO if d.get("evo", false) else 0)
+
+
+## 정령 별자리: 판 안에서 STAR_LEVELS에 닿을 때마다 그 단의 둘 중 하나를 고른다.
+## fx는 유물과 같은 키(Sim._apply_fx)를 쓴다.
+const STAR_LEVELS: Array[int] = [5, 12, 20]
+const STARS := {
+	&"bolt": [
+		[{id = &"bolt_1a", name = "갈래 번개", icon = &"count", fx = {forks = 1}},
+		 {id = &"bolt_1b", name = "번개 발", icon = &"speed", fx = {speed = 0.1, run = 0.1}}],
+		[{id = &"bolt_2a", name = "벼락 비", icon = &"count", fx = {strikes = 1}},
+		 {id = &"bolt_2b", name = "정전기", icon = &"pierce", fx = {bounce = 1}}],
+		[{id = &"bolt_3a", name = "폭풍의 눈", icon = &"dmg", fx = {dmg = 0.25}},
+		 {id = &"bolt_3b", name = "번쩍임", icon = &"cd", fx = {cd = 0.85}}],
+	],
+	&"river": [
+		[{id = &"river_1a", name = "맑은 샘", icon = &"regen", fx = {regen = 1.0}},
+		 {id = &"river_1b", name = "넓은 물길", icon = &"range", fx = {reach = 0.2}}],
+		[{id = &"river_2a", name = "물수제비", icon = &"pierce", fx = {bounce = 1}},
+		 {id = &"river_2b", name = "갈래 물길", icon = &"count", fx = {forks = 1}}],
+		[{id = &"river_3a", name = "큰물", icon = &"dmg", fx = {dmg = 0.25}},
+		 {id = &"river_3b", name = "흐르는 때", icon = &"cd", fx = {cd = 0.85}}],
+	],
+	&"earth": [
+		[{id = &"earth_1a", name = "바위 살갗", icon = &"guard", fx = {taken = 0.85}},
+		 {id = &"earth_1b", name = "깊은 뿌리", icon = &"heart", fx = {hp = 40.0}}],
+		[{id = &"earth_2a", name = "돌비", icon = &"count", fx = {strikes = 1}},
+		 {id = &"earth_2b", name = "산의 무게", icon = &"dmg", fx = {low = 0.4}}],
+		[{id = &"earth_3a", name = "땅울림", icon = &"dmg", fx = {dmg = 0.25}},
+		 {id = &"earth_3b", name = "섬의 심장", icon = &"island", fx = {island = 5, regen = 0.5}}],
+	],
+	&"shade": [
+		[{id = &"shade_1a", name = "깊은 밤", icon = &"fear", fx = {fear = 0.25}},
+		 {id = &"shade_1b", name = "그림자 걸음", icon = &"speed", fx = {rush = 0.4}}],
+		[{id = &"shade_2a", name = "꿰뚫는 어둠", icon = &"pierce", fx = {pierce = 2}},
+		 {id = &"shade_2b", name = "달 조각", icon = &"orb", fx = {orbs = 1}}],
+		[{id = &"shade_3a", name = "악몽", icon = &"dmg", fx = {dmg = 0.25}},
+		 {id = &"shade_3b", name = "긴 그림자", icon = &"cd", fx = {cd = 0.85}}],
+	],
+	&"green": [
+		[{id = &"green_1a", name = "우거짐", icon = &"regen", fx = {regen = 1.0}},
+		 {id = &"green_1b", name = "가시 껍질", icon = &"guard", fx = {taken = 0.88, hp = 20.0}}],
+		[{id = &"green_2a", name = "덩굴 갈래", icon = &"count", fx = {forks = 1}},
+		 {id = &"green_2b", name = "도는 씨앗", icon = &"orb", fx = {orbs = 1}}],
+		[{id = &"green_3a", name = "숲의 분노", icon = &"dmg", fx = {dmg = 0.25}},
+		 {id = &"green_3b", name = "자라는 때", icon = &"cd", fx = {cd = 0.85}}],
+	],
+	&"thunder": [
+		[{id = &"thunder_1a", name = "모이는 사람들", icon = &"villager", fx = {people = 2}},
+		 {id = &"thunder_1b", name = "전사의 함성", icon = &"speed", fx = {rush = 0.4}}],
+		[{id = &"thunder_2a", name = "창 비", icon = &"count", fx = {strikes = 1}},
+		 {id = &"thunder_2b", name = "마을 토템", icon = &"totem", fx = {totems = 1}}],
+		[{id = &"thunder_3a", name = "하늘의 목소리", icon = &"dmg", fx = {dmg = 0.25}},
+		 {id = &"thunder_3b", name = "북소리", icon = &"cd", fx = {cd = 0.85}}],
+	],
+	&"ocean": [
+		[{id = &"ocean_1a", name = "깊은 바다", icon = &"range", fx = {reach = 0.2}},
+		 {id = &"ocean_1b", name = "밀물", icon = &"magnet", fx = {magnet = 2.0}}],
+		[{id = &"ocean_2a", name = "소용돌이", icon = &"orb", fx = {orbs = 1}},
+		 {id = &"ocean_2b", name = "파도 튕김", icon = &"pierce", fx = {bounce = 1}}],
+		[{id = &"ocean_3a", name = "굶주림", icon = &"dmg", fx = {dmg = 0.25}},
+		 {id = &"ocean_3b", name = "조류", icon = &"cd", fx = {cd = 0.85}}],
+	],
+	&"dream": [
+		[{id = &"dream_1a", name = "악몽의 씨앗", icon = &"fear", fx = {fear = 0.25}},
+		 {id = &"dream_1b", name = "꿈의 장막", icon = &"guard", fx = {taken = 0.85}}],
+		[{id = &"dream_2a", name = "꿈 조각", icon = &"pierce", fx = {pierce = 2}},
+		 {id = &"dream_2b", name = "잠의 고리", icon = &"orb", fx = {orbs = 1}}],
+		[{id = &"dream_3a", name = "끝없는 꿈", icon = &"dmg", fx = {dmg = 0.25}},
+		 {id = &"dream_3b", name = "느린 밤", icon = &"cd", fx = {cd = 0.85}}],
+	],
+}
+
+
+static func star(id: StringName) -> Dictionary:
+	for tiers: Array in STARS.values():
+		for pair: Array in tiers:
+			for s: Dictionary in pair:
+				if s.id == id:
+					return s
+	return {}
