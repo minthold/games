@@ -992,3 +992,31 @@ func test_skip_returns_half_xp() -> void:
 	assert_int(sim.level).is_equal(lv)
 	sim.offer_rules()
 	assert_bool(sim.skip()).is_false()
+
+
+func test_bolt_bounces_before_pierce() -> void:
+	var sim := Sim.new(4)
+	sim.enemies.clear()
+	var a := sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(3, 0))
+	var b := sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(3, 4))
+	var ha: float = sim.enemies.hp[a]
+	var hb: float = sim.enemies.hp[b]
+	sim._bolts(1.0, 1, 1, 12.0, true, -1.0, 0, 1)
+	for i in 30:
+		sim._move_projectiles()
+	assert_float(sim.enemies.hp[a]).is_less(ha)
+	assert_float(sim.enemies.hp[b]).is_less(hb)
+
+
+func test_area_power_sparks_with_bounce() -> void:
+	var sim := Sim.new(4)
+	sim.enemies.clear()
+	var far := sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(4, 0))
+	var near := sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(0.5, 0))
+	var h0: float = sim.enemies.hp[far]
+	sim._sparks(sim.pos, 10.0, &"")
+	assert_float(sim.enemies.hp[far]).is_equal(h0)
+	sim.mod_lv[&"bounce"] = 2
+	sim._sparks(sim.pos, 10.0, &"")
+	assert_float(sim.enemies.hp[far]).is_less(h0)
+	assert_int(near).is_greater_equal(0)

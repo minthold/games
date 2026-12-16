@@ -252,6 +252,7 @@ var proj_vel := PackedVector2Array()
 var proj_dmg := PackedFloat32Array()
 var proj_life := PackedFloat32Array()
 var proj_pierce := PackedInt32Array()
+var proj_bounce := PackedInt32Array()
 var proj_last := PackedInt32Array()
 ## 그림용: 원소 번호, 진화·합성이면 Powers.LOOK_EVO를 더한다
 var proj_look := PackedInt32Array()
@@ -1197,7 +1198,7 @@ func _run_powers() -> void:
 		var dmg := Powers.level_value(id, &"dmg", p.lv) * (1.0 + Powers.FOCUS_DMG * focus)
 		var r := Powers.level_value(id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
 		var n := int(Powers.level_value(id, &"n", p.lv))
-		if d.shape in [&"bolt", &"strike", &"orbit"]:
+		if d.shape in [&"bolt", &"strike", &"orbit", &"zone"]:
 			n += mod(&"volley")
 		if d.shape == &"strike":
 			n += relic_strikes
@@ -1212,23 +1213,31 @@ func _run_powers() -> void:
 					_chain(dmg, r * reach_mult, n, hit, f == 0, id)
 			&"burst":
 				_burst(dmg, r, 6.0, Powers.EL_COLORS[d.el[0]])
+				_sparks(pos, dmg, id)
 			&"heal":
 				hp = minf(max_hp, hp + dmg)
 				_burst(dmg * 0.6, r, 3.0, Powers.EL_COLORS[d.el[0]])
 				events.append({type = &"heal", amount = dmg})
+				_sparks(pos, dmg * 0.6, id)
 			&"strike":
 				_strike(id, dmg, r, n, d.range * reach_mult)
 			&"bolt":
-				_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id))
+				_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id), bounces())
 			&"zone":
-				_zone(id, dmg, r, d.life, d.range * reach_mult, d.get("root", 0.0))
+				var taken := PackedInt32Array()
+				for z in n:
+					var at := _zone(id, dmg, r, d.life, d.range * reach_mult, d.get("root", 0.0), taken)
+					_sparks(at, dmg, id)
 			&"aura":
-				_hit_area(pos, r, dmg * p.cd)
+				if _hit_area(pos, r, dmg * p.cd) > 0:
+					_sparks(pos, dmg * p.cd, id)
 			&"orbit":
 				for at in _orbit_at(d, n):
-					_hit_area(at, r, dmg * p.cd)
+					if _hit_area(at, r, dmg * p.cd) > 0:
+						_sparks(at, dmg * p.cd, id)
 			&"pulse":
 				_pulse(dmg, r, d.root)
+				_sparks(pos, dmg, id)
 
 
 ## 사거리 안 가장 가까운 정착지(없으면 빈 사전). 권능이 저절로 정착지도 노린다.
@@ -1299,6 +1308,16 @@ func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void
 			_strike_bounce(at, dmg * Powers.STRIKE_BOUNCE_DMG, bounces(), skip, id)
 
 
+## 범위 권능 튕김: 맞힌 자리에서 번개가 튕김 수만큼 옮겨 간다. 갈래 내기만큼 갈래가 는다.
+func _sparks(from: Vector2, dmg: float, id: StringName) -> void:
+	var jumps := bounces()
+	if jumps <= 0:
+		return
+	var hit := PackedInt32Array()
+	for f in 1 + mod(&"volley"):
+		_strike_bounce(from, dmg * Powers.STRIKE_BOUNCE_DMG, jumps, hit, id)
+
+
 ## 낙하 튕김: 떨어진 자리에서 가까운 적에게 번개가 jumps번 옮겨 간다
 func _strike_bounce(from: Vector2, dmg: float, jumps: int, hit: PackedInt32Array, id: StringName) -> void:
 	var points := PackedVector2Array([from])
@@ -1314,7 +1333,7 @@ func _strike_bounce(from: Vector2, dmg: float, jumps: int, hit: PackedInt32Array
 		events.append({type = &"chain", points = points, id = id})
 
 
-func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0, look := 0) -> void:
+func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0, look := 0, bounce := 0) -> void:
 	var base := facing
 	if aimed:
 		var near := _settlement_near(pos, 10.0)
@@ -1332,6 +1351,7 @@ func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread :
 		proj_dmg.append(dmg)
 		proj_life.append(1.1)
 		proj_pierce.append(pierce)
+		proj_bounce.append(bounce)
 		proj_last.append(-1)
 		proj_look.append(look)
 
@@ -1358,14 +1378,20 @@ func orbit_points() -> Array[Dictionary]:
 	return out
 
 
-func _zone(id: StringName, dps: float, r: float, life: float, reach: float, root_s := 0.0) -> void:
-	var near := _settlement_near(pos, reach)
-	var e := enemies.nearest(pos, reach)
-	var at := enemies.pos[e] if e >= 0 else pos + facing * 3.0
+## taken: 같은 발동의 다른 장판이 고른 적. 장판마다 다른 적 자리에 깔린다.
+func _zone(id: StringName, dps: float, r: float, life: float, reach: float, root_s := 0.0, taken := PackedInt32Array()) -> Vector2:
+	var near := _settlement_near(pos, reach) if taken.is_empty() else {}
+	var e := enemies.nearest(pos, reach, taken)
+	var at := enemies.pos[e] if e >= 0 else pos + facing.rotated(taken.size() * 0.9) * 3.0
+	if e >= 0:
+		taken.append(e)
+	else:
+		taken.append(-1 - taken.size())
 	if not near.is_empty():
 		at = near.pos
 	zones.append({pos = at, r = r, dps = dps, life = life, root = root_s})
 	events.append({type = &"zone", at = at, r = r, life = life, id = id})
+	return at
 
 
 func _pulse(dmg: float, r: float, root_s: float) -> void:
@@ -1571,13 +1597,16 @@ func _shock(r: float, dmg: float, push: float, root_s: float) -> void:
 			_damage_settlement(s, _power_dmg(dmg, s.pos))
 
 
-func _hit_area(at: Vector2, r: float, dmg: float) -> void:
+## 맞힌 적 수를 돌려준다
+func _hit_area(at: Vector2, r: float, dmg: float) -> int:
 	var d := _power_dmg(dmg, at)
-	for e in enemies.query_circle(at, r):
+	var hits := enemies.query_circle(at, r)
+	for e in hits:
 		enemies.damage(e, d)
 	for s in settlements:
 		if s.pos.distance_to(at) < r + 1.0:
 			_damage_settlement(s, d)
+	return hits.size()
 
 
 func _tick_zones(dt: float) -> void:
@@ -1605,7 +1634,13 @@ func _move_projectiles() -> void:
 		if e >= 0 and e != proj_last[i]:
 			enemies.damage(e, _power_dmg(proj_dmg[i], p))
 			proj_last[i] = e
-			proj_pierce[i] -= 1
+			var to := enemies.nearest(p, Powers.BOLT_BOUNCE_R, PackedInt32Array([e])) if proj_bounce[i] > 0 else -1
+			if to >= 0:
+				proj_bounce[i] -= 1
+				proj_vel[i] = (enemies.pos[to] - p).normalized() * proj_vel[i].length()
+				proj_life[i] = maxf(proj_life[i], 0.6)
+			else:
+				proj_pierce[i] -= 1
 		for s in settlements:
 			if s.pos.distance_squared_to(p) < 1.4:
 				_damage_settlement(s, _power_dmg(proj_dmg[i], p))
@@ -1618,6 +1653,7 @@ func _move_projectiles() -> void:
 			proj_dmg[i] = proj_dmg[last]
 			proj_life[i] = proj_life[last]
 			proj_pierce[i] = proj_pierce[last]
+			proj_bounce[i] = proj_bounce[last]
 			proj_last[i] = proj_last[last]
 			proj_look[i] = proj_look[last]
 			proj_pos.resize(last)
@@ -1625,6 +1661,7 @@ func _move_projectiles() -> void:
 			proj_dmg.resize(last)
 			proj_life.resize(last)
 			proj_pierce.resize(last)
+			proj_bounce.resize(last)
 			proj_last.resize(last)
 			proj_look.resize(last)
 		else:

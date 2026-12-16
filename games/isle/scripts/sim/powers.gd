@@ -13,6 +13,7 @@ const LOOK_EVO := 16
 ## 낙하 권능이 튕길 때 피해 비율과 거리
 const STRIKE_BOUNCE_DMG := 0.5
 const STRIKE_BOUNCE_R := 6.0
+const BOLT_BOUNCE_R := 7.0
 ## 유물: 대시 뒤 피해가 오르는 시간, 처치 폭발 반경·피해
 const RUSH_TIME := 3.0
 ## 원소 결정: 내재 권능을 다 깨운 뒤 주워 담으면 원소마다 오르는 기본 능력(El 순서)
@@ -471,8 +472,8 @@ const DEFS := {
 ## 수정자 카드: 권능 전체의 모양을 바꾼다. shapes가 있으면 그 모양 권능을 가졌을 때만 나온다.
 const MODS := {
 	&"haste": {name = "서두름", icon = &"cd", max = 5, rows = [[&"cd", "-8%", "모든 권능 재사용 시간 -8%", "전체 재사용"]]},
-	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike", &"orbit", &"chain"], rows = [[&"count", "+1", "발사·낙하·회전 개수, 연쇄 갈래 +1", "발사체"]]},
-	&"bounce": {name = "더 튕기기", icon = &"pierce", max = 3, shapes = [&"chain", &"strike"], rows = [[&"count", "+1", "연쇄 권능 튕김 +1", "튕김"], [&"area", "+1", "낙하 권능: 떨어진 자리에서 번개가 튐", "낙하 튕김"]]},
+	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike", &"orbit", &"chain", &"zone"], rows = [[&"count", "+1", "발사·낙하·회전·장판 개수 +1", "발사체"], [&"count", "+1", "연쇄 갈래 +1", "갈래"], [&"area", "+1", "튀는 번개 갈래 +1", "번개 갈래"]]},
+	&"bounce": {name = "더 튕기기", icon = &"pierce", max = 3, rows = [[&"count", "+1", "연쇄 권능 튕김 +1", "튕김"], [&"pierce", "+1", "발사체가 맞힌 뒤 다음 적으로 꺾임. 다 쓰면 관통", "발사체 튕김"], [&"area", "+1", "낙하·범위 권능: 맞힌 자리에서 번개가 튐", "번개 튕김"]]},
 	&"swell": {name = "넓게 퍼짐", icon = &"area", max = 4, rows = [[&"area", "+15%", "모든 권능 범위 +15%"]]},
 	&"far": {name = "멀리 닿음", icon = &"range", max = 3, rows = [[&"range", "+15%", "모든 권능 사거리 +15%"]]},
 	&"pierce": {name = "꿰뚫기", icon = &"pierce", max = 3, shapes = [&"bolt"], rows = [[&"pierce", "+1", "발사체가 적 하나를 더 뚫음"]]},
