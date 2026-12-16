@@ -1,7 +1,7 @@
 extends ScreenBase
 ## 성장: 판마다 모은 「기억」으로 영구 강화를 산다(Meta.UPGRADES).
 
-const CARD := Vector2(270, 270)
+const CARD := Vector2(240, 270)
 const GEM := Color("#C9A8F0")
 
 var _world: IslandView
@@ -26,7 +26,7 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	col.add_child(center)
 	_grid = GridContainer.new()
-	_grid.columns = 6
+	_grid.columns = 7
 	_grid.add_theme_constant_override(&"h_separation", 18)
 	_grid.add_theme_constant_override(&"v_separation", 18)
 	center.add_child(_grid)
@@ -84,7 +84,9 @@ func _card(id: StringName) -> Button:
 	var fx := Meta.fx_for({id: 1})
 	var rows := Powers.fx_stats(fx)
 	if fx.has("reroll"):
-		rows.append([&"count", "+1", "레벨업 카드 다시 뽑기 (R)", "다시 뽑기"])
+		rows.append([&"count", "+1", "레벨업·유물 카드 다시 뽑기 (R)", "다시 뽑기"])
+	if fx.has("banish"):
+		rows.append([&"blight", "+1", "카드 하나를 이번 판에서 빼기", "빼기"])
 	if fx.has("dash"):
 		rows.append([&"speed", "+1", "대시를 1번 더 모아 둠", "대시"])
 	if fx.has("offer"):

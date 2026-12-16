@@ -5,6 +5,7 @@ extends Control
 
 signal picked(i: int)
 signal rerolled
+signal banished(i: int)
 
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
@@ -16,19 +17,25 @@ const GOLD := Color("#F2C94C")
 var _row: HBoxContainer
 var _title: Label
 var _buttons: Array[Button] = []
+var _slots: Array[Control] = []
 var _reroll: Button
+var _hide: Button
+var _peek: Button
+var _shade: ColorRect
+var _col: VBoxContainer
 
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color(Style.SEA.darkened(0.4), 0.7)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
+	_shade = ColorRect.new()
+	_shade.color = Color(Style.SEA.darkened(0.4), 0.7)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_shade)
 	var col := VBoxContainer.new()
+	_col = col
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override(&"separation", 48)
+	col.add_theme_constant_override(&"separation", 40)
 	add_child(col)
 	_title = _text("", Style.HEADLINE, Style.IVORY)
 	col.add_child(_title)
@@ -36,30 +43,76 @@ func _init() -> void:
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_row.add_theme_constant_override(&"separation", Style.GAP)
 	col.add_child(_row)
-	_reroll = Button.new()
-	_reroll.custom_minimum_size = Vector2(420, Style.BUTTON_H)
-	_reroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_reroll.add_theme_font_override(&"font", Style.bold())
-	_reroll.add_theme_font_size_override(&"font_size", Style.BODY - 4)
-	_reroll.pressed.connect(func() -> void:
+	var bottom := HBoxContainer.new()
+	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom.add_theme_constant_override(&"separation", Style.GAP)
+	col.add_child(bottom)
+	_reroll = _small("R  다시 뽑기", func() -> void:
 		Sfx.play(&"click")
 		rerolled.emit())
-	col.add_child(_reroll)
+	bottom.add_child(_reroll)
+	_hide = _small("H  카드 숨기기", _set_peek.bind(true))
+	bottom.add_child(_hide)
+	_peek = _small("H  카드 보기", _set_peek.bind(false))
+	_peek.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_peek.position.y -= 60
+	_peek.visible = false
+	add_child(_peek)
+
+
+func _small(text: String, on_pressed: Callable, h := 56) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(280, h)
+	b.add_theme_font_override(&"font", Style.bold())
+	b.add_theme_font_size_override(&"font_size", Style.BODY - 4)
+	b.pressed.connect(on_pressed)
+	return b
+
+
+## 카드를 잠깐 숨겨 뒤의 판과 HUD 권능(툴팁 포함)을 본다
+func _set_peek(on: bool) -> void:
+	Sfx.play(&"click")
+	_shade.visible = not on
+	_col.visible = not on
+	_peek.visible = on
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+	if on:
+		_peek.grab_focus.call_deferred()
+	elif not _buttons.is_empty():
+		_buttons[0].grab_focus.call_deferred()
 
 
 func show_choices(sim: Sim) -> void:
-	for b in _buttons:
-		b.queue_free()
+	for s in _slots:
+		s.queue_free()
+	_slots.clear()
 	_buttons.clear()
+	_shade.visible = true
+	_col.visible = true
+	_peek.visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	var offer: bool = not sim.choices.is_empty() and sim.choices[0].get("offer", false)
 	var rule: bool = offer and sim.choices[0].type == &"rule"
 	_title.text = "섬 규칙 고르기" if rule else ("유물 고르기" if offer else "레벨 업")
 	_title.add_theme_color_override(&"font_color", GOLD if offer else Style.IVORY)
 	for i in sim.choices.size():
+		var slot := VBoxContainer.new()
+		slot.add_theme_constant_override(&"separation", 12)
 		var b := _card(sim, sim.choices[i], i)
-		_row.add_child(b)
+		slot.add_child(b)
+		if sim.banishes > 0 and sim.can_banish(sim.choices[i]):
+			var x := _small("빼기 ×%d" % sim.banishes, func() -> void:
+				Sfx.play(&"click", 0.8, 0.7)
+				banished.emit(i), 44)
+			x.custom_minimum_size.x = 0
+			x.add_theme_font_size_override(&"font_size", Style.BODY - 8)
+			x.tooltip_text = "이 카드를 이번 판에서 빼고 새로 뽑습니다"
+			slot.add_child(x)
+		_row.add_child(slot)
+		_slots.append(slot)
 		_buttons.append(b)
-	_reroll.visible = sim.rerolls > 0 and not offer
+	_reroll.visible = sim.rerolls > 0 and not rule
 	_reroll.text = "R  다시 뽑기 ×%d" % sim.rerolls
 	visible = true
 	if not _buttons.is_empty():
@@ -218,21 +271,48 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	if c.type in [&"power", &"upgrade"]:
 		for rc: Dictionary in Powers.recipes_with(c.id):
 			var mate: StringName = rc.b if rc.a == c.id else rc.a
-			var l := _text("%s → %s\n짝: %s" % [rc.kind, Powers.DEFS[rc.to].name, Powers.DEFS[mate].name], 24, Color("#F2C94C"))
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			v.add_child(l)
+			v.add_child(_recipe(rc.kind, mate, sim.power_level(mate) > 0, rc.to))
 	if c.type == &"relic":
 		for k in Powers.synergies_with(c.id):
 			var s: Dictionary = Powers.SYNERGIES[k]
 			var mate: StringName = s.b if s.a == c.id else s.a
-			var have := sim.relics.has(mate)
-			var l := _text(("조합 완성: %s\n%s" % [s.name, s.text]) if have else ("조합 %s\n짝: %s" % [s.name, Powers.RELICS[mate].name]), 24, GOLD if have else Color(GOLD, 0.7))
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			v.add_child(l)
+			v.add_child(_recipe("조합", mate, sim.relics.has(mate), &"", s.name))
 	var hint := _hint(sim, els)
 	if hint:
 		v.add_child(hint)
 	return b
+
+
+## 짝 아이콘 + 결과 아이콘 한 줄: [진화] (짝) → (결과). 짝이 없으면 짝 아이콘이 흐리다.
+func _recipe(kind: String, mate: StringName, have: bool, to: StringName, to_name := "") -> Control:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override(&"separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(_text(kind, 24, GOLD))
+	h.add_child(_text("+", 26, Color(Style.IVORY, 0.7)))
+	var m := _medal(mate)
+	m.modulate.a = 1.0 if have else 0.45
+	h.add_child(m)
+	h.add_child(_text("→", 26, Color(Style.IVORY, 0.7)))
+	if to != &"":
+		h.add_child(_medal(to))
+		to_name = Powers.DEFS[to].name
+	var l := _text(to_name, 22, Style.IVORY if have else Color(Style.IVORY, 0.7))
+	l.custom_minimum_size.x = 0
+	h.add_child(l)
+	return h
+
+
+func _medal(id: StringName) -> Control:
+	var ic: Icon
+	if Powers.DEFS.has(id):
+		var el: int = Powers.DEFS[id].el[0]
+		ic = Icon.medal(id, 52, Powers.EL_COLORS[el], "", el)
+	else:
+		ic = Icon.medal(id, 52, GOLD, "", Powers.RELICS[id].icon)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return ic
 
 
 ## 원소 카드: 다음 내재 권능 단계를 여는지, 얼마나 남는지
@@ -290,6 +370,12 @@ func _text(t: String, size: int, color: Color) -> Label:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not visible or not key or not key.pressed or key.echo:
+		return
+	if key.keycode == KEY_H:
+		get_viewport().set_input_as_handled()
+		_set_peek(_col.visible)
+		return
+	if not _col.visible:
 		return
 	if key.keycode == KEY_R and _reroll.visible:
 		get_viewport().set_input_as_handled()

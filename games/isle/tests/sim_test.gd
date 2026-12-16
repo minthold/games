@@ -923,3 +923,57 @@ func test_new_spirits() -> void:
 	assert_float(d.veil).is_greater(0.0)
 	var o := Sim.new(7, &"ocean")
 	assert_bool(o.near_sea(Vector2(Island.HALF - 1.0, 0.0), 3.0)).is_true()
+
+
+func test_banish_removes_card_for_run() -> void:
+	var sim := Sim.new(4, &"bolt", 1500, false, {&"banish": 2, &"reroll": 1})
+	assert_int(sim.banishes).is_equal(2)
+	sim.pending_levelups = 1
+	sim._roll_choices()
+	var i := 0
+	while not sim.can_banish(sim.choices[i]):
+		i += 1
+	var key := Sim.ban_key(sim.choices[i])
+	assert_bool(sim.banish(i)).is_true()
+	assert_int(sim.banishes).is_equal(1)
+	for k in 30:
+		sim._roll_choices()
+		for c in sim.choices:
+			assert_str(Sim.ban_key(c)).is_not_equal(key)
+
+
+func test_reroll_and_banish_on_relic_offer() -> void:
+	var sim := Sim.new(4, &"bolt", 1500, false, {&"banish": 1, &"reroll": 1})
+	sim._offer_relic()
+	var gone: StringName = sim.choices[0].id
+	assert_bool(sim.banish(0)).is_true()
+	assert_bool(sim._free_relics().has(gone)).is_false()
+	assert_bool(sim.choices[0].get("offer", false)).is_true()
+	assert_bool(sim.reroll()).is_true()
+	assert_bool(sim.choices[0].get("offer", false)).is_true()
+	sim.offer_rules()
+	assert_bool(sim.banish(0)).is_false()
+
+
+func test_endless_night_continues_and_ramps() -> void:
+	var sim := Sim.new(6)
+	sim.fear = Sim.FEAR_PER_STAGE * 3.0
+	sim.step(Vector2.ZERO)
+	while sim.pending_levelups > 0:
+		sim.choose(0)
+	assert_str(String(sim.result)).is_equal("fear")
+	sim.go_endless()
+	assert_bool(sim.endless).is_true()
+	assert_str(String(sim.result)).is_equal("")
+	for k in 60:
+		sim.hp = sim.max_hp
+		sim.step(Vector2.ZERO)
+		while sim.pending_levelups > 0:
+			sim.choose(0)
+	assert_str(String(sim.result)).is_equal("")
+	sim.t = sim.endless_from + 120.0
+	assert_float(sim.night_mult(Sim.NIGHT_HP)).is_equal_approx(1.4, 0.001)
+	assert_bool(sim.won()).is_true()
+	assert_int(Meta.run_stats(sim).fear_wins).is_equal(1)
+	var parts := sim.score_parts()
+	assert_str(parts[-2][0]).is_equal("끝없는 밤(초)")
