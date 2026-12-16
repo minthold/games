@@ -23,6 +23,7 @@ func _ready() -> void:
 static func recipe_medal(id: StringName, px: float, have: int, lv := 1, relics: Array[StringName] = []) -> Control:
 	var box := Control.new()
 	box.custom_minimum_size = Vector2(px, px)
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
 	var ic: Icon
 	if Powers.DEFS.has(id):
 		var el: int = Powers.DEFS[id].el[0]
