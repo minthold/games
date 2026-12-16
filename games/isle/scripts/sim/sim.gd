@@ -91,9 +91,11 @@ const SETTLE_GAP := 4.0
 const REGEN := 0.6
 ## 보스가 나오는 때(초). 기획서 5.3
 const BOSS_TIMES: Array[float] = [300.0, 600.0, 900.0]
-const NIGHT_RATE := 0.12
-const NIGHT_HP := 0.2
-const NIGHT_BOSS_EVERY := 180.0
+## 끝없는 밤: 1분마다 곱으로 쌓인다(5분이면 체력 약 6.4배)
+const NIGHT_RATE := 0.25
+const NIGHT_HP := 0.45
+const NIGHT_DMG := 0.3
+const NIGHT_BOSS_EVERY := 120.0
 const BOSS_NAMES: Array[String] = ["개척단장", "총독", "정복 함대 제독"]
 ## 1분마다 금빛 엘리트. 잡으면 보물상자(홀수 번째는 유물, 짝수 번째는 회복 + 빛 구슬)
 const ELITE_EVERY := 60.0
@@ -583,7 +585,7 @@ func _take_contact() -> void:
 	hp = minf(max_hp, hp + (REGEN + innate_regen + regen_relic + (SACRED_REGEN if holy else 0.0)) * TICK)
 	if enemies.contact_dps <= 0.0 or dash_t > 0.0 or veil > 0.0:
 		return
-	var dps: float = minf(enemies.contact_dps, 22.0) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0) * taken_relic
+	var dps: float = minf(enemies.contact_dps, 22.0) * night_mult(NIGHT_DMG) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0) * taken_relic
 	if holy:
 		dps *= spirit.get("sacred_guard", 1.0)
 	dps *= 1.0 - EARTH_GUARD * stand / EARTH_STAND_MAX
@@ -631,7 +633,7 @@ func _chaser_kind(minute: float) -> EnemySim.Kind:
 
 ## 끝없는 밤이 이어진 분마다 더해지는 배율
 func night_mult(per_minute: float) -> float:
-	return 1.0 + per_minute * (t - endless_from) / 60.0 if endless else 1.0
+	return pow(1.0 + per_minute, (t - endless_from) / 60.0) if endless else 1.0
 
 
 func go_endless() -> void:
