@@ -616,6 +616,10 @@ func test_fusion_merges_two_maxed_powers_and_frees_slot() -> void:
 	assert_int(sim.power_level(&"leaf_storm")).is_equal(0)
 	assert_int(sim.powers.size()).is_equal(before - 1)
 	assert_int(sim.fused).is_equal(1)
+	for k in 60:
+		sim._roll_choices()
+		for c: Dictionary in sim.choices:
+			assert_bool(c.type == &"power" and c.id in [&"hail", &"leaf_storm"]).is_false()
 
 
 func test_orbit_hits_enemies_on_its_ring() -> void:

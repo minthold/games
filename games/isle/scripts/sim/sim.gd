@@ -1969,6 +1969,17 @@ func _recount_sacred() -> void:
 
 
 ## 레벨업 카드 3장(기획서 2.4): 새 권능 · 권능 강화 · 존재 놓기 · 깨달음 · 회복
+## 진화·합성 재료로 쓰여 결과 권능이 된 권능은 다시 나오지 않는다
+func _spent(id: StringName) -> bool:
+	for evo: Dictionary in Powers.EVOS:
+		if evo.a == id and power_level(evo.to) > 0:
+			return true
+	for fu: Dictionary in Powers.FUSIONS:
+		if (fu.a == id or fu.b == id) and power_level(fu.to) > 0:
+			return true
+	return false
+
+
 func _roll_choices() -> void:
 	choices.clear()
 	var free := _free_relics()
@@ -1984,7 +1995,7 @@ func _roll_choices() -> void:
 	if powers.size() < Powers.SLOTS:
 		for id: StringName in Powers.DEFS:
 			var d: Dictionary = Powers.DEFS[id]
-			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id) and not locked.has(id) and not banished.has(ban_key({type = &"power", id = id})):
+			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id) and not locked.has(id) and not _spent(id) and not banished.has(ban_key({type = &"power", id = id})):
 				pool.append({type = &"power", id = id, weight = 6 if d.spirit == spirit_id else 1})
 	for p in powers:
 		if p.lv < Powers.MAX_LEVEL:
