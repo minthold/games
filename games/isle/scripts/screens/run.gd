@@ -107,6 +107,9 @@ func _warp() -> void:
 			sim.pending_levelups += 1
 			sim._roll_choices()
 			sim.events.append({type = &"levelup"})
+		if OS.get_cmdline_user_args().has("fast"):
+			hud.cycle_speed()
+			hud.cycle_speed()
 		if OS.get_cmdline_user_args().has("hud=compact"):
 			hud.cycle_mode()
 		if OS.get_cmdline_user_args().has("pause"):
@@ -132,7 +135,7 @@ func _warp() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(view) or not view.is_inside_tree() or _pause:
 		return
-	_acc += minf(delta, 0.1)
+	_acc += minf(delta, 0.1) * hud.speed()
 	var move := Game.move_input() + _drag_vector()
 	if Input.is_action_just_pressed(&"dash"):
 		sim.dash()

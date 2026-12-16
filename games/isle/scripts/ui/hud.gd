@@ -6,6 +6,9 @@ extends Control
 signal pause_pressed
 
 const MODE_NAMES: Array[String] = ["전체", "간단히", "숨김"]
+## F: 게임 속도. 틱을 더 돌릴 뿐이라 결과는 1배와 같다.
+const SPEEDS: Array[float] = [1.0, 1.5, 2.0, 3.0]
+static var speed_i := 0
 const CHIP_W := 150
 const MARGIN := Vector2(36, 32)
 const FEAR_COLOR := Color("#B9B4E6")
@@ -52,6 +55,7 @@ var _innate_panel: Control
 var _bottom_left: Control
 var _minimap: Minimap
 var _mode_btn: Button
+var _speed_btn: Button
 var _toast: Label
 var _boss: VBoxContainer
 var _boss_bar: ProgressBar
@@ -286,6 +290,9 @@ func _build_corner() -> void:
 	_mode_btn.pressed.connect(cycle_mode)
 	var pause := _small_button("Esc", Vector2(x, MARGIN.y + 62), "Esc: 멈춤")
 	pause.pressed.connect(func() -> void: pause_pressed.emit())
+	_speed_btn = _small_button("", Vector2(x, MARGIN.y + 124), "F: 게임 속도")
+	_speed_btn.pressed.connect(cycle_speed)
+	_speed_btn.text = "×%s" % _speed_text()
 
 
 func _build_bottom() -> void:
@@ -354,6 +361,21 @@ func cycle_mode() -> void:
 	toast("화면 표시: %s (Tab)" % MODE_NAMES[mode], Color(Style.IVORY, 0.85))
 
 
+func speed() -> float:
+	return SPEEDS[speed_i]
+
+
+func cycle_speed() -> void:
+	speed_i = (speed_i + 1) % SPEEDS.size()
+	_speed_btn.text = "×%s" % _speed_text()
+	Sfx.play(&"click")
+	toast("게임 속도 ×%s (F)" % _speed_text(), Color(Style.IVORY, 0.85))
+
+
+func _speed_text() -> String:
+	return ("%.1f" % speed()).trim_suffix(".0")
+
+
 func _apply_mode() -> void:
 	var compact := mode != 2
 	var full := mode == 0
@@ -372,6 +394,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.keycode == KEY_TAB or key.keycode == KEY_BACKSLASH:
 		get_viewport().set_input_as_handled()
 		cycle_mode()
+	elif key.keycode == KEY_F:
+		get_viewport().set_input_as_handled()
+		cycle_speed()
 
 
 ## 권능·원소·유물이 바뀔 때(레벨업 뒤) 다시 만든다.
