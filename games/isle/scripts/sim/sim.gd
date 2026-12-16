@@ -1602,7 +1602,7 @@ func _hit_area(at: Vector2, r: float, dmg: float) -> int:
 	for e in hits:
 		enemies.damage(e, d)
 	for s in settlements:
-		if s.pos.distance_to(at) < r + 1.0:
+		if s.pos.distance_to(at) < r + 1.0 and s.hp > 0.0:
 			_damage_settlement(s, d)
 			n += 1
 	return n
