@@ -747,9 +747,10 @@ func test_volley_forks_chain() -> void:
 	var sim := Sim.new(3)
 	sim.powers.clear()
 	sim._add_power(&"bolt_chain")
-	for k in 12:
-		sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2.from_angle(TAU * k / 12.0) * 3.0)
 	for v in [0, 2]:
+		sim.enemies.clear()
+		for k in 12:
+			sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2.from_angle(TAU * k / 12.0) * 3.0)
 		sim.mod_lv[&"volley"] = v
 		sim.events.clear()
 		sim.powers[0].cd = 0.0
