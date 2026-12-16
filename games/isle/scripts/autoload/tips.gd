@@ -58,9 +58,12 @@ static func recipe_medal(id: StringName, px: float, have: int, lv := 1, relics: 
 	return box
 
 
-static func attach(c: Control, build: Callable) -> void:
+## on_focus: 키보드·패드로 골랐을 때도 띄움(카드처럼 내용이 이미 보이는 칸은 끔)
+static func attach(c: Control, build: Callable, on_focus := false) -> void:
 	c.tooltip_text = ""
 	c.set_meta(&"tip", build)
+	if on_focus:
+		c.set_meta(&"tip_focus", true)
 	if c.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 		c.mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -87,7 +90,7 @@ func _process(_delta: float) -> void:
 		if target == null and _keys:
 			n = get_viewport().gui_get_focus_owner()
 			while n is Control:
-				if n.has_meta(&"tip"):
+				if n.has_meta(&"tip_focus"):
 					target = n
 					focused = true
 					break

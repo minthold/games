@@ -84,7 +84,7 @@ func _node(id: StringName, levels: Dictionary) -> void:
 	b.add_theme_stylebox_override(&"hover", Style.flat(Color(color.darkened(0.3), 0.7), int(NODE / 2)))
 	b.add_theme_stylebox_override(&"pressed", Style.flat(Color(color, 0.8), int(NODE / 2)))
 	b.add_theme_stylebox_override(&"focus", Style.flat(Color(0, 0, 0, 0), int(NODE / 2), Style.IVORY, 3))
-	Tips.attach(b, Tips.meta_card.bind(id, levels))
+	Tips.attach(b, Tips.meta_card.bind(id, levels), true)
 	b.pressed.connect(func() -> void:
 		if Game.buy(id):
 			Sfx.play(&"chime", 1.0, 1.0 + lv * 0.1)
