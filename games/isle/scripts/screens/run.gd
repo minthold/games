@@ -471,12 +471,22 @@ func _toggle_pause() -> void:
 	var resume := _menu(menu, Art.ICON_NEXT, "이어 하기", _toggle_pause, 480, 104)
 	resume.theme_type_variation = &"AccentButton"
 	_menu(menu, Art.ICON_HELP, "하는 법", func() -> void: _pause.add_child(Guide.new("닫기")), 480, 96)
-	_menu(menu, Art.ICON_RETRY, "다시 시작", Game.goto.bind(&"run"), 480, 96)
-	_menu(menu, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 480, 96)
-	_menu(menu, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 480, 96)
+	if sim.endless:
+		_menu(menu, Art.ICON_HOME, "여기서 끝내기", _end_night, 480, 96)
+	else:
+		_menu(menu, Art.ICON_RETRY, "다시 시작", Game.goto.bind(&"run"), 480, 96)
+		_menu(menu, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 480, 96)
+		_menu(menu, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 480, 96)
 	_build_panel(body)
 	resume.grab_focus.call_deferred()
 	Sfx.play(&"click")
+
+
+## 끝없는 밤은 이긴 판이라, 나갈 때도 끝 화면을 거쳐 기록과 기억을 남긴다
+func _end_night() -> void:
+	_toggle_pause()
+	sim.result = sim.endless_won
+	_show_end()
 
 
 func _build_panel(parent: Control) -> void:
