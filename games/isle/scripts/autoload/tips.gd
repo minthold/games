@@ -18,7 +18,7 @@ func _ready() -> void:
 	_theme = Style.make_theme()
 
 
-## 진화·합성·조합 재료 메달. 가진 것은 밝게 초록 체크, 없는 것은 흐리게 빈 고리.
+## 합성·조합 재료 메달. 가진 것은 밝게 초록 체크, 없는 것은 흐리게 빈 고리.
 ## have: 1 있음, 0 없음, -1 표시 안 함(결과). 올리면 권능·유물 툴팁.
 static func recipe_medal(id: StringName, px: float, have: int, lv := 1, relics: Array[StringName] = []) -> Control:
 	var box := Control.new()
@@ -187,7 +187,7 @@ static func _power_icon(id: StringName, px: float) -> Icon:
 
 static func power_card(id: StringName, lv: int, extra := "") -> Control:
 	var d: Dictionary = Powers.DEFS[id]
-	var kind := "합성" if d.get("fused", false) else ("진화" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능"))
+	var kind := "합성" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능")
 	var v := _box()
 	var color := Color("#F2C94C") if d.get("evo", false) else (Powers.EL_COLORS[d.el[0]] as Color).lightened(0.3)
 	_head(v, _power_icon(id, 64), d.name, "Lv %d/%d · %s" % [lv, Powers.MAX_LEVEL, kind], color)
@@ -199,27 +199,24 @@ static func power_card(id: StringName, lv: int, extra := "") -> Control:
 			_section(v, "다음 레벨")
 			_rows(v, next)
 	var made := false
-	for e: Dictionary in Powers.EVOS + Powers.FUSIONS:
+	for e: Dictionary in Powers.FUSIONS:
 		if e.to != id:
 			continue
 		if not made:
 			_section(v, "재료")
 			made = true
 		_ref(v, _power_icon(e.a, 36), Powers.DEFS[e.a].name + " 최대 레벨")
-		_ref(v, _power_icon(e.b, 36), Powers.DEFS[e.b].name + (" 최대 레벨" if e in Powers.FUSIONS else ""))
+		_ref(v, _power_icon(e.b, 36), Powers.DEFS[e.b].name + " 최대 레벨")
 	var into := false
-	for e: Dictionary in Powers.EVOS + Powers.FUSIONS:
+	for e: Dictionary in Powers.FUSIONS:
 		if e.a != id and e.b != id:
 			continue
 		if not into:
-			_section(v, "진화·합성")
+			_section(v, "합성")
 			into = true
 		var mate: StringName = e.b if e.a == id else e.a
-		var fused: bool = e in Powers.FUSIONS
-		var self_max: bool = fused or e.a == id
-		var mate_max: bool = fused or e.a == mate
-		_ref(v, _power_icon(e.to, 36), "%s → %s%s" % ["합성" if fused else "진화", Powers.DEFS[e.to].name, " (이 권능 최대 레벨)" if self_max else ""], Color("#F2C94C"))
-		_ref(v, _power_icon(mate, 28), "짝: %s%s" % [Powers.DEFS[mate].name, " 최대 레벨" if mate_max else " (레벨 상관없음)"], Color(Style.IVORY, 0.8))
+		_ref(v, _power_icon(e.to, 36), "합성 → %s (이 권능 최대 레벨)" % Powers.DEFS[e.to].name, Color("#F2C94C"))
+		_ref(v, _power_icon(mate, 28), "짝: %s 최대 레벨" % Powers.DEFS[mate].name, Color(Style.IVORY, 0.8))
 	if extra != "":
 		_section(v, extra)
 	return v

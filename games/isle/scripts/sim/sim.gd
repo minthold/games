@@ -254,7 +254,7 @@ var proj_life := PackedFloat32Array()
 var proj_pierce := PackedInt32Array()
 var proj_bounce := PackedInt32Array()
 var proj_last := PackedInt32Array()
-## 그림용: 원소 번호, 진화·합성이면 Powers.LOOK_EVO를 더한다
+## 그림용: 원소 번호, 합성 권능이면 Powers.LOOK_EVO를 더한다
 var proj_look := PackedInt32Array()
 
 ## 장판: {pos, r, dps, life}
@@ -309,7 +309,6 @@ var skip_explore := 0
 ## 공포 카드 덮음(판마다 섞어 겹치지 않게 뽑는다)
 var _fear_deck: Array[StringName] = []
 var vacuum := 0.0
-var evolved := 0
 var fused := 0
 ## 레벨업·유물 카드 다시 뽑기, 카드 빼기(영구 강화). 뺀 카드는 이번 판에 다시 안 나온다.
 var rerolls := 0
@@ -1969,11 +1968,8 @@ func _recount_sacred() -> void:
 
 
 ## 레벨업 카드 3장(기획서 2.4): 새 권능 · 권능 강화 · 존재 놓기 · 깨달음 · 회복
-## 진화·합성 재료로 쓰여 결과 권능이 된 권능은 다시 나오지 않는다
+## 합성 재료로 쓰여 결과 권능이 된 권능은 다시 나오지 않는다
 func _spent(id: StringName) -> bool:
-	for evo: Dictionary in Powers.EVOS:
-		if evo.a == id and power_level(evo.to) > 0:
-			return true
 	for fu: Dictionary in Powers.FUSIONS:
 		if (fu.a == id or fu.b == id) and power_level(fu.to) > 0:
 			return true
@@ -2000,9 +1996,6 @@ func _roll_choices() -> void:
 	for p in powers:
 		if p.lv < Powers.MAX_LEVEL:
 			pool.append({type = &"upgrade", id = p.id, weight = 3})
-	for evo: Dictionary in Powers.EVOS:
-		if power_level(evo.a) >= Powers.MAX_LEVEL and power_level(evo.b) > 0:
-			pool.append({type = &"evolve", id = evo.to, from = evo.a, weight = 8})
 	for fu: Dictionary in Powers.FUSIONS:
 		if power_level(fu.a) >= Powers.MAX_LEVEL and power_level(fu.b) >= Powers.MAX_LEVEL:
 			pool.append({type = &"fuse", id = fu.to, from = fu.a, with = fu.b, weight = 10})
@@ -2021,7 +2014,7 @@ func _roll_choices() -> void:
 		pool.append({type = &"focus", id = focusable[rng.randi() % focusable.size()].id, weight = 2})
 	pool.append({type = &"vigor", weight = 1})
 	pool.append({type = &"magnet", weight = 1})
-	var growth := pool.any(func(c: Dictionary) -> bool: return c.type in [&"power", &"upgrade", &"evolve", &"fuse"])
+	var growth := pool.any(func(c: Dictionary) -> bool: return c.type in [&"power", &"upgrade", &"fuse"])
 	pool.append({type = &"hone", weight = 1 if growth else 4})
 	if not free.is_empty():
 		pool.append({type = &"relic", id = free[rng.randi() % free.size()], weight = 1 if growth else 5})
@@ -2055,16 +2048,6 @@ func choose(i: int) -> void:
 			totems.append(pos)
 			events.append({type = &"totem", at = pos})
 			_recount_sacred()
-		&"evolve":
-			for p in powers:
-				if p.id == c.from:
-					p.id = c.id
-					p.lv = 1
-					p.cd = 0.3
-			evolved += 1
-			seen[c.id] = true
-			_recount_elements()
-			events.append({type = &"evolve", id = c.id})
 		&"fuse":
 			for p in powers:
 				if p.id == c.from:
@@ -2291,7 +2274,6 @@ func score_parts() -> Array[Array]:
 		["엘리트 처치", elite_kills, elite_kills * 150],
 		["공포 단계", fear_stage, fear_stage * 300],
 		["살린 섬사람", alive(), alive() * 60],
-		["진화", evolved, evolved * 200],
 		["합성", fused, fused * 300],
 		["유물", relics.size(), relics.size() * 100],
 		["남은 섬 체력", maxi(island_hp, 0), maxi(island_hp, 0) * 50],

@@ -251,8 +251,8 @@ func _on_event(e: Dictionary) -> void:
 			Sfx.play(&"chime", 0.8, 0.9)
 		&"build_halt":
 			hud.toast("건설 취소: %s" % Island.LAND_NAMES[e.land], Color("#B9B4E6"))
-		&"evolve", &"fuse":
-			hud.toast("%s: %s" % ["진화" if e.type == &"evolve" else "합성", Powers.DEFS[e.id].name], Color("#F2C94C"))
+		&"fuse":
+			hud.toast("합성: %s" % Powers.DEFS[e.id].name, Color("#F2C94C"))
 			hud.refresh_powers()
 			Sfx.play(&"chime", 1.0, 1.5)
 		&"shard":
@@ -541,7 +541,7 @@ func _build_panel(parent: Control) -> void:
 		_label(info, "아직 없음", 28, Color(Style.IVORY, 0.5))
 	var lines := _recipe_rows()
 	if not lines.is_empty():
-		info.add_child(_section("진화 · 합성"))
+		info.add_child(_section("합성"))
 		for line: Control in lines.slice(0, 4):
 			info.add_child(line)
 	info.add_child(_section("유물 · 원소"))
@@ -572,7 +572,7 @@ func _build_panel(parent: Control) -> void:
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
-## 가진 권능으로 갈 수 있는 진화·합성: (재료 Lv) + (짝 Lv) → (결과). 없는 재료는 흐리다.
+## 가진 권능으로 갈 수 있는 합성: (재료 Lv) + (짝 Lv) → (결과). 없는 재료는 흐리다.
 func _recipe_rows() -> Array[Control]:
 	var out: Array[Control] = []
 	var seen := {}

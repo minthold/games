@@ -33,7 +33,7 @@ var _arrows: Array[Dictionary] = []
 var _villages := {}
 const KIND_COLORS: Array[Color] = [Color("#C8443A"), Color("#8A6A44"), Color("#7A3B5E"), Color("#E0B04A"), Color("#F2C94C"), Color("#D9763A"), Color("#9AA3AD"), Color("#3E6B3A"), Color("#FF9A3A")]
 const GOLD := Color("#F2C94C")
-## 진화·합성 권능의 덧빛: 같은 원소라도 한눈에 달라 보이게 금빛 테와 큰 마법진을 더한다
+## 합성 권능의 덧빛: 같은 원소라도 한눈에 달라 보이게 금빛 테와 큰 마법진을 더한다
 const EVO_GLOW := Color("#FFE9A8")
 ## 구슬 단계별 색(HDR로 빛남)과 크기
 const ORB_COLORS: Array[Color] = [Color(0.35, 1.3, 1.6), Color(0.45, 1.8, 0.45), Color(2.0, 1.5, 0.3), Color(1.9, 0.45, 1.6)]
@@ -814,7 +814,7 @@ func _on_event(e: Dictionary) -> void:
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#9BD46A"), 10, 0.18, 2.5, 0.7)
 		&"sacred":
 			_add_sacred(e.region)
-		&"evolve", &"fuse":
+		&"fuse":
 			world.shake(0.5)
 			_ring(sim.pos, 7.0, Color("#F2C94C"))
 			fx.burst(Vector3(sim.pos.x, 1.2, sim.pos.y), Color("#F2C94C"), 40, 0.35, 6.0, 0.9)
@@ -984,7 +984,7 @@ func _is_evo(id: StringName) -> bool:
 	return Powers.DEFS.get(id, {}).get("evo", false)
 
 
-## 진화 낙하: 금빛 빛기둥과 땅에 크게 도는 마법진
+## 합성 권능 낙하: 금빛 빛기둥과 땅에 크게 도는 마법진
 func _evo_mark(at: Vector2, r: float, color: Color) -> void:
 	_beam(at, EVO_GLOW, r * 1.2, 0.45)
 	var p := Vector3(at.x, 0.13, at.y)

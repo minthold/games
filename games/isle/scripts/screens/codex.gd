@@ -1,8 +1,8 @@
 extends ScreenBase
-## 도감: 권능·진화·합성·유물. 얻어 본 것은 밝게, 아직이면 흐리게, 잠긴 것은 여는 조건을 보여 준다.
+## 도감: 권능·합성·유물. 얻어 본 것은 밝게, 아직이면 흐리게, 잠긴 것은 여는 조건을 보여 준다.
 
 const TILE := Vector2(160, 132)
-const TABS: Array[String] = ["공용 권능", "정령 권능", "진화·합성", "유물"]
+const TABS: Array[String] = ["공용 권능", "정령 권능", "합성", "유물"]
 
 var _world: IslandView
 var _grid: GridContainer

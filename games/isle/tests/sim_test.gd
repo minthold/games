@@ -280,15 +280,16 @@ func test_river_wetland_totem_is_sacred() -> void:
 	fail("습지 지역이 없음")
 
 
-func test_evolution_replaces_maxed_power() -> void:
+func test_spirit_fusion_consumes_both() -> void:
 	var sim := Sim.new(1)
-	sim.powers[0].lv = Powers.MAX_LEVEL
 	sim._add_power(&"storm_herald")
+	for p in sim.powers:
+		p.lv = Powers.MAX_LEVEL
 	var found := false
 	for k in 30:
 		sim._roll_choices()
 		for i in sim.choices.size():
-			if sim.choices[i].type == &"evolve":
+			if sim.choices[i].type == &"fuse":
 				sim.pending_levelups = 1
 				sim.choose(i)
 				found = true
@@ -298,7 +299,8 @@ func test_evolution_replaces_maxed_power() -> void:
 	assert_bool(found).is_true()
 	assert_int(sim.power_level(&"sky_wrath")).is_equal(1)
 	assert_int(sim.power_level(&"bolt_chain")).is_equal(0)
-	assert_int(sim.evolved).is_equal(1)
+	assert_int(sim.power_level(&"storm_herald")).is_equal(0)
+	assert_int(sim.fused).is_equal(1)
 
 
 func test_power_data_is_complete() -> void:
@@ -313,12 +315,12 @@ func test_power_data_is_complete() -> void:
 			assert_bool(d.has(k)).override_failure_message("%s.%s" % [id, k]).is_true()
 		assert_str(Powers.describe(id, Powers.MAX_LEVEL)).is_not_empty()
 	var into := {}
-	for evo: Dictionary in Powers.EVOS:
-		assert_bool(Powers.DEFS[evo.to].get("evo", false)).is_true()
-		assert_bool(Powers.DEFS[evo.a].get("evo", false)).is_false()
-		assert_bool(Powers.DEFS[evo.b].get("evo", false)).is_false()
-		into[evo.to] = true
-	assert_int(into.size()).is_equal(Powers.EVOS.size())
+	for fu: Dictionary in Powers.FUSIONS:
+		assert_bool(Powers.DEFS[fu.to].get("evo", false)).is_true()
+		assert_bool(Powers.DEFS[fu.a].get("evo", false)).is_false()
+		assert_bool(Powers.DEFS[fu.b].get("evo", false)).is_false()
+		into[fu.to] = true
+	assert_int(into.size()).is_equal(Powers.FUSIONS.size())
 
 
 func test_common_evolution_runs() -> void:
@@ -326,13 +328,13 @@ func test_common_evolution_runs() -> void:
 	sim._add_power(&"vine_lash")
 	sim._add_power(&"beast_charge")
 	for p in sim.powers:
-		if p.id == &"vine_lash":
+		if p.id in [&"vine_lash", &"beast_charge"]:
 			p.lv = Powers.MAX_LEVEL
 	var found := false
 	for k in 40:
 		sim._roll_choices()
 		for i in sim.choices.size():
-			if sim.choices[i].type == &"evolve" and sim.choices[i].id == &"jungle_hunt":
+			if sim.choices[i].type == &"fuse" and sim.choices[i].id == &"jungle_hunt":
 				sim.pending_levelups = 1
 				sim.choose(i)
 				found = true

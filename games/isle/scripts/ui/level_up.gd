@@ -10,7 +10,7 @@ signal skipped
 
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
-	&"element": "깨달음", &"evolve": "진화", &"fuse": "합성", &"vigor": "정령의 숨", &"magnet": "끌어당김",
+	&"element": "깨달음", &"fuse": "합성", &"vigor": "정령의 숨", &"magnet": "끌어당김",
 	&"relic": "유물", &"rule": "섬 규칙", &"hone": "단련", &"mod": "수정", &"focus": "집중",
 }
 const GOLD := Color("#F2C94C")
@@ -154,12 +154,6 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			tip = Powers.describe(c.id, lv + 1)
 			icon = d.el[0]
 			color = Powers.EL_COLORS[d.el[0]]
-		&"evolve":
-			var d: Dictionary = Powers.DEFS[c.id]
-			name = d.name
-			desc = "%s → %s\n%s" % [Powers.DEFS[c.from].name, d.name, Powers.describe(c.id, 1)]
-			rows = Powers.stats(c.id, 1)
-			els = d.el
 		&"fuse":
 			var d: Dictionary = Powers.DEFS[c.id]
 			name = d.name
@@ -225,7 +219,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = tip if tip != "" else desc
 	match c.type:
-		&"power", &"evolve", &"fuse":
+		&"power", &"fuse":
 			Tips.attach(b, Tips.power_card.bind(c.id, 1))
 		&"upgrade":
 			Tips.attach(b, Tips.power_card.bind(c.id, sim.power_level(c.id) + 1))
@@ -291,7 +285,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	return b
 
 
-## 짝 아이콘 + 결과 아이콘 한 줄: [진화] (짝) → (결과). 짝이 없으면 짝 아이콘이 흐리다.
+## 짝 아이콘 + 결과 아이콘 한 줄: [합성] (짝) → (결과). 짝이 없으면 짝 아이콘이 흐리다.
 func _recipe(kind: String, mate: Control, have: bool, to: StringName, to_name := "") -> Control:
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER

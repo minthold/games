@@ -85,10 +85,10 @@ func _init(sim_in: Sim) -> void:
 	_apply_mode()
 
 
-## 권능 칸 툴팁: 설명, 수치 한 줄에 하나, 다음 레벨 변화, 진화·합성 조건
+## 권능 칸 툴팁: 설명, 수치 한 줄에 하나, 다음 레벨 변화, 합성 조건
 static func power_tip(id: StringName, lv: int) -> String:
 	var d: Dictionary = Powers.DEFS[id]
-	var kind := "합성" if d.get("fused", false) else ("진화" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능"))
+	var kind := "합성" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능")
 	var lines: Array[String] = ["%s  Lv %d/%d · %s" % [d.name, lv, Powers.MAX_LEVEL, kind], Powers.describe(id, lv), ""]
 	for row: Array in Powers.stats(id, lv):
 		lines.append("%s  %s" % [row[2] if row.size() > 2 else Icon.TIPS.get(row[0], ""), row[1]])
@@ -102,9 +102,6 @@ static func power_tip(id: StringName, lv: int) -> String:
 			lines.append("다음 레벨")
 			lines.append_array(next)
 	var recipes: Array[String] = []
-	for e: Dictionary in Powers.EVOS:
-		if e.a == id or e.b == id:
-			recipes.append("진화 → %s: %s 최대 레벨 + %s" % [Powers.DEFS[e.to].name, Powers.DEFS[e.a].name, Powers.DEFS[e.b].name])
 	for f: Dictionary in Powers.FUSIONS:
 		if f.a == id or f.b == id:
 			recipes.append("합성 → %s: %s + %s 둘 다 최대 레벨" % [Powers.DEFS[f.to].name, Powers.DEFS[f.a].name, Powers.DEFS[f.b].name])

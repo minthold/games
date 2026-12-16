@@ -62,7 +62,7 @@ const UNLOCKS := {
 	&"tide_crash": {stat = &"best_time", need = 600, text = "한 판에 10분 버티기"},
 	&"sky_pillar": {stat = &"wins", need = 1, text = "1번 이기기"},
 	&"ash_cloud": {stat = &"fear_wins", need = 1, text = "공포 3단계로 1번 이기기"},
-	&"twin_totem": {stat = &"evolved", need = 1, text = "진화 1번"},
+	&"twin_totem": {stat = &"fused", need = 3, text = "합성 모두 3번"},
 	&"prism": {stat = &"fused", need = 1, text = "합성 1번"},
 	&"spirit_drum": {stat = &"kills", need = 5000, text = "침략자 모두 5000 쓰러뜨리기"},
 }
@@ -76,7 +76,7 @@ static func run_stats(sim: Sim) -> Dictionary:
 	return {
 		runs = 1, wins = 1 if won else 0, fear_wins = 1 if &"fear" in [sim.result, sim.endless_won] else 0,
 		boss = sim.boss_kills, elites = sim.elite_kills, kills = sim.kills,
-		evolved = sim.evolved, fused = sim.fused, best_time = int(sim.t),
+		fused = sim.fused, best_time = int(sim.t),
 	}
 
 

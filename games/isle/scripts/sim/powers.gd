@@ -393,7 +393,7 @@ const DEFS := {
 		cd = 0.5, dmg = 34.0, r = 3.4, n = 0, n_lv = 0, r_lv = 0.35,
 		desc = "가시 돋친 물결이 몸 둘레를 휘감아 적이 크게 다칩니다",
 	},
-	# ── 진화(EVOS로만 나옴) ──
+	# ── 정령 권능 합성 결과(FUSIONS로만 나옴) ──
 	&"maelstrom": {
 		name = "큰 소용돌이", spirit = &"", shape = &"bolt", el = [El.WATER, El.WATER, El.AIR], evo = true,
 		cd = 0.5, dmg = 22.0, r = 0.8, n = 3, n_lv = 1, pierce = 99, speed = 17.0, aimed = true,
@@ -574,8 +574,8 @@ static func relic_tip(id: StringName, owned: Array[StringName] = []) -> String:
 	return "\n".join(lines)
 
 
-## 진화: a가 최대 레벨이고 짝 b를 가지면 레벨업 카드에 나온다. a 자리를 to가 차지한다.
-const EVOS: Array[Dictionary] = [
+## 합성: a와 b가 둘 다 최대 레벨이면 레벨업 카드에 나온다. a 자리를 to가 차지하고 b 자리는 빈다.
+const FUSIONS: Array[Dictionary] = [
 	{a = &"bolt_chain", b = &"storm_herald", to = &"sky_wrath"},
 	{a = &"river_surge", b = &"river_bend", to = &"great_flood"},
 	{a = &"stone_fist", b = &"mountain_wall", to = &"landslide"},
@@ -590,10 +590,6 @@ const EVOS: Array[Dictionary] = [
 	{a = &"quake", b = &"stone_rain", to = &"rift"},
 	{a = &"moon_dread", b = &"howl", to = &"night_terror"},
 	{a = &"vine_lash", b = &"beast_charge", to = &"jungle_hunt"},
-]
-
-## 합성: a와 b가 둘 다 최대 레벨이면 레벨업 카드에 나온다. a 자리를 to가 차지하고 b 자리는 빈다.
-const FUSIONS: Array[Dictionary] = [
 	{a = &"ember_ring", b = &"firefly_ring", to = &"sun_wheel"},
 	{a = &"moon_halo", b = &"moon_shards", to = &"eclipse"},
 	{a = &"hail", b = &"leaf_storm", to = &"tempest"},
@@ -879,19 +875,16 @@ static func describe(id: StringName, lv: int) -> String:
 	return text % int(level_value(id, &"n", lv)) if text.contains("%d") else text
 
 
-## id가 재료인 진화·합성: [{kind, to, a, b}]
+## id가 재료인 합성: [{kind, to, a, b}]
 static func recipes_with(id: StringName) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for e: Dictionary in EVOS:
-		if e.a == id or e.b == id:
-			out.append({kind = "진화", to = e.to, a = e.a, b = e.b, both_max = false})
 	for f: Dictionary in FUSIONS:
 		if f.a == id or f.b == id:
 			out.append({kind = "합성", to = f.to, a = f.a, b = f.b, both_max = true})
 	return out
 
 
-## 그림용 번호: 첫 원소, 진화·합성 권능이면 LOOK_EVO를 더한다
+## 그림용 번호: 첫 원소, 합성 권능이면 LOOK_EVO를 더한다
 static func look(id: StringName) -> int:
 	var d: Dictionary = DEFS.get(id, {})
 	if d.is_empty():
