@@ -148,7 +148,7 @@ func _process(delta: float) -> void:
 			_acc = 0.0
 			break
 	var events := sim.events.duplicate()
-	view.draw(clampf(_acc / Sim.TICK, 0.0, 1.0), delta)
+	view.draw(clampf(_acc / Sim.TICK, 0.0, 1.0), delta * hud.speed())
 	for e in events:
 		_on_event(e)
 
