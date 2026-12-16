@@ -1969,7 +1969,7 @@ func _roll_choices() -> void:
 		var fits: bool = not m.has("shapes") or (m.shapes as Array).any(func(s: StringName) -> bool: return shapes.has(s))
 		if mod(id) < m.max and fits:
 			pool.append({type = &"mod", id = id, weight = 2})
-	var focusable := powers.filter(func(p: Dictionary) -> bool: return p.get("focus", 0) < Powers.FOCUS_MAX)
+	var focusable := powers.filter(func(p: Dictionary) -> bool: return p.get("focus", 0) < Powers.FOCUS_MAX and not banished.has(ban_key({type = &"focus", id = p.id})))
 	if not focusable.is_empty():
 		pool.append({type = &"focus", id = focusable[rng.randi() % focusable.size()].id, weight = 2})
 	pool.append({type = &"vigor", weight = 1})
