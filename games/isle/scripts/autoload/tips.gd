@@ -18,6 +18,44 @@ func _ready() -> void:
 	_theme = Style.make_theme()
 
 
+## 합성·조합 재료 메달. 가진 것은 밝게 초록 체크, 없는 것은 흐리게 빈 고리.
+## have: 1 있음, 0 없음, -1 표시 안 함(결과). 올리면 권능·유물 툴팁.
+static func recipe_medal(id: StringName, px: float, have: int, lv := 1, relics: Array[StringName] = []) -> Control:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(px, px)
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	var ic: Icon
+	if Powers.DEFS.has(id):
+		var el: int = Powers.DEFS[id].el[0]
+		ic = Icon.medal(id, px, Powers.EL_COLORS[el], "", el)
+		attach(box, power_card.bind(id, maxi(lv, 1)))
+	else:
+		ic = Icon.medal(id, px, Color("#F2C94C"), "", Powers.RELICS[id].icon)
+		attach(box, relic_card.bind(id, relics))
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if have == 0:
+		ic.modulate = Color(0.55, 0.55, 0.6, 0.55)
+	box.add_child(ic)
+	if have < 0:
+		return box
+	var r := px * 0.2
+	var badge := Control.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.position = Vector2(px - r * 1.6, px - r * 1.6)
+	badge.custom_minimum_size = Vector2(r * 2.0, r * 2.0)
+	badge.draw.connect(func() -> void:
+		var o := Vector2(r, r)
+		if have > 0:
+			badge.draw_circle(o, r, Color("#3FA34D"))
+			badge.draw_arc(o, r, 0, TAU, 20, Color.WHITE, 1.5, true)
+			badge.draw_polyline(PackedVector2Array([o + Vector2(-r * 0.5, 0), o + Vector2(-r * 0.1, r * 0.4), o + Vector2(r * 0.55, -r * 0.4)]), Color.WHITE, 2.5, true)
+		else:
+			badge.draw_circle(o, r, Color(0.1, 0.12, 0.16, 0.9))
+			badge.draw_arc(o, r * 0.8, 0, TAU, 20, Color(1, 1, 1, 0.6), 1.5, true))
+	box.add_child(badge)
+	return box
+
+
 static func attach(c: Control, build: Callable) -> void:
 	c.tooltip_text = ""
 	c.set_meta(&"tip", build)
@@ -149,7 +187,7 @@ static func _power_icon(id: StringName, px: float) -> Icon:
 
 static func power_card(id: StringName, lv: int, extra := "") -> Control:
 	var d: Dictionary = Powers.DEFS[id]
-	var kind := "합성" if d.get("fused", false) else ("진화" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능"))
+	var kind := "합성" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능")
 	var v := _box()
 	var color := Color("#F2C94C") if d.get("evo", false) else (Powers.EL_COLORS[d.el[0]] as Color).lightened(0.3)
 	_head(v, _power_icon(id, 64), d.name, "Lv %d/%d · %s" % [lv, Powers.MAX_LEVEL, kind], color)
@@ -161,27 +199,24 @@ static func power_card(id: StringName, lv: int, extra := "") -> Control:
 			_section(v, "다음 레벨")
 			_rows(v, next)
 	var made := false
-	for e: Dictionary in Powers.EVOS + Powers.FUSIONS:
+	for e: Dictionary in Powers.FUSIONS:
 		if e.to != id:
 			continue
 		if not made:
 			_section(v, "재료")
 			made = true
 		_ref(v, _power_icon(e.a, 36), Powers.DEFS[e.a].name + " 최대 레벨")
-		_ref(v, _power_icon(e.b, 36), Powers.DEFS[e.b].name + (" 최대 레벨" if e in Powers.FUSIONS else ""))
+		_ref(v, _power_icon(e.b, 36), Powers.DEFS[e.b].name + " 최대 레벨")
 	var into := false
-	for e: Dictionary in Powers.EVOS + Powers.FUSIONS:
+	for e: Dictionary in Powers.FUSIONS:
 		if e.a != id and e.b != id:
 			continue
 		if not into:
-			_section(v, "진화·합성")
+			_section(v, "합성")
 			into = true
 		var mate: StringName = e.b if e.a == id else e.a
-		var fused: bool = e in Powers.FUSIONS
-		var self_max: bool = fused or e.a == id
-		var mate_max: bool = fused or e.a == mate
-		_ref(v, _power_icon(e.to, 36), "%s → %s%s" % ["합성" if fused else "진화", Powers.DEFS[e.to].name, " (이 권능 최대 레벨)" if self_max else ""], Color("#F2C94C"))
-		_ref(v, _power_icon(mate, 28), "짝: %s%s" % [Powers.DEFS[mate].name, " 최대 레벨" if mate_max else " (레벨 상관없음)"], Color(Style.IVORY, 0.8))
+		_ref(v, _power_icon(e.to, 36), "합성 → %s (이 권능 최대 레벨)" % Powers.DEFS[e.to].name, Color("#F2C94C"))
+		_ref(v, _power_icon(mate, 28), "짝: %s 최대 레벨" % Powers.DEFS[mate].name, Color(Style.IVORY, 0.8))
 	if extra != "":
 		_section(v, extra)
 	return v

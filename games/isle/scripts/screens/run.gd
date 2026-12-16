@@ -54,6 +54,9 @@ func _ready() -> void:
 	levelup.rerolled.connect(func() -> void:
 		if sim.reroll():
 			levelup.show_choices(sim))
+	levelup.skipped.connect(func() -> void:
+		if sim.skip():
+			_after_choice())
 	levelup.banished.connect(func(i: int) -> void:
 		if sim.banish(i):
 			levelup.show_choices(sim))
@@ -107,6 +110,9 @@ func _warp() -> void:
 			sim.pending_levelups += 1
 			sim._roll_choices()
 			sim.events.append({type = &"levelup"})
+		if OS.get_cmdline_user_args().has("fast"):
+			hud.cycle_speed()
+			hud.cycle_speed()
 		if OS.get_cmdline_user_args().has("hud=compact"):
 			hud.cycle_mode()
 		if OS.get_cmdline_user_args().has("pause"):
@@ -132,7 +138,7 @@ func _warp() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(view) or not view.is_inside_tree() or _pause:
 		return
-	_acc += minf(delta, 0.1)
+	_acc += minf(delta, 0.1) * hud.speed()
 	var move := Game.move_input() + _drag_vector()
 	if Input.is_action_just_pressed(&"dash"):
 		sim.dash()
@@ -145,7 +151,7 @@ func _process(delta: float) -> void:
 			_acc = 0.0
 			break
 	var events := sim.events.duplicate()
-	view.draw(clampf(_acc / Sim.TICK, 0.0, 1.0), delta)
+	view.draw(clampf(_acc / Sim.TICK, 0.0, 1.0), delta * hud.speed())
 	for e in events:
 		_on_event(e)
 
@@ -245,8 +251,8 @@ func _on_event(e: Dictionary) -> void:
 			Sfx.play(&"chime", 0.8, 0.9)
 		&"build_halt":
 			hud.toast("건설 취소: %s" % Island.LAND_NAMES[e.land], Color("#B9B4E6"))
-		&"evolve", &"fuse":
-			hud.toast("%s: %s" % ["진화" if e.type == &"evolve" else "합성", Powers.DEFS[e.id].name], Color("#F2C94C"))
+		&"fuse":
+			hud.toast("합성: %s" % Powers.DEFS[e.id].name, Color("#F2C94C"))
 			hud.refresh_powers()
 			Sfx.play(&"chime", 1.0, 1.5)
 		&"shard":
@@ -280,6 +286,10 @@ func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
 
 func _on_pick(i: int) -> void:
 	sim.choose(i)
+	_after_choice()
+
+
+func _after_choice() -> void:
 	hud.refresh_powers()
 	if sim.pending_levelups > 0 and not OS.get_cmdline_user_args().has("autopick"):
 		levelup.show_choices(sim)
@@ -531,7 +541,7 @@ func _build_panel(parent: Control) -> void:
 		_label(info, "아직 없음", 28, Color(Style.IVORY, 0.5))
 	var lines := _recipe_rows()
 	if not lines.is_empty():
-		info.add_child(_section("진화 · 합성"))
+		info.add_child(_section("합성"))
 		for line: Control in lines.slice(0, 4):
 			info.add_child(line)
 	info.add_child(_section("유물 · 원소"))
@@ -562,7 +572,7 @@ func _build_panel(parent: Control) -> void:
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
-## 가진 권능으로 갈 수 있는 진화·합성: (재료 Lv) + (짝 Lv) → (결과). 없는 재료는 흐리다.
+## 가진 권능으로 갈 수 있는 합성: (재료 Lv) + (짝 Lv) → (결과). 없는 재료는 흐리다.
 func _recipe_rows() -> Array[Control]:
 	var out: Array[Control] = []
 	var seen := {}
@@ -585,11 +595,9 @@ func _recipe_rows() -> Array[Control]:
 
 
 func _recipe_part(parent: Control, id: StringName, text: String) -> void:
-	var el: int = Powers.DEFS[id].el[0]
-	var ic := Icon.medal(id, 44, Powers.EL_COLORS[el], "", el)
-	ic.modulate.a = 1.0 if sim.power_level(id) > 0 or Powers.DEFS[id].get("evo", false) else 0.45
-	Tips.attach(ic, Tips.power_card.bind(id, maxi(sim.power_level(id), 1)))
-	parent.add_child(ic)
+	var lv := sim.power_level(id)
+	var have := -1 if Powers.DEFS[id].get("evo", false) else (1 if lv > 0 else 0)
+	parent.add_child(Tips.recipe_medal(id, 44, have, lv))
 	_label(parent, text, 22, Color(Style.IVORY, 0.85))
 
 

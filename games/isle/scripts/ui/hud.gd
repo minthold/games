@@ -6,6 +6,9 @@ extends Control
 signal pause_pressed
 
 const MODE_NAMES: Array[String] = ["전체", "간단히", "숨김"]
+## F: 게임 속도. 틱을 더 돌릴 뿐이라 결과는 1배와 같다.
+const SPEEDS: Array[float] = [1.0, 1.5, 2.0, 3.0]
+static var speed_i := 0
 const CHIP_W := 150
 const MARGIN := Vector2(36, 32)
 const FEAR_COLOR := Color("#B9B4E6")
@@ -43,6 +46,7 @@ var _dash_icon: Icon
 var _dash_n: Label
 var _style: ProgressBar
 var _slots: HBoxContainer
+var _cd_rings: Array[Control] = []
 var _relics: HBoxContainer
 var _elements: HBoxContainer
 var _innate: VBoxContainer
@@ -52,6 +56,7 @@ var _innate_panel: Control
 var _bottom_left: Control
 var _minimap: Minimap
 var _mode_btn: Button
+var _speed_btn: Button
 var _toast: Label
 var _boss: VBoxContainer
 var _boss_bar: ProgressBar
@@ -81,10 +86,10 @@ func _init(sim_in: Sim) -> void:
 	_apply_mode()
 
 
-## 권능 칸 툴팁: 설명, 수치 한 줄에 하나, 다음 레벨 변화, 진화·합성 조건
+## 권능 칸 툴팁: 설명, 수치 한 줄에 하나, 다음 레벨 변화, 합성 조건
 static func power_tip(id: StringName, lv: int) -> String:
 	var d: Dictionary = Powers.DEFS[id]
-	var kind := "합성" if d.get("fused", false) else ("진화" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능"))
+	var kind := "합성" if d.get("evo", false) else ("정령 권능" if d.spirit != &"" else "공용 권능")
 	var lines: Array[String] = ["%s  Lv %d/%d · %s" % [d.name, lv, Powers.MAX_LEVEL, kind], Powers.describe(id, lv), ""]
 	for row: Array in Powers.stats(id, lv):
 		lines.append("%s  %s" % [row[2] if row.size() > 2 else Icon.TIPS.get(row[0], ""), row[1]])
@@ -98,9 +103,6 @@ static func power_tip(id: StringName, lv: int) -> String:
 			lines.append("다음 레벨")
 			lines.append_array(next)
 	var recipes: Array[String] = []
-	for e: Dictionary in Powers.EVOS:
-		if e.a == id or e.b == id:
-			recipes.append("진화 → %s: %s 최대 레벨 + %s" % [Powers.DEFS[e.to].name, Powers.DEFS[e.a].name, Powers.DEFS[e.b].name])
 	for f: Dictionary in Powers.FUSIONS:
 		if f.a == id or f.b == id:
 			recipes.append("합성 → %s: %s + %s 둘 다 최대 레벨" % [Powers.DEFS[f.to].name, Powers.DEFS[f.a].name, Powers.DEFS[f.b].name])
@@ -286,6 +288,9 @@ func _build_corner() -> void:
 	_mode_btn.pressed.connect(cycle_mode)
 	var pause := _small_button("Esc", Vector2(x, MARGIN.y + 62), "Esc: 멈춤")
 	pause.pressed.connect(func() -> void: pause_pressed.emit())
+	_speed_btn = _small_button("", Vector2(x, MARGIN.y + 124), "F: 게임 속도")
+	_speed_btn.pressed.connect(cycle_speed)
+	_speed_btn.text = "×%s" % _speed_text()
 
 
 func _build_bottom() -> void:
@@ -354,6 +359,21 @@ func cycle_mode() -> void:
 	toast("화면 표시: %s (Tab)" % MODE_NAMES[mode], Color(Style.IVORY, 0.85))
 
 
+func speed() -> float:
+	return SPEEDS[speed_i]
+
+
+func cycle_speed() -> void:
+	speed_i = (speed_i + 1) % SPEEDS.size()
+	_speed_btn.text = "×%s" % _speed_text()
+	Sfx.play(&"click")
+	toast("게임 속도 ×%s (F)" % _speed_text(), Color(Style.IVORY, 0.85))
+
+
+func _speed_text() -> String:
+	return ("%.1f" % speed()).trim_suffix(".0")
+
+
 func _apply_mode() -> void:
 	var compact := mode != 2
 	var full := mode == 0
@@ -372,12 +392,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.keycode == KEY_TAB or key.keycode == KEY_BACKSLASH:
 		get_viewport().set_input_as_handled()
 		cycle_mode()
+	elif key.keycode == KEY_F:
+		get_viewport().set_input_as_handled()
+		cycle_speed()
 
 
 ## 권능·원소·유물이 바뀔 때(레벨업 뒤) 다시 만든다.
 func refresh_powers() -> void:
 	for c in _slots.get_children():
 		c.queue_free()
+	_cd_rings.clear()
 	for i in Powers.SLOTS:
 		var box := PanelContainer.new()
 		box.custom_minimum_size = Vector2(84, 84)
@@ -392,15 +416,22 @@ func refresh_powers() -> void:
 			var d: Dictionary = Powers.DEFS[p.id]
 			var el: int = d.el[0]
 			var border := Color("#F2C94C") if d.get("evo", false) else Powers.EL_COLORS[el]
-			box.add_theme_stylebox_override(&"panel", Style.box(Color(Powers.EL_COLORS[el].darkened(0.6), 0.8), 14, border, 3))
+			box.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
 			Tips.attach(box, Tips.power_card.bind(p.id, p.lv))
-			var ic := Icon.medal(p.id, 48, border, "", el)
+			var ic := Icon.medal(p.id, 60, border, "", el)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			v.add_child(ic)
+			ic.add_child(_cd_ring(i))
 			v.add_child(_label("●".repeat(p.lv) + "○".repeat(Powers.MAX_LEVEL - p.lv), 14, Powers.EL_COLORS[el].lightened(0.2)))
 		else:
-			box.add_theme_stylebox_override(&"panel", Style.box(Color(0, 0, 0, 0.25), 14, Color(1, 1, 1, 0.15), 2))
+			box.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+			var hole := Panel.new()
+			hole.custom_minimum_size = Vector2(60, 60)
+			hole.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hole.add_theme_stylebox_override(&"panel", Style.flat(Color(0, 0, 0, 0.25), 30))
+			v.add_child(hole)
 			box.tooltip_text = "빈 칸: 레벨 업에서 새 권능을 고르면 채워집니다"
 		_slots.add_child(box)
 	for c in _relics.get_children():
@@ -410,8 +441,8 @@ func refresh_powers() -> void:
 		var chip := PanelContainer.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
 		Tips.attach(chip, Tips.relic_card.bind(id, sim.relics.duplicate()))
-		chip.add_theme_stylebox_override(&"panel", Style.box(Color(Style.SEA, 0.8), 12, Color("#F2C94C"), 2))
-		var ic := Icon.medal(id, 40, Color("#F2C94C"), "", r.icon)
+		chip.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+		var ic := Icon.medal(id, 44, Color("#F2C94C"), "", r.icon)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.add_child(ic)
 		_relics.add_child(chip)
@@ -476,7 +507,35 @@ func toast(text: String, color := Style.IVORY) -> void:
 	_toast_tw.tween_property(_toast, "modulate:a", 0.0, 0.4)
 
 
+## 권능 재사용 시간: 남은 만큼 메달을 어둡게 덮고 시계 방향으로 걷힌다. 남은 초도 적는다.
+func _cd_ring(i: int) -> Control:
+	var ring := Control.new()
+	ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.draw.connect(func() -> void:
+		if i >= sim.powers.size():
+			return
+		var p: Dictionary = sim.powers[i]
+		var full: float = p.get("cd_full", 0.0)
+		if full < 0.8 or p.cd <= 0.0:
+			return
+		var frac := clampf(p.cd / full, 0.0, 1.0)
+		var c := ring.size * 0.5
+		var r := minf(c.x, c.y) * 0.97
+		var pts := PackedVector2Array([c])
+		var seg := maxi(3, ceili(32 * frac))
+		for k in seg + 1:
+			pts.append(c + Vector2.from_angle(-PI / 2.0 + TAU * (1.0 - frac) + TAU * frac * k / seg) * r)
+		ring.draw_colored_polygon(pts, Color(0.02, 0.05, 0.1, 0.62))
+		if p.cd >= 1.0:
+			ring.draw_string(Style.bold(), Vector2(0, c.y + 8), "%d" % ceili(p.cd), HORIZONTAL_ALIGNMENT_CENTER, ring.size.x, 22, Style.IVORY))
+	_cd_rings.append(ring)
+	return ring
+
+
 func _process(_delta: float) -> void:
+	for r in _cd_rings:
+		r.queue_redraw()
 	if _boss.visible:
 		var bh := sim.boss_hp()
 		_boss_bar.max_value = sim.boss_max

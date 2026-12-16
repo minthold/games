@@ -91,9 +91,11 @@ const SETTLE_GAP := 4.0
 const REGEN := 0.6
 ## 보스가 나오는 때(초). 기획서 5.3
 const BOSS_TIMES: Array[float] = [300.0, 600.0, 900.0]
-const NIGHT_RATE := 0.12
-const NIGHT_HP := 0.2
-const NIGHT_BOSS_EVERY := 180.0
+## 끝없는 밤: 1분마다 곱으로 쌓인다(5분이면 체력 약 6.4배)
+const NIGHT_RATE := 0.25
+const NIGHT_HP := 0.45
+const NIGHT_DMG := 0.3
+const NIGHT_BOSS_EVERY := 120.0
 const BOSS_NAMES: Array[String] = ["개척단장", "총독", "정복 함대 제독"]
 ## 1분마다 금빛 엘리트. 잡으면 보물상자(홀수 번째는 유물, 짝수 번째는 회복 + 빛 구슬)
 const ELITE_EVERY := 60.0
@@ -252,8 +254,9 @@ var proj_vel := PackedVector2Array()
 var proj_dmg := PackedFloat32Array()
 var proj_life := PackedFloat32Array()
 var proj_pierce := PackedInt32Array()
+var proj_bounce := PackedInt32Array()
 var proj_last := PackedInt32Array()
-## 그림용: 원소 번호, 진화·합성이면 Powers.LOOK_EVO를 더한다
+## 그림용: 원소 번호, 합성 권능이면 Powers.LOOK_EVO를 더한다
 var proj_look := PackedInt32Array()
 
 ## 장판: {pos, r, dps, life}
@@ -308,7 +311,6 @@ var skip_explore := 0
 ## 공포 카드 덮음(판마다 섞어 겹치지 않게 뽑는다)
 var _fear_deck: Array[StringName] = []
 var vacuum := 0.0
-var evolved := 0
 var fused := 0
 ## 레벨업·유물 카드 다시 뽑기, 카드 빼기(영구 강화). 뺀 카드는 이번 판에 다시 안 나온다.
 var rerolls := 0
@@ -583,7 +585,7 @@ func _take_contact() -> void:
 	hp = minf(max_hp, hp + (REGEN + innate_regen + regen_relic + (SACRED_REGEN if holy else 0.0)) * TICK)
 	if enemies.contact_dps <= 0.0 or dash_t > 0.0 or veil > 0.0:
 		return
-	var dps: float = minf(enemies.contact_dps, 22.0) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0) * taken_relic
+	var dps: float = minf(enemies.contact_dps, 22.0) * night_mult(NIGHT_DMG) * spirit.get("taken", 1.0) * innate_contact * (innate_guard if near_totem() else 1.0) * (1.25 if in_blight() else 1.0) * taken_relic
 	if holy:
 		dps *= spirit.get("sacred_guard", 1.0)
 	dps *= 1.0 - EARTH_GUARD * stand / EARTH_STAND_MAX
@@ -631,7 +633,7 @@ func _chaser_kind(minute: float) -> EnemySim.Kind:
 
 ## 끝없는 밤이 이어진 분마다 더해지는 배율
 func night_mult(per_minute: float) -> float:
-	return 1.0 + per_minute * (t - endless_from) / 60.0 if endless else 1.0
+	return pow(1.0 + per_minute, (t - endless_from) / 60.0) if endless else 1.0
 
 
 func go_endless() -> void:
@@ -1194,10 +1196,11 @@ func _run_powers() -> void:
 		var d: Dictionary = Powers.DEFS[id]
 		var focus: int = p.get("focus", 0)
 		p.cd = Powers.level_value(id, &"cd", p.lv) * spirit.cd_mult * cd_relic * pow(Powers.MOD_HASTE, mod(&"haste")) * pow(Powers.FOCUS_CD, focus)
+		p.cd_full = p.cd
 		var dmg := Powers.level_value(id, &"dmg", p.lv) * (1.0 + Powers.FOCUS_DMG * focus)
 		var r := Powers.level_value(id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
 		var n := int(Powers.level_value(id, &"n", p.lv))
-		if d.shape in [&"bolt", &"strike", &"orbit"]:
+		if d.shape in [&"bolt", &"strike", &"orbit", &"zone"]:
 			n += mod(&"volley")
 		if d.shape == &"strike":
 			n += relic_strikes
@@ -1212,23 +1215,31 @@ func _run_powers() -> void:
 					_chain(dmg, r * reach_mult, n, hit, f == 0, id)
 			&"burst":
 				_burst(dmg, r, 6.0, Powers.EL_COLORS[d.el[0]])
+				_sparks(pos, dmg, id)
 			&"heal":
 				hp = minf(max_hp, hp + dmg)
 				_burst(dmg * 0.6, r, 3.0, Powers.EL_COLORS[d.el[0]])
 				events.append({type = &"heal", amount = dmg})
+				_sparks(pos, dmg * 0.6, id)
 			&"strike":
 				_strike(id, dmg, r, n, d.range * reach_mult)
 			&"bolt":
-				_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id))
+				_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id), bounces())
 			&"zone":
-				_zone(id, dmg, r, d.life, d.range * reach_mult, d.get("root", 0.0))
+				var taken := PackedInt32Array()
+				for z in n:
+					var at := _zone(id, dmg, r, d.life, d.range * reach_mult, d.get("root", 0.0), taken)
+					_sparks(at, dmg, id)
 			&"aura":
-				_hit_area(pos, r, dmg * p.cd)
+				if _hit_area(pos, r, dmg * p.cd) > 0:
+					_sparks(pos, dmg * p.cd, id)
 			&"orbit":
 				for at in _orbit_at(d, n):
-					_hit_area(at, r, dmg * p.cd)
+					if _hit_area(at, r, dmg * p.cd) > 0:
+						_sparks(at, dmg * p.cd, id)
 			&"pulse":
 				_pulse(dmg, r, d.root)
+				_sparks(pos, dmg, id)
 
 
 ## 사거리 안 가장 가까운 정착지(없으면 빈 사전). 권능이 저절로 정착지도 노린다.
@@ -1299,6 +1310,16 @@ func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void
 			_strike_bounce(at, dmg * Powers.STRIKE_BOUNCE_DMG, bounces(), skip, id)
 
 
+## 범위 권능 튕김: 맞힌 자리에서 번개가 튕김 수만큼 옮겨 간다. 갈래 내기만큼 갈래가 는다.
+func _sparks(from: Vector2, dmg: float, id: StringName) -> void:
+	var jumps := bounces()
+	if jumps <= 0:
+		return
+	var hit := PackedInt32Array()
+	for f in 1 + mod(&"volley"):
+		_strike_bounce(from, dmg * Powers.STRIKE_BOUNCE_DMG, jumps, hit, id)
+
+
 ## 낙하 튕김: 떨어진 자리에서 가까운 적에게 번개가 jumps번 옮겨 간다
 func _strike_bounce(from: Vector2, dmg: float, jumps: int, hit: PackedInt32Array, id: StringName) -> void:
 	var points := PackedVector2Array([from])
@@ -1314,7 +1335,7 @@ func _strike_bounce(from: Vector2, dmg: float, jumps: int, hit: PackedInt32Array
 		events.append({type = &"chain", points = points, id = id})
 
 
-func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0, look := 0) -> void:
+func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0, look := 0, bounce := 0) -> void:
 	var base := facing
 	if aimed:
 		var near := _settlement_near(pos, 10.0)
@@ -1332,6 +1353,7 @@ func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread :
 		proj_dmg.append(dmg)
 		proj_life.append(1.1)
 		proj_pierce.append(pierce)
+		proj_bounce.append(bounce)
 		proj_last.append(-1)
 		proj_look.append(look)
 
@@ -1358,14 +1380,17 @@ func orbit_points() -> Array[Dictionary]:
 	return out
 
 
-func _zone(id: StringName, dps: float, r: float, life: float, reach: float, root_s := 0.0) -> void:
-	var near := _settlement_near(pos, reach)
-	var e := enemies.nearest(pos, reach)
-	var at := enemies.pos[e] if e >= 0 else pos + facing * 3.0
+## taken: 같은 발동의 다른 장판이 고른 적. 장판마다 다른 적 자리에 깔린다.
+func _zone(id: StringName, dps: float, r: float, life: float, reach: float, root_s := 0.0, taken := PackedInt32Array()) -> Vector2:
+	var near := _settlement_near(pos, reach) if taken.is_empty() else {}
+	var e := enemies.nearest(pos, reach, taken) if near.is_empty() else -1
+	var at := enemies.pos[e] if e >= 0 else pos + facing.rotated(taken.size() * 0.9) * 3.0
 	if not near.is_empty():
 		at = near.pos
+	taken.append(e if e >= 0 else -1 - taken.size())
 	zones.append({pos = at, r = r, dps = dps, life = life, root = root_s})
 	events.append({type = &"zone", at = at, r = r, life = life, id = id})
+	return at
 
 
 func _pulse(dmg: float, r: float, root_s: float) -> void:
@@ -1571,13 +1596,18 @@ func _shock(r: float, dmg: float, push: float, root_s: float) -> void:
 			_damage_settlement(s, _power_dmg(dmg, s.pos))
 
 
-func _hit_area(at: Vector2, r: float, dmg: float) -> void:
+## 맞힌 적·정착지 수를 돌려준다
+func _hit_area(at: Vector2, r: float, dmg: float) -> int:
 	var d := _power_dmg(dmg, at)
-	for e in enemies.query_circle(at, r):
+	var hits := enemies.query_circle(at, r)
+	var n := hits.size()
+	for e in hits:
 		enemies.damage(e, d)
 	for s in settlements:
-		if s.pos.distance_to(at) < r + 1.0:
+		if s.pos.distance_to(at) < r + 1.0 and s.hp > 0.0:
 			_damage_settlement(s, d)
+			n += 1
+	return n
 
 
 func _tick_zones(dt: float) -> void:
@@ -1605,7 +1635,13 @@ func _move_projectiles() -> void:
 		if e >= 0 and e != proj_last[i]:
 			enemies.damage(e, _power_dmg(proj_dmg[i], p))
 			proj_last[i] = e
-			proj_pierce[i] -= 1
+			var to := enemies.nearest(p, Powers.BOLT_BOUNCE_R, PackedInt32Array([e])) if proj_bounce[i] > 0 else -1
+			if to >= 0:
+				proj_bounce[i] -= 1
+				proj_vel[i] = (enemies.pos[to] - p).normalized() * proj_vel[i].length()
+				proj_life[i] = maxf(proj_life[i], 0.6)
+			else:
+				proj_pierce[i] -= 1
 		for s in settlements:
 			if s.pos.distance_squared_to(p) < 1.4:
 				_damage_settlement(s, _power_dmg(proj_dmg[i], p))
@@ -1618,6 +1654,7 @@ func _move_projectiles() -> void:
 			proj_dmg[i] = proj_dmg[last]
 			proj_life[i] = proj_life[last]
 			proj_pierce[i] = proj_pierce[last]
+			proj_bounce[i] = proj_bounce[last]
 			proj_last[i] = proj_last[last]
 			proj_look[i] = proj_look[last]
 			proj_pos.resize(last)
@@ -1625,6 +1662,7 @@ func _move_projectiles() -> void:
 			proj_dmg.resize(last)
 			proj_life.resize(last)
 			proj_pierce.resize(last)
+			proj_bounce.resize(last)
 			proj_last.resize(last)
 			proj_look.resize(last)
 		else:
@@ -1933,6 +1971,14 @@ func _recount_sacred() -> void:
 
 
 ## 레벨업 카드 3장(기획서 2.4): 새 권능 · 권능 강화 · 존재 놓기 · 깨달음 · 회복
+## 합성 재료로 쓰여 결과 권능이 된 권능은 다시 나오지 않는다
+func _spent(id: StringName) -> bool:
+	for fu: Dictionary in Powers.FUSIONS:
+		if (fu.a == id or fu.b == id) and power_level(fu.to) > 0:
+			return true
+	return false
+
+
 func _roll_choices() -> void:
 	choices.clear()
 	var free := _free_relics()
@@ -1948,14 +1994,11 @@ func _roll_choices() -> void:
 	if powers.size() < Powers.SLOTS:
 		for id: StringName in Powers.DEFS:
 			var d: Dictionary = Powers.DEFS[id]
-			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id) and not locked.has(id) and not banished.has(ban_key({type = &"power", id = id})):
+			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id) and not locked.has(id) and not _spent(id) and not banished.has(ban_key({type = &"power", id = id})):
 				pool.append({type = &"power", id = id, weight = 6 if d.spirit == spirit_id else 1})
 	for p in powers:
 		if p.lv < Powers.MAX_LEVEL:
 			pool.append({type = &"upgrade", id = p.id, weight = 3})
-	for evo: Dictionary in Powers.EVOS:
-		if power_level(evo.a) >= Powers.MAX_LEVEL and power_level(evo.b) > 0:
-			pool.append({type = &"evolve", id = evo.to, from = evo.a, weight = 8})
 	for fu: Dictionary in Powers.FUSIONS:
 		if power_level(fu.a) >= Powers.MAX_LEVEL and power_level(fu.b) >= Powers.MAX_LEVEL:
 			pool.append({type = &"fuse", id = fu.to, from = fu.a, with = fu.b, weight = 10})
@@ -1974,7 +2017,7 @@ func _roll_choices() -> void:
 		pool.append({type = &"focus", id = focusable[rng.randi() % focusable.size()].id, weight = 2})
 	pool.append({type = &"vigor", weight = 1})
 	pool.append({type = &"magnet", weight = 1})
-	var growth := pool.any(func(c: Dictionary) -> bool: return c.type in [&"power", &"upgrade", &"evolve", &"fuse"])
+	var growth := pool.any(func(c: Dictionary) -> bool: return c.type in [&"power", &"upgrade", &"fuse"])
 	pool.append({type = &"hone", weight = 1 if growth else 4})
 	if not free.is_empty():
 		pool.append({type = &"relic", id = free[rng.randi() % free.size()], weight = 1 if growth else 5})
@@ -2008,16 +2051,6 @@ func choose(i: int) -> void:
 			totems.append(pos)
 			events.append({type = &"totem", at = pos})
 			_recount_sacred()
-		&"evolve":
-			for p in powers:
-				if p.id == c.from:
-					p.id = c.id
-					p.lv = 1
-					p.cd = 0.3
-			evolved += 1
-			seen[c.id] = true
-			_recount_elements()
-			events.append({type = &"evolve", id = c.id})
 		&"fuse":
 			for p in powers:
 				if p.id == c.from:
@@ -2062,6 +2095,28 @@ func choose(i: int) -> void:
 	if pending_levelups > 0:
 		_roll_choices()
 		events.append({type = &"levelup"})
+
+
+## 카드를 안 고르고 넘긴다. 다음 레벨 경험치의 절반을 돌려받는다(섬 규칙은 못 넘김).
+func skip() -> bool:
+	if not can_skip():
+		return false
+	var back := skip_xp()
+	if choices[0].get("offer", false):
+		relic_offers -= 1
+	pending_levelups -= 1
+	choices.clear()
+	xp += back
+	_gain(0)
+	return true
+
+
+func can_skip() -> bool:
+	return not choices.is_empty() and choices[0].type != &"rule"
+
+
+func skip_xp() -> int:
+	return xp_next / 2
 
 
 ## 판 시작에 섬 규칙 카드 3장을 내놓는다
@@ -2222,7 +2277,6 @@ func score_parts() -> Array[Array]:
 		["엘리트 처치", elite_kills, elite_kills * 150],
 		["공포 단계", fear_stage, fear_stage * 300],
 		["살린 섬사람", alive(), alive() * 60],
-		["진화", evolved, evolved * 200],
 		["합성", fused, fused * 300],
 		["유물", relics.size(), relics.size() * 100],
 		["남은 섬 체력", maxi(island_hp, 0), maxi(island_hp, 0) * 50],
