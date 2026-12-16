@@ -10,6 +10,8 @@ var _owner: Control
 var _theme: Theme
 ## 스크린샷용: 0 이상이면 마우스 대신 이 자리를 가리킨 것으로 본다
 var force_at := Vector2(-1, -1)
+## 키보드·패드로 움직였으면 마우스 대신 포커스 받은 칸의 툴팁을 띄운다
+var _keys := false
 
 
 func _ready() -> void:
@@ -63,8 +65,16 @@ static func attach(c: Control, build: Callable) -> void:
 		c.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		_keys = false
+	elif e is InputEventKey or e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		_keys = true
+
+
 func _process(_delta: float) -> void:
 	var target: Control = null
+	var focused := false
 	if force_at.x >= 0.0:
 		target = _find(get_tree().root, force_at)
 	else:
@@ -74,6 +84,14 @@ func _process(_delta: float) -> void:
 				target = n
 				break
 			n = n.get_parent()
+		if target == null and _keys:
+			n = get_viewport().gui_get_focus_owner()
+			while n is Control:
+				if n.has_meta(&"tip"):
+					target = n
+					focused = true
+					break
+				n = n.get_parent()
 	if target != _owner:
 		_owner = target
 		if is_instance_valid(_panel):
@@ -85,6 +103,9 @@ func _process(_delta: float) -> void:
 	if _panel != null:
 		var vp := get_viewport().get_visible_rect().size
 		var at := (force_at if force_at.x >= 0.0 else get_viewport().get_mouse_position()) + OFFSET
+		if focused:
+			var r := _owner.get_global_rect()
+			at = Vector2(r.end.x + OFFSET.x, r.position.y)
 		var sz := _panel.get_combined_minimum_size()
 		if at.x + sz.x > vp.x:
 			at.x = at.x - sz.x - OFFSET.x * 2.0
