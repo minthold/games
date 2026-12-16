@@ -279,7 +279,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			var s: Dictionary = Powers.SYNERGIES[k]
 			var mate: StringName = s.b if s.a == c.id else s.a
 			v.add_child(_recipe("조합", Tips.recipe_medal(mate, 52, 1 if sim.relics.has(mate) else 0, 1, sim.relics.duplicate()), sim.relics.has(mate), &"", s.name))
-	var hint := _hint(sim, els)
+	var hint := _hint(sim, [] if c.type == &"fuse" else els)
 	if hint:
 		v.add_child(hint)
 	return b
