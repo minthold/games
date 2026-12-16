@@ -119,12 +119,17 @@ func meta_levels() -> Dictionary:
 	return out
 
 
+## 짝 노드(excl)를 가졌으면 그 기억을 돌려주고 바꾼다
 func buy(id: StringName) -> bool:
 	var lv := meta_level(id)
 	var c := Meta.cost(id, lv)
-	if c <= 0 or memory() < c:
+	var other: StringName = Meta.UPGRADES[id].get("excl", &"")
+	var back := Meta.spent(other, meta_level(other)) if other != &"" else 0
+	if c <= 0 or memory() + back < c or not Meta.is_open(id, meta_levels()):
 		return false
-	_save.set_value("meta", "memory", memory() - c)
+	if back > 0:
+		_save.set_value("meta_lv", String(other), 0)
+	_save.set_value("meta", "memory", memory() + back - c)
 	_save.set_value("meta_lv", String(id), lv + 1)
 	_save.save(SAVE_PATH)
 	return true

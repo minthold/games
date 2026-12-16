@@ -1033,3 +1033,19 @@ func test_legacy_evolution_keeps_twin_totem() -> void:
 	assert_bool(Meta.locked({evolved = 1}).has(&"twin_totem")).is_false()
 	assert_bool(Meta.locked({}).has(&"twin_totem")).is_true()
 	assert_bool(Meta.locked({fused = 3}).has(&"twin_totem")).is_false()
+
+
+func test_meta_tree_links() -> void:
+	assert_bool(Meta.is_open(&"seed", {})).is_true()
+	assert_bool(Meta.is_open(&"might", {})).is_false()
+	assert_bool(Meta.is_open(&"might", {seed = 1})).is_true()
+	assert_int(Meta.spent(&"vigor", 2)).is_equal(15 + 30)
+	var cells := {}
+	for id: StringName in Meta.UPGRADES:
+		var u: Dictionary = Meta.UPGRADES[id]
+		assert_bool(cells.has(u.at)).is_false()
+		cells[u.at] = id
+		if u.has("req"):
+			assert_bool(Meta.UPGRADES.has(u.req)).is_true()
+		if u.has("excl"):
+			assert_str(String(Meta.UPGRADES[u.excl].excl)).is_equal(String(id))

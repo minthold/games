@@ -222,6 +222,43 @@ static func power_card(id: StringName, lv: int, extra := "") -> Control:
 	return v
 
 
+## 섬의 나무 노드 한 레벨 효과
+static func meta_rows(id: StringName) -> Array:
+	var fx := Meta.fx_for({id: 1})
+	var rows := Powers.fx_stats(fx)
+	if fx.has("reroll"):
+		rows.append([&"count", "+1", "레벨업·유물 카드 다시 뽑기 (R)", "다시 뽑기"])
+	if fx.has("banish"):
+		rows.append([&"blight", "+1", "카드 하나를 이번 판에서 빼기", "빼기"])
+	if fx.has("dash"):
+		rows.append([&"speed", "+1", "대시를 1번 더 모아 둠", "대시"])
+	if fx.has("offer"):
+		rows.append([&"relic", "1개", "판을 시작할 때 유물 하나를 고름", "시작 유물"])
+	return rows
+
+
+static func meta_card(id: StringName, levels: Dictionary) -> Control:
+	var u: Dictionary = Meta.UPGRADES[id]
+	var lv: int = levels.get(id, 0)
+	var v := _box()
+	_head(v, Icon.medal(id, 64, Icon.default_color(u.icon), "", u.icon), u.name, "Lv %d/%d" % [lv, u.max], Style.IVORY)
+	_text(v, u.text)
+	_rows(v, meta_rows(id))
+	var cost := Meta.cost(id, lv)
+	if cost > 0:
+		_text(v, "다음 레벨: 기억 %d" % cost, 22, Color("#C9A8F0"))
+	var req: StringName = u.get("req", &"")
+	if not Meta.is_open(id, levels):
+		_section(v, "먼저 찍을 노드")
+		_ref(v, Icon.medal(req, 36, Icon.default_color(Meta.UPGRADES[req].icon), "", Meta.UPGRADES[req].icon), Meta.UPGRADES[req].name)
+	var other: StringName = u.get("excl", &"")
+	if other != &"":
+		_section(v, "둘 중 하나")
+		_ref(v, Icon.medal(other, 36, Icon.default_color(Meta.UPGRADES[other].icon), "", Meta.UPGRADES[other].icon), Meta.UPGRADES[other].name)
+		_text(v, "바꾸면 쓴 기억을 모두 돌려받습니다", 20, Color(Style.IVORY, 0.7))
+	return v
+
+
 static func relic_card(id: StringName, owned: Array[StringName] = [], extra := "") -> Control:
 	var r: Dictionary = Powers.RELICS[id]
 	var v := _box()
