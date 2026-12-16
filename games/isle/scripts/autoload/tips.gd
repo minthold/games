@@ -18,6 +18,43 @@ func _ready() -> void:
 	_theme = Style.make_theme()
 
 
+## 진화·합성·조합 재료 메달. 가진 것은 밝게 초록 체크, 없는 것은 흐리게 빈 고리.
+## have: 1 있음, 0 없음, -1 표시 안 함(결과). 올리면 권능·유물 툴팁.
+static func recipe_medal(id: StringName, px: float, have: int, lv := 1, relics: Array[StringName] = []) -> Control:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(px, px)
+	var ic: Icon
+	if Powers.DEFS.has(id):
+		var el: int = Powers.DEFS[id].el[0]
+		ic = Icon.medal(id, px, Powers.EL_COLORS[el], "", el)
+		attach(box, power_card.bind(id, maxi(lv, 1)))
+	else:
+		ic = Icon.medal(id, px, Color("#F2C94C"), "", Powers.RELICS[id].icon)
+		attach(box, relic_card.bind(id, relics))
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if have == 0:
+		ic.modulate = Color(0.55, 0.55, 0.6, 0.55)
+	box.add_child(ic)
+	if have < 0:
+		return box
+	var r := px * 0.2
+	var badge := Control.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.position = Vector2(px - r * 1.6, px - r * 1.6)
+	badge.custom_minimum_size = Vector2(r * 2.0, r * 2.0)
+	badge.draw.connect(func() -> void:
+		var o := Vector2(r, r)
+		if have > 0:
+			badge.draw_circle(o, r, Color("#3FA34D"))
+			badge.draw_arc(o, r, 0, TAU, 20, Color.WHITE, 1.5, true)
+			badge.draw_polyline(PackedVector2Array([o + Vector2(-r * 0.5, 0), o + Vector2(-r * 0.1, r * 0.4), o + Vector2(r * 0.55, -r * 0.4)]), Color.WHITE, 2.5, true)
+		else:
+			badge.draw_circle(o, r, Color(0.1, 0.12, 0.16, 0.9))
+			badge.draw_arc(o, r * 0.8, 0, TAU, 20, Color(1, 1, 1, 0.6), 1.5, true))
+	box.add_child(badge)
+	return box
+
+
 static func attach(c: Control, build: Callable) -> void:
 	c.tooltip_text = ""
 	c.set_meta(&"tip", build)

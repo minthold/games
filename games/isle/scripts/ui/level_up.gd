@@ -6,6 +6,7 @@ extends Control
 signal picked(i: int)
 signal rerolled
 signal banished(i: int)
+signal skipped
 
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
@@ -20,6 +21,7 @@ var _buttons: Array[Button] = []
 var _slots: Array[Control] = []
 var _reroll: Button
 var _hide: Button
+var _skip: Button
 var _peek: Button
 var _shade: ColorRect
 var _col: VBoxContainer
@@ -51,6 +53,10 @@ func _init() -> void:
 		Sfx.play(&"click")
 		rerolled.emit())
 	bottom.add_child(_reroll)
+	_skip = _small("S  건너뛰기", func() -> void:
+		Sfx.play(&"click")
+		skipped.emit())
+	bottom.add_child(_skip)
 	_hide = _small("H  카드 숨기기", _set_peek.bind(true))
 	bottom.add_child(_hide)
 	_peek = _small("H  카드 보기", _set_peek.bind(false))
@@ -114,6 +120,8 @@ func show_choices(sim: Sim) -> void:
 		_buttons.append(b)
 	_reroll.visible = sim.rerolls > 0 and not rule
 	_reroll.text = "R  다시 뽑기 ×%d" % sim.rerolls
+	_skip.visible = sim.can_skip()
+	_skip.text = "S  건너뛰기 +%d 경험" % sim.skip_xp()
 	visible = true
 	if not _buttons.is_empty():
 		_buttons[0].grab_focus.call_deferred()
@@ -271,12 +279,12 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	if c.type in [&"power", &"upgrade"]:
 		for rc: Dictionary in Powers.recipes_with(c.id):
 			var mate: StringName = rc.b if rc.a == c.id else rc.a
-			v.add_child(_recipe(rc.kind, mate, sim.power_level(mate) > 0, rc.to))
+			v.add_child(_recipe(rc.kind, Tips.recipe_medal(mate, 52, 1 if sim.power_level(mate) > 0 else 0, sim.power_level(mate)), sim.power_level(mate) > 0, rc.to))
 	if c.type == &"relic":
 		for k in Powers.synergies_with(c.id):
 			var s: Dictionary = Powers.SYNERGIES[k]
 			var mate: StringName = s.b if s.a == c.id else s.a
-			v.add_child(_recipe("조합", mate, sim.relics.has(mate), &"", s.name))
+			v.add_child(_recipe("조합", Tips.recipe_medal(mate, 52, 1 if sim.relics.has(mate) else 0, 1, sim.relics.duplicate()), sim.relics.has(mate), &"", s.name))
 	var hint := _hint(sim, els)
 	if hint:
 		v.add_child(hint)
@@ -284,35 +292,22 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 
 
 ## 짝 아이콘 + 결과 아이콘 한 줄: [진화] (짝) → (결과). 짝이 없으면 짝 아이콘이 흐리다.
-func _recipe(kind: String, mate: StringName, have: bool, to: StringName, to_name := "") -> Control:
+func _recipe(kind: String, mate: Control, have: bool, to: StringName, to_name := "") -> Control:
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override(&"separation", 8)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(_text(kind, 24, GOLD))
 	h.add_child(_text("+", 26, Color(Style.IVORY, 0.7)))
-	var m := _medal(mate)
-	m.modulate.a = 1.0 if have else 0.45
-	h.add_child(m)
+	h.add_child(mate)
 	h.add_child(_text("→", 26, Color(Style.IVORY, 0.7)))
 	if to != &"":
-		h.add_child(_medal(to))
+		h.add_child(Tips.recipe_medal(to, 52, -1))
 		to_name = Powers.DEFS[to].name
 	var l := _text(to_name, 22, Style.IVORY if have else Color(Style.IVORY, 0.7))
 	l.custom_minimum_size.x = 0
 	h.add_child(l)
 	return h
-
-
-func _medal(id: StringName) -> Control:
-	var ic: Icon
-	if Powers.DEFS.has(id):
-		var el: int = Powers.DEFS[id].el[0]
-		ic = Icon.medal(id, 52, Powers.EL_COLORS[el], "", el)
-	else:
-		ic = Icon.medal(id, 52, GOLD, "", Powers.RELICS[id].icon)
-	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return ic
 
 
 ## 원소 카드: 다음 내재 권능 단계를 여는지, 얼마나 남는지
@@ -376,6 +371,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_set_peek(_col.visible)
 		return
 	if not _col.visible:
+		return
+	if key.keycode == KEY_S and _skip.visible:
+		get_viewport().set_input_as_handled()
+		_skip.pressed.emit()
 		return
 	if key.keycode == KEY_R and _reroll.visible:
 		get_viewport().set_input_as_handled()

@@ -977,3 +977,18 @@ func test_endless_night_continues_and_ramps() -> void:
 	assert_int(Meta.run_stats(sim).fear_wins).is_equal(1)
 	var parts := sim.score_parts()
 	assert_str(parts[-2][0]).is_equal("끝없는 밤(초)")
+
+
+func test_skip_returns_half_xp() -> void:
+	var sim := Sim.new(4)
+	sim.pending_levelups = 1
+	sim._roll_choices()
+	var lv := sim.level
+	var back := sim.skip_xp()
+	var before := sim.xp
+	assert_bool(sim.skip()).is_true()
+	assert_int(sim.pending_levelups).is_equal(0)
+	assert_int(sim.xp).is_equal(before + back)
+	assert_int(sim.level).is_equal(lv)
+	sim.offer_rules()
+	assert_bool(sim.skip()).is_false()

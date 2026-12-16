@@ -54,6 +54,9 @@ func _ready() -> void:
 	levelup.rerolled.connect(func() -> void:
 		if sim.reroll():
 			levelup.show_choices(sim))
+	levelup.skipped.connect(func() -> void:
+		if sim.skip():
+			_after_choice())
 	levelup.banished.connect(func(i: int) -> void:
 		if sim.banish(i):
 			levelup.show_choices(sim))
@@ -283,6 +286,10 @@ func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
 
 func _on_pick(i: int) -> void:
 	sim.choose(i)
+	_after_choice()
+
+
+func _after_choice() -> void:
 	hud.refresh_powers()
 	if sim.pending_levelups > 0 and not OS.get_cmdline_user_args().has("autopick"):
 		levelup.show_choices(sim)
@@ -588,11 +595,9 @@ func _recipe_rows() -> Array[Control]:
 
 
 func _recipe_part(parent: Control, id: StringName, text: String) -> void:
-	var el: int = Powers.DEFS[id].el[0]
-	var ic := Icon.medal(id, 44, Powers.EL_COLORS[el], "", el)
-	ic.modulate.a = 1.0 if sim.power_level(id) > 0 or Powers.DEFS[id].get("evo", false) else 0.45
-	Tips.attach(ic, Tips.power_card.bind(id, maxi(sim.power_level(id), 1)))
-	parent.add_child(ic)
+	var lv := sim.power_level(id)
+	var have := -1 if Powers.DEFS[id].get("evo", false) else (1 if lv > 0 else 0)
+	parent.add_child(Tips.recipe_medal(id, 44, have, lv))
 	_label(parent, text, 22, Color(Style.IVORY, 0.85))
 
 

@@ -2064,6 +2064,28 @@ func choose(i: int) -> void:
 		events.append({type = &"levelup"})
 
 
+## 카드를 안 고르고 넘긴다. 다음 레벨 경험치의 절반을 돌려받는다(섬 규칙은 못 넘김).
+func skip() -> bool:
+	if not can_skip():
+		return false
+	var back := skip_xp()
+	if choices[0].get("offer", false):
+		relic_offers -= 1
+	pending_levelups -= 1
+	choices.clear()
+	xp += back
+	_gain(0)
+	return true
+
+
+func can_skip() -> bool:
+	return not choices.is_empty() and choices[0].type != &"rule"
+
+
+func skip_xp() -> int:
+	return xp_next / 2
+
+
 ## 판 시작에 섬 규칙 카드 3장을 내놓는다
 func offer_rules() -> void:
 	var ids: Array = Powers.RULES.keys()
