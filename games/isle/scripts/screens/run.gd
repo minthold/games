@@ -373,7 +373,9 @@ func _ask_endless() -> void:
 	var go := _button(row, Art.ICON_NEXT, "끝없는 밤", func() -> void:
 		_ask.queue_free()
 		_ask = null
-		sim.go_endless(), 420)
+		sim.go_endless()
+		if not sim.choices.is_empty():
+			levelup.show_choices(sim), 420)
 	go.theme_type_variation = &"AccentButton"
 	_button(row, Art.ICON_HOME, "여기서 끝내기", func() -> void:
 		_ask.queue_free()
