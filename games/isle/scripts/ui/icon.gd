@@ -7,6 +7,8 @@ var kind: Variant
 var color: Color
 var dim := false
 var art: Texture2D
+## 유물: 둥근 메달 대신 육각 보석 모양
+var gem := false
 
 const ART := "res://assets/art/icons/%s.svg"
 
@@ -42,7 +44,16 @@ static func medal(id: StringName, px: float, c: Color, tip := "", fallback: Vari
 		return make(fallback, px, c, tip)
 	var i := make(fallback, px, c, tip)
 	i.art = load(ART % id)
+	if Powers.RELICS.has(id):
+		i.gem = true
+		i.color = relic_color(id)
 	return i
+
+
+## 유물 색: 원소 유물은 원소색, 나머지는 금색
+static func relic_color(id: StringName) -> Color:
+	var k: Variant = Powers.RELICS[id].icon
+	return Powers.EL_COLORS[k] if k is int else Color("#E8B84A")
 
 
 static func has_art(id: StringName) -> bool:
@@ -127,7 +138,10 @@ func _draw() -> void:
 	var s := minf(size.x, size.y) * 0.5
 	var c := size * 0.5
 	if art:
-		_medal(c, s)
+		if gem:
+			_gem_badge(c, s)
+		else:
+			_medal(c, s)
 		return
 	_paint(c + Vector2(0, s * 0.1), s, Color(Style.SEA.darkened(0.5), 0.75))
 	_paint(c, s, color if not dim else Color(color.darkened(0.4), 0.5))
@@ -485,6 +499,36 @@ func _chest(c: Vector2, s: float, col: Color) -> void:
 	_poly(c, s, [Vector2(-0.85, -0.2), Vector2(-0.6, -0.7), Vector2(0.6, -0.7), Vector2(0.85, -0.2)], col.darkened(0.25))
 	if col.a > 0.9:
 		draw_rect(Rect2(c + Vector2(-0.14, -0.3) * s, Vector2(0.28, 0.4) * s), Style.SEA)
+
+
+func _gem_badge(c: Vector2, s: float) -> void:
+	var col := color if not dim else Color(color.darkened(0.5), 0.6)
+	var gold := Color("#F2D48A") if not dim else Color("#8A7A5A", 0.6)
+	var outer := _hex(c, s * 0.98)
+	draw_colored_polygon(_hex(c + Vector2(0, s * 0.08), s * 0.98), Color(0, 0, 0, 0.45))
+	draw_colored_polygon(outer, col.darkened(0.55))
+	var top := PackedVector2Array([c, outer[5], outer[0], outer[1]])
+	draw_colored_polygon(top, Color(col.lightened(0.25), 0.35))
+	draw_colored_polygon(PackedVector2Array([c, outer[2], outer[3], outer[4]]), Color(0, 0, 0, 0.25))
+	draw_colored_polygon(_hex(c, s * 0.7), Color(col.darkened(0.7), 0.85))
+	var rim := outer.duplicate()
+	rim.append(outer[0])
+	draw_polyline(rim, gold, maxf(1.5, s * 0.09), true)
+	var inner := _hex(c, s * 0.7)
+	inner.append(inner[0])
+	draw_polyline(inner, Color(col.lightened(0.3), 0.7), maxf(1.0, s * 0.035), true)
+	var r := s * 0.52
+	var glyph := col.lightened(0.7) if not dim else Color(0.6, 0.6, 0.6, 0.5)
+	draw_texture_rect(art, Rect2(c - Vector2(r, r) + Vector2(0, s * 0.05), Vector2(r, r) * 2.0), false, Color(0, 0, 0, 0.5))
+	draw_texture_rect(art, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, glyph)
+
+
+## 꼭짓점이 위로 향한 육각형
+static func _hex(c: Vector2, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in 6:
+		out.append(c + Vector2.from_angle(-PI / 2.0 + TAU * k / 6.0) * r)
+	return out
 
 
 func _medal(c: Vector2, s: float) -> void:

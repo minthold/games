@@ -1194,6 +1194,7 @@ func _run_powers() -> void:
 		var d: Dictionary = Powers.DEFS[id]
 		var focus: int = p.get("focus", 0)
 		p.cd = Powers.level_value(id, &"cd", p.lv) * spirit.cd_mult * cd_relic * pow(Powers.MOD_HASTE, mod(&"haste")) * pow(Powers.FOCUS_CD, focus)
+		p.cd_full = p.cd
 		var dmg := Powers.level_value(id, &"dmg", p.lv) * (1.0 + Powers.FOCUS_DMG * focus)
 		var r := Powers.level_value(id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
 		var n := int(Powers.level_value(id, &"n", p.lv))

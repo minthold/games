@@ -9,11 +9,11 @@ const SPIRIT := Color("#5FD3E0")
 const SPROUT := Color("#9BD46A")
 const EMBER := Color("#E0563B")
 const GOLD := Color("#E3C07A")
-## 테두리 무늬(Kenney Fantasy UI Borders, 96px). 판·카드·작은 칸
+## 판 종류마다 [모서리 둥글기, 안쪽 여백]. 테두리 선은 그리지 않는다.
 const FRAMES := {
-	&"panel": ["res://assets/art/ui/panel-border-006.png", 0.9],
-	&"card": ["res://assets/art/ui/panel-border-018.png", 1.3],
-	&"chip": ["res://assets/art/ui/panel-border-001.png", 0.6],
+	&"panel": [14, 27.0],
+	&"card": [18, 39.0],
+	&"chip": [10, 18.0],
 }
 
 const HEADLINE := 64
@@ -25,7 +25,6 @@ const GAP := 32
 static var _bold: Font
 static var _regular: Font
 static var _title: FontFile
-static var _frames := {}
 
 
 static func bold() -> Font:
@@ -55,38 +54,22 @@ static func font_for(size: int) -> Font:
 	return bold() if size >= 30 else regular()
 
 
-## 테두리가 있는 판은 장식 테두리(FrameBox), 없는 판은 단색 판.
+## 테두리 색을 준 판은 둥근 판(frame), 아니면 단색 판.
 static func box(color: Color, radius := 16, border := Color(0, 0, 0, 0), border_w := 0, shadow := 0) -> StyleBox:
 	if border_w >= 2 and border.a > 0.0:
+		if color.a == 0.0:
+			return flat(color, radius, border, 3)
 		var kind := &"card" if radius >= 26 else (&"panel" if radius >= 16 else &"chip")
 		return frame(color, border, kind, shadow, border_w >= 5)
 	return flat(color, radius, border, border_w, shadow)
 
 
-static func frame(color: Color, edge: Color, kind := &"panel", shadow := 0, bright := false) -> FrameBox:
-	var fb := FrameBox.new()
+## 테두리 없는 둥근 판. edge는 예전 호출과 맞추려고 받기만 한다.
+static func frame(color: Color, _edge: Color, kind := &"panel", shadow := 0, bright := false) -> StyleBoxFlat:
 	var info: Array = FRAMES[kind]
-	fb.border = _frame_tex(info[0], info[1])
-	fb.corner = 96.0 * info[1] * 0.42
-	fb.edge = edge.lightened(0.25) if bright else edge
-	fb.fill = flat(color, 0, Color(0, 0, 0, 0), 0, shadow)
-	fb.fill.corner_detail = 1
-	fb.fill.set_corner_radius_all(int(fb.corner * 0.6))
-	if color.a > 0.0:
-		fb.fill.border_color = Color(color.darkened(0.5), color.a)
-		fb.fill.set_border_width_all(2)
-	fb.set_content_margin_all(fb.corner * 0.75)
-	return fb
-
-
-static func _frame_tex(path: String, scale: float) -> Texture2D:
-	var key := "%s@%s" % [path, scale]
-	if not _frames.has(key):
-		var img := (load(path) as Texture2D).get_image()
-		img.decompress()
-		img.resize(roundi(img.get_width() * scale), roundi(img.get_height() * scale), Image.INTERPOLATE_BILINEAR)
-		_frames[key] = ImageTexture.create_from_image(img)
-	return _frames[key]
+	var sb := flat(color.lightened(0.08) if bright else color, info[0], Color(0, 0, 0, 0), 0, shadow)
+	sb.set_content_margin_all(info[1])
+	return sb
 
 
 ## 제목 띠 장식 선(Kenney Fantasy UI Borders). 오른쪽 끝 장식이 글자 쪽을 향한다.
