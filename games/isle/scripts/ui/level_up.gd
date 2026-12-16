@@ -53,7 +53,7 @@ func _init() -> void:
 		Sfx.play(&"click")
 		rerolled.emit())
 	bottom.add_child(_reroll)
-	_skip = _small("S  건너뛰기", func() -> void:
+	_skip = _small("X  건너뛰기", func() -> void:
 		Sfx.play(&"click")
 		skipped.emit())
 	bottom.add_child(_skip)
@@ -121,7 +121,7 @@ func show_choices(sim: Sim) -> void:
 	_reroll.visible = sim.rerolls > 0 and not rule
 	_reroll.text = "R  다시 뽑기 ×%d" % sim.rerolls
 	_skip.visible = sim.can_skip()
-	_skip.text = "S  건너뛰기 +%d 경험" % sim.skip_xp()
+	_skip.text = "X  건너뛰기 +%d 경험" % sim.skip_xp()
 	visible = true
 	if not _buttons.is_empty():
 		_buttons[0].grab_focus.call_deferred()
@@ -372,7 +372,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if not _col.visible:
 		return
-	if key.keycode == KEY_S and _skip.visible:
+	if key.keycode == KEY_X and _skip.visible:
 		get_viewport().set_input_as_handled()
 		_skip.pressed.emit()
 		return
