@@ -270,13 +270,13 @@ func query_circle(c: Vector2, radius: float) -> PackedInt32Array:
 	return out
 
 
-## 가장 가까운 적(skip에 든 번호는 건너뜀). 없으면 -1.
+## 가장 가까운 살아 있는 적(skip에 든 번호는 건너뜀). 없으면 -1.
 func nearest(c: Vector2, max_r: float, skip := PackedInt32Array()) -> int:
 	var best := -1
 	var best_d := max_r * max_r
 	for j in query_circle(c, max_r):
 		var d := pos[j].distance_squared_to(c)
-		if d < best_d and not skip.has(j):
+		if d < best_d and hp[j] > 0.0 and not skip.has(j):
 			best_d = d
 			best = j
 	return best
