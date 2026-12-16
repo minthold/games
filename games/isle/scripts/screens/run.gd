@@ -7,6 +7,7 @@ const END_TEXT := {
 	&"death": ["패배", "정령의 빛이 꺼졌습니다"],
 	&"blight": ["패배", "섬이 오염으로 무너졌습니다"],
 }
+const NIGHT_TEXT := ["끝없는 밤", "이긴 뒤 %d분 %d초를 더 버텼습니다"]
 const LAND_TIP := "%s 지역이 붉게 빛나면 곧 약탈입니다. 그 전에 정착지를 부수세요"
 
 var sim: Sim
@@ -18,6 +19,7 @@ var _drag_from := Vector2.INF
 var _drag_to := Vector2.INF
 var _stick: Control
 var _end: Control
+var _ask: Control
 var _tips := {}
 var overlay: WorldOverlay
 var _god := false
@@ -51,6 +53,9 @@ func _ready() -> void:
 	levelup.picked.connect(_on_pick)
 	levelup.rerolled.connect(func() -> void:
 		if sim.reroll():
+			levelup.show_choices(sim))
+	levelup.banished.connect(func(i: int) -> void:
+		if sim.banish(i):
 			levelup.show_choices(sim))
 	if Game.needs_coach() and not Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("warp=")):
 		var coach := Coach.new(sim)
@@ -109,6 +114,18 @@ func _warp() -> void:
 		if OS.get_cmdline_user_args().has("end"):
 			sim.result = &"survive"
 			_show_end.call_deferred()
+		if OS.get_cmdline_user_args().has("tools"):
+			sim.rerolls = 2
+			sim.banishes = 3
+		if OS.get_cmdline_user_args().has("peek=cards"):
+			get_tree().create_timer(0.5).timeout.connect(levelup._set_peek.bind(true))
+		if OS.get_cmdline_user_args().has("win"):
+			sim.result = &"fear"
+			_ask_endless.call_deferred()
+		if OS.get_cmdline_user_args().has("night"):
+			sim.result = &"fear"
+			sim.go_endless()
+			sim.endless_from -= 95.0
 		hud.refresh_powers()
 
 
@@ -172,7 +189,12 @@ func _on_event(e: Dictionary) -> void:
 		&"totem":
 			_tip(&"totem", "토템 둘레에선 적이 더 다치고 천막을 세우지 못합니다", Style.SPIRIT)
 		&"end":
-			_show_end()
+			if sim.result in [&"fear", &"survive"] and not sim.endless:
+				_ask_endless()
+			else:
+				_show_end()
+		&"endless":
+			hud.toast("끝없는 밤: 시간이 갈수록 침략자가 세지고, 3분마다 보스가 옵니다", Style.GOLD)
 		&"dash":
 			Sfx.play(&"click", 0.7, 1.7)
 		&"hurt":
@@ -323,6 +345,46 @@ func _make_stick() -> Control:
 
 # ── 끝 ──────────────────────────────────────────────────
 
+## 이겼을 때: 여기서 끝낼지, 끝없는 밤으로 이어 갈지
+func _ask_endless() -> void:
+	if _ask or _end:
+		return
+	levelup.visible = false
+	_ask = Control.new()
+	_ask.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_ask)
+	var shade := ColorRect.new()
+	shade.color = Color(Style.SEA.darkened(0.45), 0.72)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ask.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ask.add_child(center)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 22)
+	center.add_child(col)
+	var text: Array = END_TEXT[sim.result].duplicate()
+	if sim.result == &"survive":
+		text[1] = text[1] % int(sim.run_seconds / 60.0)
+	_banner(col, text[0], Style.SCORE, Style.SPROUT, 360)
+	_label(col, text[1], Style.BODY, Color(Style.IVORY, 0.9))
+	_label(col, "끝없는 밤: 침략자가 계속 오고 갈수록 세집니다. 버틴 시간만큼 점수를 더 받습니다", 28, Color(Style.IVORY, 0.7))
+	var row := _row(col, 20)
+	var go := _button(row, Art.ICON_NEXT, "끝없는 밤", func() -> void:
+		_ask.queue_free()
+		_ask = null
+		sim.go_endless()
+		if not sim.choices.is_empty():
+			levelup.show_choices(sim), 420)
+	go.theme_type_variation = &"AccentButton"
+	_button(row, Art.ICON_HOME, "여기서 끝내기", func() -> void:
+		_ask.queue_free()
+		_ask = null
+		_show_end(), 420)
+	go.grab_focus.call_deferred()
+	Sfx.play(&"chime", 1.0, 1.2)
+
+
 func _show_end() -> void:
 	if _end:
 		return
@@ -346,7 +408,10 @@ func _show_end() -> void:
 	var text: Array = END_TEXT[sim.result].duplicate()
 	if sim.result == &"survive":
 		text[1] = text[1] % int(sim.run_seconds / 60.0)
-	var won: bool = text[0] == "승리"
+	if sim.endless:
+		var night := int(sim.t - sim.endless_from)
+		text = [NIGHT_TEXT[0], NIGHT_TEXT[1] % [night / 60, night % 60]]
+	var won: bool = sim.won()
 	var big := _banner(col, text[0], Style.SCORE, Style.SPROUT if won else Style.EMBER, 360)
 	big.pivot_offset = Vector2(120, 70)
 	big.scale = Vector2(0.3, 0.3)
@@ -384,7 +449,7 @@ func _toggle_pause() -> void:
 		hud.visible = true
 		Sfx.play(&"click")
 		return
-	if _end or levelup.visible:
+	if _end or _ask or levelup.visible:
 		return
 	_pause = Control.new()
 	hud.visible = false
@@ -406,12 +471,22 @@ func _toggle_pause() -> void:
 	var resume := _menu(menu, Art.ICON_NEXT, "이어 하기", _toggle_pause, 480, 104)
 	resume.theme_type_variation = &"AccentButton"
 	_menu(menu, Art.ICON_HELP, "하는 법", func() -> void: _pause.add_child(Guide.new("닫기")), 480, 96)
-	_menu(menu, Art.ICON_RETRY, "다시 시작", Game.goto.bind(&"run"), 480, 96)
-	_menu(menu, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 480, 96)
-	_menu(menu, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 480, 96)
+	if sim.endless:
+		_menu(menu, Art.ICON_HOME, "여기서 끝내기", _end_night, 480, 96)
+	else:
+		_menu(menu, Art.ICON_RETRY, "다시 시작", Game.goto.bind(&"run"), 480, 96)
+		_menu(menu, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 480, 96)
+		_menu(menu, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 480, 96)
 	_build_panel(body)
 	resume.grab_focus.call_deferred()
 	Sfx.play(&"click")
+
+
+## 끝없는 밤은 이긴 판이라, 나갈 때도 끝 화면을 거쳐 기록과 기억을 남긴다
+func _end_night() -> void:
+	_toggle_pause()
+	sim.result = sim.endless_won
+	_show_end()
 
 
 func _build_panel(parent: Control) -> void:
@@ -454,12 +529,11 @@ func _build_panel(parent: Control) -> void:
 		grid.add_child(h)
 	if sim.powers.is_empty():
 		_label(info, "아직 없음", 28, Color(Style.IVORY, 0.5))
-	var lines := _recipe_lines()
+	var lines := _recipe_rows()
 	if not lines.is_empty():
 		info.add_child(_section("진화 · 합성"))
-		for line: String in lines.slice(0, 4):
-			var l := _label(info, line, 24, Color("#F2C94C"))
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for line: Control in lines.slice(0, 4):
+			info.add_child(line)
 	info.add_child(_section("유물 · 원소"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 10)
@@ -488,20 +562,35 @@ func _build_panel(parent: Control) -> void:
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
-## 가진 권능으로 갈 수 있는 진화·합성과 남은 조건
-func _recipe_lines() -> Array[String]:
-	var out: Array[String] = []
+## 가진 권능으로 갈 수 있는 진화·합성: (재료 Lv) + (짝 Lv) → (결과). 없는 재료는 흐리다.
+func _recipe_rows() -> Array[Control]:
+	var out: Array[Control] = []
 	var seen := {}
 	for p: Dictionary in sim.powers:
 		for rc: Dictionary in Powers.recipes_with(p.id):
 			if seen.has(rc.to) or sim.power_level(rc.to) > 0:
 				continue
 			seen[rc.to] = true
-			var a_lv := sim.power_level(rc.a)
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override(&"separation", 8)
+			_label(h, rc.kind, 24, Color("#F2C94C"))
+			_recipe_part(h, rc.a, "%d/%d" % [sim.power_level(rc.a), Powers.MAX_LEVEL])
+			_label(h, "+", 26, Color(Style.IVORY, 0.7))
 			var b_lv := sim.power_level(rc.b)
-			var b_need := "Lv %d/%d" % [b_lv, Powers.MAX_LEVEL] if rc.both_max else ("있음" if b_lv > 0 else "없음")
-			out.append("%s %s: %s Lv %d/%d + %s %s" % [rc.kind, Powers.DEFS[rc.to].name, Powers.DEFS[rc.a].name, a_lv, Powers.MAX_LEVEL, Powers.DEFS[rc.b].name, b_need])
+			_recipe_part(h, rc.b, ("%d/%d" % [b_lv, Powers.MAX_LEVEL]) if rc.both_max else ("있음" if b_lv > 0 else "없음"))
+			_label(h, "→", 26, Color(Style.IVORY, 0.7))
+			_recipe_part(h, rc.to, Powers.DEFS[rc.to].name)
+			out.append(h)
 	return out
+
+
+func _recipe_part(parent: Control, id: StringName, text: String) -> void:
+	var el: int = Powers.DEFS[id].el[0]
+	var ic := Icon.medal(id, 44, Powers.EL_COLORS[el], "", el)
+	ic.modulate.a = 1.0 if sim.power_level(id) > 0 or Powers.DEFS[id].get("evo", false) else 0.45
+	Tips.attach(ic, Tips.power_card.bind(id, maxi(sim.power_level(id), 1)))
+	parent.add_child(ic)
+	_label(parent, text, 22, Color(Style.IVORY, 0.85))
 
 
 ## 판 안의 작은 소제목: 금색 글자와 옅은 선.
@@ -553,7 +642,7 @@ func _score_burst(col: VBoxContainer) -> void:
 	var best := Game.best(sim.spirit_id)
 	var is_best := not sim.practice and Game.record(sim.spirit_id, score)
 	var opened := Game.add_run(sim)
-	var gained := Meta.earned(score, sim.result in [&"fear", &"survive"], sim.practice)
+	var gained := Meta.earned(score, sim.won(), sim.practice)
 	Game.add_memory(gained)
 	var tw := _end.create_tween()
 	tw.tween_interval(0.6)

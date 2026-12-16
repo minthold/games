@@ -91,6 +91,9 @@ const SETTLE_GAP := 4.0
 const REGEN := 0.6
 ## 보스가 나오는 때(초). 기획서 5.3
 const BOSS_TIMES: Array[float] = [300.0, 600.0, 900.0]
+const NIGHT_RATE := 0.12
+const NIGHT_HP := 0.2
+const NIGHT_BOSS_EVERY := 180.0
 const BOSS_NAMES: Array[String] = ["개척단장", "총독", "정복 함대 제독"]
 ## 1분마다 금빛 엘리트. 잡으면 보물상자(홀수 번째는 유물, 짝수 번째는 회복 + 빛 구슬)
 const ELITE_EVERY := 60.0
@@ -307,8 +310,15 @@ var _fear_deck: Array[StringName] = []
 var vacuum := 0.0
 var evolved := 0
 var fused := 0
-## 레벨업 카드 다시 뽑기(영구 강화)
+## 레벨업·유물 카드 다시 뽑기, 카드 빼기(영구 강화). 뺀 카드는 이번 판에 다시 안 나온다.
 var rerolls := 0
+var banishes := 0
+var banished := {}
+## 끝없는 밤: 이긴 뒤에도 이어 간다. 시간이 갈수록 침략자가 세지고 보스가 다시 온다.
+var endless := false
+var endless_from := 0.0
+var endless_won := &""
+var _night_boss := 0.0
 ## 아직 해금하지 않은 권능·유물(카드에 안 나옴), 이번 판에 얻은 권능·유물(도감)
 var locked: Array[StringName] = []
 var seen := {}
@@ -388,6 +398,7 @@ func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, 
 		var fx := Meta.fx_for(meta)
 		_apply_fx(fx)
 		rerolls = int(fx.get("reroll", 0))
+		banishes = int(fx.get("banish", 0))
 		dash_max += int(fx.get("dash", 0))
 		dash_charges = dash_max
 		if fx.get("offer", 0) > 0:
@@ -585,13 +596,13 @@ func _take_contact() -> void:
 ## 시간이 갈수록 해안에서 쫓는 적이 늘어난다. 공포 1단계부터 줄어든다.
 func _spawn_chasers() -> void:
 	var minute := t / 60.0
-	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (PRACTICE_RATE if practice else 1.0) * (CURSE_RATE if curse_t > 0.0 else 1.0) * rule_spawn
+	var rate := (1.5 + minute * 2.5 + minute * minute * 0.12) * (PRACTICE_RATE if practice else 1.0) * (CURSE_RATE if curse_t > 0.0 else 1.0) * rule_spawn * night_mult(NIGHT_RATE)
 	_spawn_acc += rate * TICK
 	while _spawn_acc >= 1.0:
 		_spawn_acc -= 1.0
 		if enemies.count >= max_enemies:
 			continue
-		var scale := (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0) * (CURSE_HP if curse_t > 0.0 else 1.0) * rule_hp
+		var scale := (1.0 + minute * 0.15) * (PRACTICE_HP if practice else 1.0) * (CURSE_HP if curse_t > 0.0 else 1.0) * rule_hp * night_mult(NIGHT_HP)
 		var k := _chaser_kind(minute)
 		var at := _ring_point()
 		enemies.spawn(k, at, scale)
@@ -618,7 +629,42 @@ func _chaser_kind(minute: float) -> EnemySim.Kind:
 	return EnemySim.Kind.SOLDIER
 
 
+## 끝없는 밤이 이어진 분마다 더해지는 배율
+func night_mult(per_minute: float) -> float:
+	return 1.0 + per_minute * (t - endless_from) / 60.0 if endless else 1.0
+
+
+func go_endless() -> void:
+	if endless or not result in [&"fear", &"survive"]:
+		return
+	endless = true
+	endless_won = result
+	endless_from = t
+	_night_boss = t + NIGHT_BOSS_EVERY
+	result = &""
+	enemies.scatter = 4.0
+	events.append({type = &"endless"})
+
+
+func won() -> bool:
+	return endless or result in [&"fear", &"survive"]
+
+
 func _spawn_boss() -> void:
+	if endless:
+		if t >= _night_boss - 5.0 and _boss_warned == boss_n:
+			_boss_warned += 1
+			events.append({type = &"boss_warn", name = BOSS_NAMES[boss_n % BOSS_NAMES.size()], skills = BOSS_SKILL_TEXT[boss_n % BOSS_NAMES.size()]})
+		if t < _night_boss:
+			return
+		_night_boss += NIGHT_BOSS_EVERY
+		var night_scale := (1.0 + boss_n * 0.9) * night_mult(NIGHT_HP)
+		var nb := enemies.spawn(EnemySim.Kind.BOSS, _ring_point(), night_scale)
+		enemies.aux[nb] = boss_n % BOSS_NAMES.size()
+		boss_max = EnemySim.KINDS[EnemySim.Kind.BOSS].hp * night_scale
+		events.append({type = &"boss", n = boss_n % BOSS_NAMES.size(), name = BOSS_NAMES[boss_n % BOSS_NAMES.size()]})
+		boss_n += 1
+		return
 	var limit := 1 if practice else BOSS_TIMES.size()
 	if _boss_warned == boss_n and boss_n < limit and t >= BOSS_TIMES[boss_n] - 5.0:
 		_boss_warned += 1
@@ -1890,7 +1936,9 @@ func _recount_sacred() -> void:
 func _roll_choices() -> void:
 	choices.clear()
 	var free := _free_relics()
-	if relic_offers > 0 and not free.is_empty():
+	if relic_offers > 0 and free.is_empty():
+		relic_offers = 0
+	if relic_offers > 0:
 		for k in mini(3, free.size()):
 			var j := rng.randi() % free.size()
 			choices.append({type = &"relic", id = free[j], offer = true})
@@ -1900,7 +1948,7 @@ func _roll_choices() -> void:
 	if powers.size() < Powers.SLOTS:
 		for id: StringName in Powers.DEFS:
 			var d: Dictionary = Powers.DEFS[id]
-			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id) and not locked.has(id):
+			if power_level(id) == 0 and not d.get("evo", false) and (d.spirit == &"" or d.spirit == spirit_id) and not locked.has(id) and not banished.has(ban_key({type = &"power", id = id})):
 				pool.append({type = &"power", id = id, weight = 6 if d.spirit == spirit_id else 1})
 	for p in powers:
 		if p.lv < Powers.MAX_LEVEL:
@@ -1921,7 +1969,7 @@ func _roll_choices() -> void:
 		var fits: bool = not m.has("shapes") or (m.shapes as Array).any(func(s: StringName) -> bool: return shapes.has(s))
 		if mod(id) < m.max and fits:
 			pool.append({type = &"mod", id = id, weight = 2})
-	var focusable := powers.filter(func(p: Dictionary) -> bool: return p.get("focus", 0) < Powers.FOCUS_MAX)
+	var focusable := powers.filter(func(p: Dictionary) -> bool: return p.get("focus", 0) < Powers.FOCUS_MAX and not banished.has(ban_key({type = &"focus", id = p.id})))
 	if not focusable.is_empty():
 		pool.append({type = &"focus", id = focusable[rng.randi() % focusable.size()].id, weight = 2})
 	pool.append({type = &"vigor", weight = 1})
@@ -1930,6 +1978,7 @@ func _roll_choices() -> void:
 	pool.append({type = &"hone", weight = 1 if growth else 4})
 	if not free.is_empty():
 		pool.append({type = &"relic", id = free[rng.randi() % free.size()], weight = 1 if growth else 5})
+	pool = pool.filter(func(c: Dictionary) -> bool: return not banished.has(ban_key(c)))
 	choices.clear()
 	while choices.size() < 3 and not pool.is_empty():
 		var total := 0
@@ -2047,19 +2096,38 @@ func _take_rule(id: StringName) -> void:
 		_offer_relic()
 
 
-## 레벨업 카드를 새로 뽑는다(유물 선택에는 못 씀)
+## 레벨업·유물 카드를 새로 뽑는다(섬 규칙에는 못 씀)
 func reroll() -> bool:
-	if rerolls <= 0 or choices.is_empty() or choices[0].get("offer", false):
+	if rerolls <= 0 or choices.is_empty() or choices[0].type == &"rule":
 		return false
 	rerolls -= 1
 	_roll_choices()
 	return true
 
 
+## 카드 하나를 이번 판에서 빼고 새로 뽑는다(정령의 숨·섬 규칙은 못 뺌)
+func banish(i: int) -> bool:
+	if banishes <= 0 or i < 0 or i >= choices.size() or not can_banish(choices[i]):
+		return false
+	banishes -= 1
+	banished[ban_key(choices[i])] = true
+	_roll_choices()
+	return true
+
+
+func can_banish(c: Dictionary) -> bool:
+	return not c.type in [&"rule", &"vigor"]
+
+
+## 뺀 카드를 가리는 열쇠. 유물은 레벨업 카드든 유물 선택이든 같다.
+static func ban_key(c: Dictionary) -> String:
+	return "%s:%s" % [c.type, c.get("id", "")]
+
+
 func _free_relics() -> Array[StringName]:
 	var out: Array[StringName] = []
 	for id: StringName in Powers.RELICS:
-		if not relics.has(id) and not locked.has(id):
+		if not relics.has(id) and not locked.has(id) and not banished.has("relic:%s" % id):
 			out.append(id)
 	return out
 
@@ -2146,7 +2214,6 @@ func innate_gap(add: Array = []) -> Dictionary:
 
 ## 끝 화면 점수 줄: [이름, 개수, 점수]
 func score_parts() -> Array[Array]:
-	var won := result == &"fear" or result == &"survive"
 	var parts: Array[Array] = [
 		["버틴 시간(초)", int(t), int(t)],
 		["침략자 처치", kills, kills],
@@ -2160,7 +2227,10 @@ func score_parts() -> Array[Array]:
 		["유물", relics.size(), relics.size() * 100],
 		["남은 섬 체력", maxi(island_hp, 0), maxi(island_hp, 0) * 50],
 	]
-	if won:
+	if endless:
+		var night := int(t - endless_from)
+		parts.append(["끝없는 밤(초)", night, night * 3])
+	if won():
 		parts.append(["승리", 1, 2000])
 	return parts
 
@@ -2312,13 +2382,13 @@ const FEAR_TEXT: Array[String] = [
 
 
 func _check_end() -> void:
-	if fear_stage >= 3:
+	if fear_stage >= 3 and not endless:
 		result = &"fear"
 	elif hp <= 0.0:
 		result = &"death"
 	elif island_hp <= 0:
 		result = &"blight"
-	elif t >= run_seconds:
+	elif t >= run_seconds and not endless:
 		result = &"survive"
 	if result != &"":
 		events.append({type = &"end", result = result})

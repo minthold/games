@@ -13,13 +13,14 @@ const UPGRADES := {
 	&"wisdom": {name = "깨달음", icon = &"orb", max = 5, cost = 15, fx = {xp = 0.08}, text = "얻는 경험치 +8%"},
 	&"pull": {name = "끌어당김", icon = &"magnet", max = 3, cost = 10, fx = {magnet = 1.0}, text = "빛 구슬을 더 멀리서 당김"},
 	&"roots": {name = "섬의 뿌리", icon = &"island", max = 3, cost = 15, fx = {island = 3}, text = "섬 체력 +3"},
-	&"reroll": {name = "다시 뽑기", icon = &"count", max = 3, cost = 25, fx = {reroll = 1}, text = "레벨업 카드 다시 뽑기 +1번(R)"},
+	&"reroll": {name = "다시 뽑기", icon = &"count", max = 5, cost = 20, fx = {reroll = 1}, text = "레벨업·유물 카드 다시 뽑기 +1번(R)"},
+	&"banish": {name = "빼기", icon = &"blight", max = 5, cost = 20, fx = {banish = 1}, text = "카드 하나를 이번 판에서 빼기 +1번"},
 	&"charge": {name = "대시 충전", icon = &"pierce", max = 1, cost = 120, fx = {dash = 1}, text = "대시를 1번 더 모아 둠"},
 	&"heirloom": {name = "물려받은 유물", icon = &"relic", max = 1, cost = 100, fx = {offer = 1}, text = "판을 시작할 때 유물 하나를 고름"},
 }
 const ORDER: Array[StringName] = [
 	&"vigor", &"might", &"swift", &"stride", &"guard", &"regen",
-	&"wisdom", &"pull", &"roots", &"reroll", &"charge", &"heirloom",
+	&"wisdom", &"pull", &"roots", &"reroll", &"banish", &"charge", &"heirloom",
 ]
 const SCORE_PER := 250
 const WIN_BONUS := 20
@@ -71,9 +72,9 @@ const STAT_MAX: Array[StringName] = [&"best_time"]
 
 ## 한 판이 기록에 더하는 값
 static func run_stats(sim: Sim) -> Dictionary:
-	var won := sim.result in [&"fear", &"survive"]
+	var won := sim.won()
 	return {
-		runs = 1, wins = 1 if won else 0, fear_wins = 1 if sim.result == &"fear" else 0,
+		runs = 1, wins = 1 if won else 0, fear_wins = 1 if &"fear" in [sim.result, sim.endless_won] else 0,
 		boss = sim.boss_kills, elites = sim.elite_kills, kills = sim.kills,
 		evolved = sim.evolved, fused = sim.fused, best_time = int(sim.t),
 	}
