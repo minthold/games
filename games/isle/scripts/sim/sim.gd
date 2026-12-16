@@ -1381,14 +1381,11 @@ func orbit_points() -> Array[Dictionary]:
 ## taken: 같은 발동의 다른 장판이 고른 적. 장판마다 다른 적 자리에 깔린다.
 func _zone(id: StringName, dps: float, r: float, life: float, reach: float, root_s := 0.0, taken := PackedInt32Array()) -> Vector2:
 	var near := _settlement_near(pos, reach) if taken.is_empty() else {}
-	var e := enemies.nearest(pos, reach, taken)
+	var e := enemies.nearest(pos, reach, taken) if near.is_empty() else -1
 	var at := enemies.pos[e] if e >= 0 else pos + facing.rotated(taken.size() * 0.9) * 3.0
-	if e >= 0:
-		taken.append(e)
-	else:
-		taken.append(-1 - taken.size())
 	if not near.is_empty():
 		at = near.pos
+	taken.append(e if e >= 0 else -1 - taken.size())
 	zones.append({pos = at, r = r, dps = dps, life = life, root = root_s})
 	events.append({type = &"zone", at = at, r = r, life = life, id = id})
 	return at
