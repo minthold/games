@@ -1594,16 +1594,18 @@ func _shock(r: float, dmg: float, push: float, root_s: float) -> void:
 			_damage_settlement(s, _power_dmg(dmg, s.pos))
 
 
-## 맞힌 적 수를 돌려준다
+## 맞힌 적·정착지 수를 돌려준다
 func _hit_area(at: Vector2, r: float, dmg: float) -> int:
 	var d := _power_dmg(dmg, at)
 	var hits := enemies.query_circle(at, r)
+	var n := hits.size()
 	for e in hits:
 		enemies.damage(e, d)
 	for s in settlements:
 		if s.pos.distance_to(at) < r + 1.0:
 			_damage_settlement(s, d)
-	return hits.size()
+			n += 1
+	return n
 
 
 func _tick_zones(dt: float) -> void:
