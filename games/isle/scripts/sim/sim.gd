@@ -518,11 +518,11 @@ func dash() -> bool:
 				if enemies.kind[e] != EnemySim.Kind.BOSS and island.is_land(np):
 					enemies.pos[e] = np
 				if enemies.pos[e].distance_squared_to(pos) <= OCEAN_DASH_R * OCEAN_DASH_R:
-					enemies.damage(e, _power_dmg(OCEAN_DASH_DMG, enemies.pos[e]))
+					_deal_enemy(e, OCEAN_DASH_DMG, enemies.pos[e], &"dash")
 					enemies.root[e] = maxf(enemies.root[e], 0.6)
 			for s in settlements:
 				if s.pos.distance_to(pos) < OCEAN_DASH_R + 1.0:
-					_damage_settlement(s, _power_dmg(OCEAN_DASH_DMG, s.pos))
+					_deal_settlement(s, OCEAN_DASH_DMG, s.pos, &"dash")
 			events.append({type = &"ocean_pull", at = pos, r = OCEAN_PULL_R})
 			return true
 		&"dream":
@@ -533,7 +533,7 @@ func dash() -> bool:
 					pos = p
 			veil = DREAM_VEIL
 			for e in enemies.query_circle(pos, DREAM_BLINK_R):
-				enemies.damage(e, _power_dmg(DREAM_BLINK_DMG, enemies.pos[e]))
+				_deal_enemy(e, DREAM_BLINK_DMG, enemies.pos[e], &"dash")
 				enemies.dread[e] = DREAM_DREAD
 			fear += 0.3 * fear_mult
 			events.append({type = &"dream_blink", from = from, at = pos, r = DREAM_BLINK_R})
@@ -1564,9 +1564,8 @@ func _run_style() -> void:
 					trail.remove_at(i)
 					continue
 				if pulse:
-					var d := _power_dmg(RIVER_DPS * 0.5, w.at)
 					for e in enemies.query_circle(w.at, RIVER_R):
-						enemies.damage(e, d)
+						_deal_enemy(e, RIVER_DPS * 0.5, w.at, &"dash")
 						enemies.root[e] = maxf(enemies.root[e], 0.25)
 				i += 1
 			_river_cleanse_cd -= TICK
@@ -1607,7 +1606,7 @@ func _run_style() -> void:
 				var shown := 0
 				for e in enemies.query_circle(pos, OCEAN_BITE_R):
 					if near_sea(enemies.pos[e], 1.6):
-						enemies.damage(e, _power_dmg(OCEAN_BITE_DMG, enemies.pos[e]))
+						_deal_enemy(e, OCEAN_BITE_DMG, enemies.pos[e], &"dash")
 						if shown < 6:
 							shown += 1
 							events.append({type = &"ocean_bite", at = enemies.pos[e]})
@@ -1641,9 +1640,8 @@ func _run_sprouts() -> void:
 			sprouts.remove_at(i)
 			continue
 		if pulse:
-			var d := _power_dmg(GREEN_SPROUT_DMG, s.at)
 			for e in enemies.query_circle(s.at, GREEN_SPROUT_R):
-				enemies.damage(e, d)
+				_deal_enemy(e, GREEN_SPROUT_DMG, s.at, &"dash")
 				enemies.root[e] = maxf(enemies.root[e], 0.5)
 		i += 1
 
@@ -1678,7 +1676,7 @@ func _run_warriors() -> void:
 		var wp := warrior_pos(i)
 		var e := enemies.nearest(wp, THUNDER_REACH)
 		if e >= 0:
-			enemies.damage(e, _power_dmg(THUNDER_HIT_DMG, enemies.pos[e]))
+			_deal_enemy(e, THUNDER_HIT_DMG, enemies.pos[e], &"dash")
 			events.append({type = &"warrior_hit", from = wp, at = enemies.pos[e]})
 
 
@@ -1714,7 +1712,7 @@ func style_gauge() -> float:
 
 func _shock(r: float, dmg: float, push: float, root_s: float) -> void:
 	for e in enemies.query_circle(pos, r):
-		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
+		_deal_enemy(e, dmg, enemies.pos[e], &"dash")
 		var np := enemies.pos[e] + (enemies.pos[e] - pos).normalized() * push
 		if island.is_land(np):
 			enemies.pos[e] = np
@@ -1722,7 +1720,7 @@ func _shock(r: float, dmg: float, push: float, root_s: float) -> void:
 			enemies.root[e] = maxf(enemies.root[e], root_s)
 	for s in settlements:
 		if s.pos.distance_to(pos) < r + 1.0:
-			_damage_settlement(s, _power_dmg(dmg, s.pos))
+			_deal_settlement(s, dmg, s.pos, &"dash")
 
 
 ## 맞힌 적·정착지 수를 돌려준다
@@ -1877,9 +1875,8 @@ func _run_innate() -> void:
 				events.append({type = &"lightning", at = at})
 		else:
 			var targets := enemies.query_circle(tp, c.r)
-			var d := _power_dmg(c.dmg, tp)
 			for e in targets:
-				enemies.damage(e, d)
+				_deal_enemy(e, c.dmg, tp, &"innate")
 				if c.has("root"):
 					enemies.root[e] = c.root
 			if kind == &"shadow" or kind == &"dread" or kind == &"rally":
@@ -1888,7 +1885,8 @@ func _run_innate() -> void:
 		if c.has("settle"):
 			for s in settlements:
 				if s.pos.distance_to(tp) < TOTEM_R + 3.5:
-					_damage_settlement(s, c.settle)
+					var actual := _damage_settlement(s, c.settle)
+					_record_dmg(&"innate", actual)
 					fear += 0.5 * fear_mult
 					events.append({type = &"lightning" if kind == &"lightning" else &"strike", at = s.pos, r = 2.0, id = kind})
 		if c.get("cleanse", false) and _cleanse_cd <= 0.0:
