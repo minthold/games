@@ -464,6 +464,58 @@ const DEFS := {
 		cd = 1.6, dmg = 70.0, r = 2.4, n = 5, n_lv = 1, range = 12.0,
 		desc = "근처 %d곳에 불기둥이 휘몰아칩니다",
 	},
+	# ── 로그라이트 다양화: 관통 광선(beam) · 360° 방사 탄막(nova) ──
+	&"solar_beam": {
+		name = "태양 광선", spirit = &"", shape = &"beam", el = [El.SUN, El.FIRE],
+		cd = 2.4, dmg = 26.0, r = 1.15, n = 1, n_lv = 0, r_lv = 0.15, range = 14.0,
+		desc = "가장 가까운 적 방향으로 태양 광선 %d줄기를 쏘아 일직선을 관통합니다",
+	},
+	&"abyss_lance": {
+		name = "심해 파동창", spirit = &"", shape = &"beam", el = [El.WATER, El.MOON],
+		cd = 2.7, dmg = 22.0, r = 1.25, n = 1, n_lv = 0, r_lv = 0.15, range = 13.5, push = 4.0, fear = 0.25,
+		desc = "심해 파동창 %d줄기가 일직선의 적을 꿰뚫고 밀쳐내며 공포를 줍니다",
+	},
+	&"thorn_nova": {
+		name = "가시 폭발", spirit = &"", shape = &"nova", el = [El.PLANT, El.ANIMAL],
+		cd = 2.2, dmg = 11.0, r = 0.55, n = 8, n_lv = 2, pierce = 2, speed = 17.5,
+		desc = "사방 360도로 가시 %d발을 흩뿌려 포위망을 뚫습니다",
+	},
+	&"frost_nova": {
+		name = "서리 파편", spirit = &"", shape = &"nova", el = [El.WATER, El.AIR],
+		cd = 2.5, dmg = 10.0, r = 0.55, n = 6, n_lv = 2, pierce = 1, speed = 15.5, bounce = 1, pop = 1.3,
+		desc = "사방으로 튕기며 터지는 서리 파편 %d발을 날립니다",
+	},
+}
+
+## 카드 희귀도(일반 · 희귀 · 영웅 · 전설) — 하데스/브로타토식 등급 배율
+const RARITY_NAMES: Array[String] = ["일반", "희귀", "영웅", "전설"]
+const RARITY_MULT: Array[float] = [1.0, 1.35, 1.75, 2.25]
+const RARITY_COLORS: Array[Color] = [
+	Color("#D6DEC8"), Color("#4EA8DE"), Color("#B983FF"), Color("#F2C94C"),
+]
+
+## 정령의 계약(하이리스크·하이리턴 트레이드오프 카드)
+const PACTS := {
+	&"glass_pact": {
+		name = "유리 대포 계약", icon = El.FIRE,
+		text = "모든 피해 +35%, 최대 체력 -20%",
+		fx = {dmg = 0.35, hp_mult = 0.8},
+	},
+	&"haste_pact": {
+		name = "광풍의 계약", icon = El.AIR,
+		text = "권능 재사용 -22%, 이동 속도 +15%, 받는 피해 +15%",
+		fx = {cd = 0.78, speed = 0.15, taken = 1.15},
+	},
+	&"greed_pact": {
+		name = "탐욕의 계약", icon = El.SUN,
+		text = "경험치 +35%, 치명타 확률 +10%, 적 체력 +15%",
+		fx = {xp = 0.35, crit = 0.10, enemy_hp = 1.15},
+	},
+	&"titan_pact": {
+		name = "거인의 계약", icon = El.EARTH,
+		text = "최대 체력 +45, 권능 범위 +25%, 이동 속도 -10%",
+		fx = {hp = 45.0, area = 0.25, speed = -0.10},
+	},
 }
 
 ## 유물(기획서 2.4 보강): 보스·도시를 부수면 3개 가운데 하나. icon: 원소(int) 또는 Icon 종류
@@ -472,19 +524,24 @@ const DEFS := {
 ## 수정자 카드: 권능 전체의 모양을 바꾼다. shapes가 있으면 그 모양 권능을 가졌을 때만 나온다.
 const MODS := {
 	&"haste": {name = "서두름", icon = &"cd", max = 5, rows = [[&"cd", "-8%", "모든 권능 재사용 시간 -8%", "전체 재사용"]]},
-	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike", &"orbit", &"chain", &"zone"], rows = [[&"count", "+1", "발사·낙하·회전·장판 개수 +1", "발사체"], [&"count", "+1", "연쇄 갈래 +1", "갈래"], [&"area", "+1", "튀는 번개 갈래 +1", "번개 갈래"]]},
+	&"volley": {name = "갈래 내기", icon = &"count", max = 3, shapes = [&"bolt", &"strike", &"orbit", &"chain", &"zone", &"beam", &"nova"], rows = [[&"count", "+1", "발사·낙하·회전·장판·광선·방사 개수 +1", "발사체"], [&"count", "+1", "연쇄 갈래 +1", "갈래"], [&"area", "+1", "튀는 번개 갈래 +1", "번개 갈래"]]},
 	&"bounce": {name = "더 튕기기", icon = &"pierce", max = 3, rows = [[&"count", "+1", "연쇄 권능 튕김 +1", "튕김"], [&"pierce", "+1", "발사체가 맞힌 뒤 다음 적으로 꺾임. 다 쓰면 관통", "발사체 튕김"], [&"area", "+1", "낙하·범위 권능: 맞힌 자리에서 번개가 튐", "번개 튕김"]]},
 	&"swell": {name = "넓게 퍼짐", icon = &"area", max = 4, rows = [[&"area", "+15%", "모든 권능 범위 +15%"]]},
 	&"far": {name = "멀리 닿음", icon = &"range", max = 3, rows = [[&"range", "+15%", "모든 권능 사거리 +15%"]]},
-	&"pierce": {name = "꿰뚫기", icon = &"pierce", max = 3, shapes = [&"bolt"], rows = [[&"pierce", "+1", "발사체가 적 하나를 더 뚫음"]]},
+	&"pierce": {name = "꿰뚫기", icon = &"pierce", max = 3, shapes = [&"bolt", &"nova"], rows = [[&"pierce", "+1", "발사체가 적 하나를 더 뚫음"]]},
 	&"siege": {name = "정착지 허물기", icon = &"build", max = 3, rows = [[&"build", "+30%", "정착지에 주는 피해 +30%", "정착지 피해"]]},
 	&"dread": {name = "두려움 퍼뜨리기", icon = &"fear", max = 3, rows = [[&"fear", "+20%", "얻는 공포 +20%"]]},
+	&"crit": {name = "예리한 눈", icon = &"dmg", max = 4, rows = [[&"dmg", "+8%", "치명타 확률 +8%"], [&"dmg", "+25%", "치명타 피해 +25%"]]},
+	&"echo": {name = "메아리", icon = &"cd", max = 3, shapes = [&"bolt", &"strike", &"chain", &"zone", &"burst", &"pulse", &"heal", &"beam", &"nova"], rows = [[&"count", "+15%", "권능 시전 시 +15% 확률로 1번 더 발동"]]},
 }
 const MOD_HASTE := 0.92
 const MOD_SWELL := 0.15
 const MOD_FAR := 0.15
 const MOD_SIEGE := 0.3
 const MOD_DREAD := 0.2
+const MOD_CRIT_CHANCE := 0.08
+const MOD_CRIT_DMG := 0.25
+const MOD_ECHO := 0.15
 const FOCUS_MAX := 2
 const FOCUS_CD := 0.8
 const FOCUS_DMG := 0.15

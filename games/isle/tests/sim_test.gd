@@ -307,6 +307,7 @@ func test_power_data_is_complete() -> void:
 	var need := {
 		&"chain": [], &"burst": [], &"heal": [], &"aura": [], &"strike": [&"range"],
 		&"bolt": [&"pierce", &"speed"], &"zone": [&"life", &"range"], &"pulse": [&"root"], &"orbit": [&"dist", &"spin"],
+		&"beam": [&"range"], &"nova": [&"pierce", &"speed"],
 	}
 	for id: StringName in Powers.DEFS:
 		var d: Dictionary = Powers.DEFS[id]
@@ -1136,3 +1137,62 @@ func test_best_choice_and_auto_choose_one() -> void:
 func test_hud_speeds_include_5x_and_10x() -> void:
 	assert_bool(Hud.SPEEDS.has(5.0)).is_true()
 	assert_bool(Hud.SPEEDS.has(10.0)).is_true()
+
+
+func test_damage_tracking_and_stat_rows() -> void:
+	var sim := Sim.new(21)
+	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(2.0, 0.0))
+	sim._hit_area(sim.pos + Vector2(2.0, 0.0), 3.0, 25.0, &"bolt_chain")
+	assert_float(sim.total_dmg).is_greater(0.0)
+	var rows := sim.damage_rows()
+	assert_int(rows.size()).is_equal(1)
+	assert_str(String(rows[0].id)).is_equal("bolt_chain")
+	assert_float(rows[0].pct).is_greater(99.0)
+	assert_int(sim.stat_rows().size()).is_greater_equal(15)
+
+
+func test_beam_and_nova_powers_fire_and_deal_damage() -> void:
+	var sim := Sim.new(22)
+	sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(4.0, 0.0))
+	sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(8.0, 0.0))
+	sim._beam(&"solar_beam", 30.0, 1.2, 2, 14.0)
+	assert_float(float(sim.dmg_by.get(&"solar_beam", 0.0))).is_greater(40.0)
+	var before_proj := sim.proj_pos.size()
+	sim._add_power(&"thorn_nova")
+	for p in sim.powers:
+		if p.id == &"thorn_nova":
+			p.cd = 0.0
+	sim._run_powers()
+	assert_int(sim.proj_pos.size()).is_greater_equal(before_proj + 8)
+
+
+func test_pact_and_rarity_choices() -> void:
+	var sim := Sim.new(23)
+	var hp0 := sim.max_hp
+	var dmg0 := sim.dmg_bonus
+	sim.pending_levelups = 1
+	sim.choices = [{type = &"pact", id = &"glass_pact", rarity = 2}]
+	sim.choose(0)
+	assert_bool(sim.pacts.has(&"glass_pact")).is_true()
+	assert_float(sim.dmg_bonus).is_greater(dmg0)
+	assert_float(sim.max_hp).is_less(hp0)
+	var dmg1 := sim.dmg_bonus
+	sim.pending_levelups = 1
+	sim.choices = [{type = &"hone", rarity = 3}]
+	sim.choose(0)
+	assert_float(sim.dmg_bonus - dmg1).is_greater(Sim.HONE * 2.0)
+
+
+func test_crit_mod_and_guaranteed_crit() -> void:
+	var sim := Sim.new(24)
+	var c0 := sim.crit_chance
+	var m0 := sim.crit_mult
+	sim.pending_levelups = 1
+	sim.choices = [{type = &"mod", id = &"crit", rarity = 0}]
+	sim.choose(0)
+	assert_float(sim.crit_chance).is_greater(c0)
+	assert_float(sim.crit_mult).is_greater(m0)
+	sim.crit_chance = 1.0
+	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(1.5, 0.0))
+	sim._hit_area(sim.pos + Vector2(1.5, 0.0), 3.0, 10.0, &"bolt_chain")
+	assert_int(sim.crit_hits).is_greater_equal(1)
