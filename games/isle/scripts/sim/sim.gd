@@ -212,9 +212,11 @@ var mod_lv := {}
 var xp := 0
 var level := 1
 var xp_next := 6
-## 고를 레벨업이 남아 있으면 판이 멈춘다
+## 고를 레벨업이 남아 있으면 판이 멈춘다(hold_levelups=true면 모았다가 한꺼번에 선택)
 var pending_levelups := 0
 var choices: Array[Dictionary] = []
+var hold_levelups := false
+var auto_chest := false
 
 ## 가진 권능: {id, lv, cd}
 var powers: Array[Dictionary] = []
@@ -420,8 +422,12 @@ func take_events() -> Array[Dictionary]:
 	return out
 
 
+func is_rule_offer() -> bool:
+	return not choices.is_empty() and choices[0].type == &"rule"
+
+
 func paused() -> bool:
-	return pending_levelups > 0 or result != &""
+	return result != &"" or (pending_levelups > 0 and (not hold_levelups or is_rule_offer()))
 
 
 # ── 한 틱 ────────────────────────────────────────────────
@@ -828,6 +834,12 @@ func _open_chests() -> void:
 	var i := 0
 	while i < chests.size():
 		var c := chests[i]
+		if auto_chest:
+			var to_sp: Vector2 = pos - c.pos
+			var dist := to_sp.length()
+			var pull := 26.0 * TICK
+			if dist > CHEST_R:
+				c.pos = pos if dist <= pull else c.pos + (to_sp / dist) * pull
 		if c.pos.distance_squared_to(pos) > CHEST_R * CHEST_R:
 			i += 1
 			continue
@@ -2167,6 +2179,98 @@ func choose(i: int) -> void:
 	if pending_levelups > 0:
 		_roll_choices()
 		events.append({type = &"levelup"})
+
+
+## 자동 선택용 우선순위 점수: 합성 > 별자리 > 유물(조합 우선) > 강화 > 새 권능 > 원소(내재 부족 우선)
+func best_choice() -> int:
+	if choices.is_empty():
+		return -1
+	var gap := innate_gap()
+	var best_i := 0
+	var best_s := -1.0
+	for i in choices.size():
+		var c := choices[i]
+		var s := 10.0
+		match c.type:
+			&"fuse":
+				s = 100.0
+			&"star":
+				s = 90.0
+			&"relic":
+				s = 80.0
+				for sy_id in Powers.synergies_with(c.id):
+					var sy: Dictionary = Powers.SYNERGIES[sy_id]
+					if relics.has(sy.a) or relics.has(sy.b):
+						s += 15.0
+						break
+			&"upgrade":
+				s = 65.0
+				for p in powers:
+					if p.id == c.id:
+						s += p.lv * 5.0
+						break
+			&"power":
+				s = 55.0
+				if not gap.is_empty():
+					for el: int in Powers.DEFS[c.id].el:
+						if gap.need.has(el):
+							s += 8.0
+			&"totem":
+				s = 50.0
+			&"element":
+				s = 45.0 + (15.0 if not gap.is_empty() and gap.need.has(c.el) else 0.0)
+			&"focus":
+				s = 42.0
+			&"mod":
+				s = 40.0
+			&"hone":
+				s = 35.0
+			&"vigor":
+				s = 55.0 if hp < max_hp * 0.5 else 30.0
+			&"magnet":
+				s = 25.0
+		if s > best_s:
+			best_s = s
+			best_i = i
+	return best_i
+
+
+## 자동 선택 토스트용 카드 이름
+func choice_name(c: Dictionary) -> String:
+	match c.type:
+		&"power", &"upgrade", &"fuse", &"focus":
+			return Powers.DEFS[c.id].name
+		&"relic":
+			return Powers.RELICS[c.id].name
+		&"star":
+			return Powers.star(c.id).name
+		&"rule":
+			return Powers.RULES[c.id].name
+		&"mod":
+			return Powers.MODS[c.id].name
+		&"element":
+			return "%s 깨달음" % Powers.EL_NAMES[c.el]
+		&"totem":
+			return "존재 놓기"
+		&"vigor":
+			return "정령의 숨"
+		&"magnet":
+			return "끌어당김"
+		&"hone":
+			return "단련"
+	return ""
+
+
+## 대기 중인 선택지 1개를 자동으로 고른다(섬 규칙은 제외). 고른 카드 이름을 돌려준다.
+func auto_choose_one() -> String:
+	if pending_levelups <= 0 or choices.is_empty() or is_rule_offer():
+		return ""
+	var idx := best_choice()
+	if idx < 0:
+		return ""
+	var label := choice_name(choices[idx])
+	choose(idx)
+	return label
 
 
 ## 카드를 안 고르고 넘긴다. 다음 레벨 경험치의 절반을 돌려받는다(섬 규칙은 못 넘김).

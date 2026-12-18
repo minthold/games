@@ -1084,3 +1084,55 @@ func test_star_data_valid() -> void:
 				assert_bool(ids.has(s.id)).is_false()
 				ids[s.id] = true
 				assert_bool(Powers.fx_stats(s.fx).is_empty()).is_false()
+
+
+func test_hold_levelups_keeps_running_and_pauses_for_rules() -> void:
+	var sim := Sim.new(11)
+	sim.hold_levelups = true
+	sim.offer_rules()
+	assert_bool(sim.is_rule_offer()).is_true()
+	assert_bool(sim.paused()).is_true()
+	sim.choose(0)
+	assert_bool(sim.paused()).is_false()
+	sim._gain(sim.xp_next * 3)
+	assert_int(sim.pending_levelups).is_greater_equal(2)
+	assert_bool(sim.paused()).is_false()
+	var t0 := sim.t
+	sim.step(Vector2.ZERO)
+	assert_float(sim.t).is_greater(t0)
+	sim.hold_levelups = false
+	assert_bool(sim.paused()).is_true()
+
+
+func test_auto_chest_pulls_and_opens_distant_chest() -> void:
+	var sim := Sim.new(12)
+	sim.auto_chest = true
+	sim.hold_levelups = true
+	sim.chests.append({id = 999, pos = sim.pos + Vector2(18.0, 0.0)})
+	for _i in 60:
+		sim.step(Vector2.ZERO)
+		if sim.chests_opened > 0:
+			break
+	assert_int(sim.chests_opened).is_equal(1)
+	assert_int(sim.chests.size()).is_equal(0)
+
+
+func test_best_choice_and_auto_choose_one() -> void:
+	var sim := Sim.new(13)
+	sim.pending_levelups = 1
+	sim.choices = [
+		{type = &"magnet"},
+		{type = &"fuse", id = Powers.FUSIONS[0].to, from = Powers.FUSIONS[0].a, with = Powers.FUSIONS[0].b},
+		{type = &"hone"},
+	]
+	assert_int(sim.best_choice()).is_equal(1)
+	sim._gain(sim.xp_next * 2)
+	var before := sim.pending_levelups
+	var picked := sim.auto_choose_one()
+	assert_str(picked).is_not_empty()
+	assert_int(sim.pending_levelups).is_equal(before - 1)
+
+
+func test_hud_speeds_include_5x_and_10x() -> void:
+	assert_bool(Hud.SPEEDS.has(5.0)).is_true()
+	assert_bool(Hud.SPEEDS.has(10.0)).is_true()
