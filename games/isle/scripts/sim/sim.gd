@@ -1400,7 +1400,10 @@ func _beam(id: StringName, dmg: float, r: float, n: int, reach: float, push := 0
 		base = Vector2.RIGHT
 	var color := Powers.EL_COLORS[Powers.DEFS[id].el[0]]
 	for k in n:
-		var ang := (k - (n - 1) * 0.5) * 0.28
+		var ang := 0.0
+		if k > 0:
+			var step := (k + 1) / 2
+			ang = float(step) * 0.28 * (1.0 if k % 2 == 1 else -1.0)
 		var dir := base.rotated(ang)
 		var end := pos + dir * reach
 		var hits := 0
