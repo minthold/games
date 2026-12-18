@@ -1663,7 +1663,8 @@ func _move_projectiles() -> void:
 			if target >= 0:
 				var diff := enemies.pos[target] - proj_pos[i]
 				if diff.length_squared() > 0.0001 and proj_vel[i].length_squared() > 0.0001:
-					var turn := clampf(proj_vel[i].angle_to(diff), -TICK * 5.5, TICK * 5.5)
+					var max_turn := TICK * (6.5 + 14.0 / maxf(diff.length(), 0.9))
+					var turn := clampf(proj_vel[i].angle_to(diff), -max_turn, max_turn)
 					proj_vel[i] = proj_vel[i].rotated(turn)
 		var p := proj_pos[i] + proj_vel[i] * TICK
 		proj_pos[i] = p
