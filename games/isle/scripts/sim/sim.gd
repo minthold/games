@@ -1124,9 +1124,12 @@ func _settlement_spawns() -> void:
 				enemies.spawn(k, s.pos + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), 1.0 + t / 400.0)
 
 
-func _damage_settlement(s: Dictionary, amount: float) -> void:
-	s.hp -= amount * (1.0 + Powers.MOD_SIEGE * mod(&"siege") + siege_relic)
+func _damage_settlement(s: Dictionary, amount: float) -> float:
+	var eff := amount * (1.0 + Powers.MOD_SIEGE * mod(&"siege") + siege_relic)
+	var actual := clampf(eff, 0.0, maxf(float(s.hp), 0.0))
+	s.hp -= eff
 	s.hit = 0.15
+	return actual
 
 
 # ── 권능 ────────────────────────────────────────────────
@@ -1231,16 +1234,18 @@ func _roll_dmg(base: float, at: Vector2) -> float:
 
 func _deal_enemy(e: int, base: float, at: Vector2, src: StringName = &"") -> float:
 	var d := _roll_dmg(base, at)
+	var before := enemies.dealt
 	enemies.damage(e, d)
-	_record_dmg(src, d)
-	return d
+	var actual := enemies.dealt - before
+	_record_dmg(src, actual)
+	return actual
 
 
 func _deal_settlement(s: Dictionary, base: float, at: Vector2, src: StringName = &"") -> float:
 	var d := _roll_dmg(base, at)
-	_damage_settlement(s, d)
-	_record_dmg(src, d * (1.0 + Powers.MOD_SIEGE * mod(&"siege") + siege_relic))
-	return d
+	var actual := _damage_settlement(s, d)
+	_record_dmg(src, actual)
+	return actual
 
 
 func _run_powers() -> void:
