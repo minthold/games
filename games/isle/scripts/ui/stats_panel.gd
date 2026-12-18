@@ -57,7 +57,8 @@ func _init() -> void:
 
 	var title := Label.new()
 	title.text = "정령 능력치 & 스킬 피해량 통계"
-	Style.title_label(title, 34, Style.IVORY)
+	title.add_theme_font_size_override(&"font_size", 34)
+	title.add_theme_color_override(&"font_color", Style.IVORY)
 	title_col.add_child(title)
 
 	_subtitle = Label.new()

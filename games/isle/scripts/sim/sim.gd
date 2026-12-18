@@ -2445,7 +2445,7 @@ func stat_rows() -> Array[Dictionary]:
 	var siege_pct := int(roundf((Powers.MOD_SIEGE * mod(&"siege") + siege_relic) * 100.0))
 	var taken_pct := int(roundf((1.0 - taken_relic * innate_guard) * 100.0))
 	var regen_s := REGEN + innate_regen + regen_relic
-	var spd := spirit.speed * (1.0 + speed_bonus + innate_speed)
+	var spd: float = float(spirit.speed) * (1.0 + speed_bonus + innate_speed)
 	var avg_dps := total_dmg / maxf(t, 1.0)
 	return [
 		{group = "공격", label = "피해 배수", value = "%+d%%" % dmg_pct},

@@ -307,6 +307,7 @@ func test_power_data_is_complete() -> void:
 	var need := {
 		&"chain": [], &"burst": [], &"heal": [], &"aura": [], &"strike": [&"range"],
 		&"bolt": [&"pierce", &"speed"], &"zone": [&"life", &"range"], &"pulse": [&"root"], &"orbit": [&"dist", &"spin"],
+		&"beam": [&"range"], &"nova": [&"pierce", &"speed"],
 	}
 	for id: StringName in Powers.DEFS:
 		var d: Dictionary = Powers.DEFS[id]
