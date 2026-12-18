@@ -12,7 +12,7 @@ signal auto_all_requested
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
 	&"element": "깨달음", &"fuse": "합성", &"vigor": "정령의 숨", &"magnet": "끌어당김",
-	&"relic": "유물", &"rule": "섬 규칙", &"hone": "단련", &"mod": "수정", &"focus": "집중", &"star": "별자리",
+	&"relic": "유물", &"rule": "섬 규칙", &"hone": "단련", &"mod": "수정", &"focus": "집중", &"star": "별자리", &"pact": "정령의 계약",
 }
 const GOLD := Color("#F2C94C")
 
@@ -147,11 +147,17 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	var rows: Array = []
 	var show_els := true
 	var icon: Variant = &"orb"
+	var rar := int(c.get("rarity", 0))
+	var rmult: float = Powers.RARITY_MULT[clampi(rar, 0, Powers.RARITY_MULT.size() - 1)]
+	if rar > 0 and c.type not in [&"rule"]:
+		kind_text = "[%s] %s" % [Powers.RARITY_NAMES[rar], kind_text]
 	match c.type:
 		&"power":
 			var d: Dictionary = Powers.DEFS[c.id]
 			name = d.name
 			desc = Powers.describe(c.id, 1)
+			if rar > 0:
+				desc += "\n등급 보너스: 이 권능 피해 +%d%%" % (rar * 8)
 			rows = Powers.stats(c.id, 1)
 			els = d.el
 			if d.spirit != &"":
@@ -161,6 +167,8 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			var lv := sim.power_level(c.id)
 			name = "%s Lv%d" % [d.name, lv + 1]
 			rows = Powers.stats(c.id, lv + 1, lv)
+			if rar > 0:
+				desc = "등급 보너스: 이 권능 피해 +%d%%" % (rar * 8)
 			tip = Powers.describe(c.id, lv + 1)
 			icon = d.el[0]
 			color = Powers.EL_COLORS[d.el[0]]
@@ -177,28 +185,34 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			icon = &"totem"
 		&"element":
 			name = "깨달음"
-			rows = [[c.el, "+1", "%s 원소 +1 (내재 권능에 보탬)" % Powers.EL_NAMES[c.el], ""]]
+			var el_gain := 2 if rar >= 3 else 1
+			rows = [[c.el, "+%d" % el_gain, "%s 원소 +%d (내재 권능에 보탬)" % [Powers.EL_NAMES[c.el], el_gain], ""]]
 			els = [c.el]
 			show_els = false
 		&"vigor":
 			name = "정령의 숨"
 			desc = "모두 회복"
-			rows = [[&"heart", "+20", "최대 체력 +20"]]
+			var hp_gain := int(roundf(20.0 * rmult))
+			rows = [[&"heart", "+%d" % hp_gain, "최대 체력 +%d" % hp_gain]]
 			color = Style.SPROUT
 			icon = &"heart"
 		&"magnet":
 			name = "끌어당김"
-			rows = [[&"magnet", "+1.5", "빛 구슬을 더 멀리서 당깁니다"]]
+			var mag_gain := 1.5 * rmult
+			rows = [[&"magnet", "+%.1f" % mag_gain, "빛 구슬을 더 멀리서 당깁니다"]]
 			icon = &"magnet"
 		&"hone":
 			name = "권능 단련"
-			rows = [[&"dmg", "+%d%%" % int(Sim.HONE * 100), "모든 권능 피해 +%d%%" % int(Sim.HONE * 100)]]
+			var hone_pct := int(roundf(Sim.HONE * rmult * 100.0))
+			rows = [[&"dmg", "+%d%%" % hone_pct, "모든 권능 피해 +%d%%" % hone_pct]]
 			color = Style.EMBER
 			icon = &"dmg"
 		&"mod":
 			var m: Dictionary = Powers.MODS[c.id]
 			name = m.name
 			rows = m.rows
+			if rar > 0 and c.id not in [&"dread", &"far", &"crit"]:
+				desc = "등급 보너스: 모든 피해 +%d%%" % (rar * 3)
 			icon = m.icon
 			kind_text += " %d/%d" % [sim.mod(c.id) + 1, m.max]
 		&"focus":
@@ -207,6 +221,13 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			rows = [[&"cd", "-%d%%" % roundi((1.0 - Powers.FOCUS_CD) * 100.0), "이 권능만 재사용 시간 감소"], [&"dmg", "+%d%%" % roundi(Powers.FOCUS_DMG * 100.0), "이 권능만 피해 증가"]]
 			icon = d.el[0]
 			color = Powers.EL_COLORS[d.el[0]]
+		&"pact":
+			var pa: Dictionary = Powers.PACTS[c.id]
+			name = pa.name
+			desc = pa.text
+			tip = pa.text
+			color = Color("#E06680")
+			icon = pa.icon
 		&"rule":
 			var ru: Dictionary = Powers.RULES[c.id]
 			name = ru.name
@@ -231,6 +252,8 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 	if not els.is_empty():
 		color = Powers.EL_COLORS[els[0]]
 		icon = els[0]
+	if rar > 0 and c.type not in [&"rule", &"pact", &"relic", &"star"]:
+		color = Powers.RARITY_COLORS[rar]
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(460, 790)
 	b.focus_mode = Control.FOCUS_ALL

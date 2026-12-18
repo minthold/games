@@ -264,6 +264,7 @@ var proj_look := PackedInt32Array()
 var proj_flight := PackedInt32Array()
 var proj_push := PackedFloat32Array()
 var proj_pop := PackedFloat32Array()
+var proj_src: Array[StringName] = []
 
 ## 장판: {pos, r, dps, life}
 var zones: Array[Dictionary] = []
@@ -365,6 +366,14 @@ var leech := 0.0
 var siege_relic := 0.0
 var xp_mult := 1.0
 var _xp_carry := 0.0
+## 치명타 · 범위 보너스 · 계약 · 스킬별 피해량 집계
+var crit_chance := 0.08
+var crit_mult := 1.75
+var crit_hits := 0
+var area_bonus := 0.0
+var pacts: Array[StringName] = []
+var dmg_by := {}
+var total_dmg := 0.0
 
 
 func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, practice_in := false, meta := {}, locked_in: Array[StringName] = []) -> void:
@@ -1204,6 +1213,36 @@ func _power_dmg(base: float, at: Vector2) -> float:
 const HOME_BOOST := 1.0 / 0.7
 
 
+func _record_dmg(src: StringName, amount: float) -> void:
+	if amount <= 0.0:
+		return
+	total_dmg += amount
+	var key := src if src != &"" else &"other"
+	dmg_by[key] = float(dmg_by.get(key, 0.0)) + amount
+
+
+func _roll_dmg(base: float, at: Vector2) -> float:
+	var d := _power_dmg(base, at)
+	if crit_chance > 0.0 and rng.randf() < crit_chance:
+		crit_hits += 1
+		d *= crit_mult
+	return d
+
+
+func _deal_enemy(e: int, base: float, at: Vector2, src: StringName = &"") -> float:
+	var d := _roll_dmg(base, at)
+	enemies.damage(e, d)
+	_record_dmg(src, d)
+	return d
+
+
+func _deal_settlement(s: Dictionary, base: float, at: Vector2, src: StringName = &"") -> float:
+	var d := _roll_dmg(base, at)
+	_damage_settlement(s, d)
+	_record_dmg(src, d * (1.0 + Powers.MOD_SIEGE * mod(&"siege") + siege_relic))
+	return d
+
+
 func _run_powers() -> void:
 	var rate := HOME_BOOST if on_home() else 1.0
 	rate /= 1.0 - (run_cd if pos.distance_squared_to(prev_pos) > 0.0004 else still_cd)
@@ -1216,10 +1255,10 @@ func _run_powers() -> void:
 		var focus: int = p.get("focus", 0)
 		p.cd = Powers.level_value(id, &"cd", p.lv) * spirit.cd_mult * cd_relic * pow(Powers.MOD_HASTE, mod(&"haste")) * pow(Powers.FOCUS_CD, focus)
 		p.cd_full = p.cd
-		var dmg := Powers.level_value(id, &"dmg", p.lv) * (1.0 + Powers.FOCUS_DMG * focus)
-		var r := Powers.level_value(id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
+		var dmg := Powers.level_value(id, &"dmg", p.lv) * (1.0 + Powers.FOCUS_DMG * focus + float(p.get("bonus", 0.0)))
+		var r := Powers.level_value(id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell") + area_bonus)
 		var n := int(Powers.level_value(id, &"n", p.lv))
-		if d.shape in [&"bolt", &"strike", &"orbit", &"zone"]:
+		if d.shape in [&"bolt", &"strike", &"orbit", &"zone", &"beam", &"nova"]:
 			n += mod(&"volley")
 		if d.shape == &"strike":
 			n += relic_strikes
@@ -1227,38 +1266,51 @@ func _run_powers() -> void:
 			n += relic_orbs
 		elif d.shape == &"chain":
 			n += bounces()
-		match d.shape:
-			&"chain":
-				var hit := PackedInt32Array()
-				for f in 1 + mod(&"volley") + relic_forks:
-					_chain(dmg, r * reach_mult, n, hit, f == 0, id)
-			&"burst":
-				_burst(dmg, r, 6.0, Powers.EL_COLORS[d.el[0]], id)
-				_sparks(pos, dmg, id)
-			&"heal":
-				hp = minf(max_hp, hp + dmg)
-				_burst(dmg * 0.6, r, 3.0, Powers.EL_COLORS[d.el[0]], id)
-				events.append({type = &"heal", amount = dmg})
-				_sparks(pos, dmg * 0.6, id)
-			&"strike":
-				_strike(id, dmg, r, n, d.range * reach_mult)
-			&"bolt":
-				_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id), bounces(), d.get("flight", &""), d.get("push", 0.0), d.get("pop", 0.0))
-			&"zone":
-				var taken := PackedInt32Array()
-				for z in n:
-					var at := _zone(id, dmg, r, d.life, d.range * reach_mult, d.get("root", 0.0), taken)
-					_sparks(at, dmg, id)
-			&"aura":
-				if _hit_area(pos, r, dmg * p.cd) > 0:
-					_sparks(pos, dmg * p.cd, id)
-			&"orbit":
-				for at in _orbit_at(d, n):
-					if _hit_area(at, r, dmg * p.cd) > 0:
-						_sparks(at, dmg * p.cd, id)
-			&"pulse":
-				_pulse(dmg, r, d.root, id)
-				_sparks(pos, dmg, id)
+		var casts := 1
+		var echo_lv := mod(&"echo")
+		if echo_lv > 0 and d.shape not in [&"aura", &"orbit"] and rng.randf() < echo_lv * Powers.MOD_ECHO:
+			casts = 2
+		for _c in casts:
+			_cast_power(p, id, d, dmg, r, n)
+
+
+func _cast_power(p: Dictionary, id: StringName, d: Dictionary, dmg: float, r: float, n: int) -> void:
+	match d.shape:
+		&"chain":
+			var hit := PackedInt32Array()
+			for f in 1 + mod(&"volley") + relic_forks:
+				_chain(dmg, r * reach_mult, n, hit, f == 0, id)
+		&"burst":
+			_burst(dmg, r, 6.0, Powers.EL_COLORS[d.el[0]], id)
+			_sparks(pos, dmg, id)
+		&"heal":
+			hp = minf(max_hp, hp + dmg)
+			_burst(dmg * 0.6, r, 3.0, Powers.EL_COLORS[d.el[0]], id)
+			events.append({type = &"heal", amount = dmg})
+			_sparks(pos, dmg * 0.6, id)
+		&"strike":
+			_strike(id, dmg, r, n, d.range * reach_mult)
+		&"bolt":
+			_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id), bounces(), d.get("flight", &""), d.get("push", 0.0), d.get("pop", 0.0), id)
+		&"nova":
+			_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, false, TAU / maxf(n, 1), Powers.look(id), bounces() + int(d.get("bounce", 0)), d.get("flight", &""), d.get("push", 0.0), d.get("pop", 0.0), id)
+		&"beam":
+			_beam(id, dmg, r, n, d.range * reach_mult, d.get("push", 0.0), d.get("fear", 0.0))
+		&"zone":
+			var taken := PackedInt32Array()
+			for z in n:
+				var at := _zone(id, dmg, r, d.life, d.range * reach_mult, d.get("root", 0.0), taken)
+				_sparks(at, dmg, id)
+		&"aura":
+			if _hit_area(pos, r, dmg * p.cd, id) > 0:
+				_sparks(pos, dmg * p.cd, id)
+		&"orbit":
+			for at in _orbit_at(d, n):
+				if _hit_area(at, r, dmg * p.cd, id) > 0:
+					_sparks(at, dmg * p.cd, id)
+		&"pulse":
+			_pulse(dmg, r, d.root, id)
+			_sparks(pos, dmg, id)
 
 
 ## 사거리 안 가장 가까운 정착지(없으면 빈 사전). 권능이 저절로 정착지도 노린다.
@@ -1281,7 +1333,7 @@ func _chain(dmg: float, r: float, jumps: int, hit := PackedInt32Array(), settle 
 	if not near.is_empty():
 		from = near.pos
 		points.append(from)
-		_damage_settlement(near, _power_dmg(dmg, from))
+		_deal_settlement(near, dmg, from, id)
 		jumps -= 1
 	for i in jumps + 1:
 		var e := enemies.nearest(from, r if points.size() == 1 else 5.0, hit)
@@ -1290,21 +1342,21 @@ func _chain(dmg: float, r: float, jumps: int, hit := PackedInt32Array(), settle 
 		hit.append(e)
 		from = enemies.pos[e]
 		points.append(from)
-		enemies.damage(e, _power_dmg(dmg, from))
+		_deal_enemy(e, dmg, from, id)
 	if points.size() > 1:
 		events.append({type = &"chain", points = points, id = id})
 
 
 func _burst(dmg: float, r: float, push: float, color: Color, id: StringName = &"") -> void:
 	for e in enemies.query_circle(pos, r):
-		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
+		_deal_enemy(e, dmg, enemies.pos[e], id)
 		var off := enemies.pos[e] - pos
 		var np := enemies.pos[e] + off.normalized() * push * 0.25
 		if island.is_land(np):
 			enemies.pos[e] = np
 	for s in settlements:
 		if s.pos.distance_to(pos) < r + 1.0:
-			_damage_settlement(s, _power_dmg(dmg, s.pos))
+			_deal_settlement(s, dmg, s.pos, id)
 	events.append({type = &"burst", at = pos, r = r, color = color, id = id})
 
 
@@ -1323,10 +1375,57 @@ func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void
 		skip.append(e)
 		targets.append(enemies.pos[e])
 	for at in targets:
-		_hit_area(at, r, dmg)
+		_hit_area(at, r, dmg, id)
 		events.append({type = &"strike", at = at, r = r, id = id})
 		if bounces() > 0:
 			_strike_bounce(at, dmg * Powers.STRIKE_BOUNCE_DMG, bounces(), skip, id)
+
+
+## 관통 광선(beam): 가장 가까운 적/정착지 방향으로 일직선 상의 모든 적과 정착지를 관통 타격
+func _beam(id: StringName, dmg: float, r: float, n: int, reach: float, push := 0.0, fear_gain := 0.0) -> void:
+	var base := facing
+	var near := _settlement_near(pos, reach)
+	var e0 := enemies.nearest(pos, reach)
+	if e0 >= 0:
+		base = (enemies.pos[e0] - pos).normalized()
+	elif not near.is_empty():
+		var to_s: Vector2 = near.pos
+		base = (to_s - pos).normalized()
+	if base.length_squared() < 0.0001:
+		base = Vector2.RIGHT
+	var color := Powers.EL_COLORS[Powers.DEFS[id].el[0]]
+	for k in n:
+		var ang := (k - (n - 1) * 0.5) * 0.28
+		var dir := base.rotated(ang)
+		var end := pos + dir * reach
+		var hits := 0
+		for e in enemies.query_circle(pos + dir * (reach * 0.5), reach * 0.55 + r):
+			var rel := enemies.pos[e] - pos
+			var proj := rel.dot(dir)
+			if proj < 0.0 or proj > reach:
+				continue
+			var perp := (rel - dir * proj).length()
+			if perp <= r + 0.45:
+				_deal_enemy(e, dmg, enemies.pos[e], id)
+				hits += 1
+				if push > 0.0:
+					var np := enemies.pos[e] + dir * push * 0.25
+					if island.is_land(np):
+						enemies.pos[e] = np
+		for s in settlements:
+			if s.hp <= 0.0:
+				continue
+			var rel: Vector2 = s.pos - pos
+			var proj := rel.dot(dir)
+			if proj < 0.0 or proj > reach:
+				continue
+			if (rel - dir * proj).length() <= r + 1.1:
+				_deal_settlement(s, dmg, s.pos, id)
+				hits += 1
+		if fear_gain > 0.0 and hits > 0:
+			fear += fear_gain * fear_mult
+		events.append({type = &"chain", points = PackedVector2Array([pos, end]), id = id})
+		events.append({type = &"burst", at = end, r = r * 1.15, color = color, id = id})
 
 
 ## 범위 권능 튕김: 맞힌 자리에서 번개가 튕김 수만큼 옮겨 간다. 갈래 내기만큼 갈래가 는다.
@@ -1347,14 +1446,14 @@ func _strike_bounce(from: Vector2, dmg: float, jumps: int, hit: PackedInt32Array
 		if e < 0:
 			break
 		hit.append(e)
-		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
+		_deal_enemy(e, dmg, enemies.pos[e], id)
 		from = enemies.pos[e]
 		points.append(from)
 	if points.size() > 1:
 		events.append({type = &"chain", points = points, id = id})
 
 
-func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0, look := 0, bounce := 0, flight_name: StringName = &"", push := 0.0, pop := 0.0) -> void:
+func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0, look := 0, bounce := 0, flight_name: StringName = &"", push := 0.0, pop := 0.0, src: StringName = &"") -> void:
 	var base := facing
 	if aimed:
 		var near := _settlement_near(pos, 10.0)
@@ -1380,12 +1479,13 @@ func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread :
 		proj_flight.append(flight)
 		proj_push.append(push)
 		proj_pop.append(pop)
+		proj_src.append(src)
 
 
 ## 회전 권능 구슬 자리. 시각화도 같은 값을 쓴다.
 func _orbit_at(d: Dictionary, n: int) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	var dist: float = d.dist * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
+	var dist: float = d.dist * (1.0 + Powers.MOD_SWELL * mod(&"swell") + area_bonus)
 	for k in n:
 		out.append(pos + Vector2.from_angle(t * d.spin + TAU * k / n) * dist)
 	return out
@@ -1397,8 +1497,8 @@ func orbit_points() -> Array[Dictionary]:
 		var d: Dictionary = Powers.DEFS[p.id]
 		if d.shape != &"orbit":
 			continue
-		var n := int(Powers.level_value(p.id, &"n", p.lv)) + mod(&"volley")
-		var r := Powers.level_value(p.id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell"))
+		var n := int(Powers.level_value(p.id, &"n", p.lv)) + mod(&"volley") + relic_orbs
+		var r := Powers.level_value(p.id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * mod(&"swell") + area_bonus)
 		for at in _orbit_at(d, n):
 			out.append({at = at, r = r, el = d.el[0], evo = d.get("evo", false)})
 	return out
@@ -1412,14 +1512,14 @@ func _zone(id: StringName, dps: float, r: float, life: float, reach: float, root
 	if not near.is_empty():
 		at = near.pos
 	taken.append(e if e >= 0 else -1 - taken.size())
-	zones.append({pos = at, r = r, dps = dps, life = life, root = root_s})
+	zones.append({pos = at, r = r, dps = dps, life = life, root = root_s, src = id})
 	events.append({type = &"zone", at = at, r = r, life = life, id = id})
 	return at
 
 
 func _pulse(dmg: float, r: float, root_s: float, id: StringName = &"") -> void:
 	for e in enemies.query_circle(pos, r):
-		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
+		_deal_enemy(e, dmg, enemies.pos[e], id)
 		enemies.root[e] = root_s
 	fear += 0.3 * fear_mult
 	events.append({type = &"burst", at = pos, r = r, color = Powers.EL_COLORS[Powers.El.MOON], id = id})
@@ -1436,7 +1536,7 @@ func _run_style() -> void:
 		&"bolt":
 			charge = minf(charge + pos.distance_to(prev_pos) * BOLT_CHARGE_PER_M, 100.0)
 			if dash_t > 0.0:
-				_hit_area(pos, BOLT_DASH_R, BOLT_DASH_DMG)
+				_hit_area(pos, BOLT_DASH_R, BOLT_DASH_DMG, &"dash")
 			if charge >= 100.0:
 				charge = 0.0
 				_chain(BOLT_NOVA_DMG, BOLT_NOVA_R * reach_mult, BOLT_NOVA_N)
@@ -1621,15 +1721,14 @@ func _shock(r: float, dmg: float, push: float, root_s: float) -> void:
 
 
 ## 맞힌 적·정착지 수를 돌려준다
-func _hit_area(at: Vector2, r: float, dmg: float) -> int:
-	var d := _power_dmg(dmg, at)
+func _hit_area(at: Vector2, r: float, dmg: float, src: StringName = &"") -> int:
 	var hits := enemies.query_circle(at, r)
 	var n := hits.size()
 	for e in hits:
-		enemies.damage(e, d)
+		_deal_enemy(e, dmg, at, src)
 	for s in settlements:
 		if s.pos.distance_to(at) < r + 1.0 and s.hp > 0.0:
-			_damage_settlement(s, d)
+			_deal_settlement(s, dmg, at, src)
 			n += 1
 	return n
 
@@ -1642,7 +1741,7 @@ func _tick_zones(dt: float) -> void:
 		if z.life <= 0.0:
 			zones.remove_at(i)
 			continue
-		_hit_area(z.pos, z.r, z.dps * dt)
+		_hit_area(z.pos, z.r, z.dps * dt, z.get("src", &""))
 		if z.root > 0.0:
 			for e in enemies.query_circle(z.pos, z.r):
 				enemies.root[e] = maxf(enemies.root[e], z.root)
@@ -1682,8 +1781,9 @@ func _move_projectiles() -> void:
 		proj_pos[i] = p
 		var e := enemies.nearest(p, 0.9)
 		var popped := false
+		var src: StringName = proj_src[i] if i < proj_src.size() else &""
 		if e >= 0 and e != proj_last[i]:
-			enemies.damage(e, _power_dmg(proj_dmg[i], p))
+			_deal_enemy(e, proj_dmg[i], p, src)
 			proj_last[i] = e
 			var push_v := proj_push[i] if i < proj_push.size() else 0.0
 			if push_v > 0.0 and proj_vel[i].length_squared() > 0.01:
@@ -1693,7 +1793,7 @@ func _move_projectiles() -> void:
 			var pop_r := proj_pop[i] if i < proj_pop.size() else 0.0
 			if pop_r > 0.0:
 				popped = true
-				_hit_area(p, pop_r, proj_dmg[i] * 0.45)
+				_hit_area(p, pop_r, proj_dmg[i] * 0.45, src)
 				events.append({type = &"burst", at = p, r = pop_r, color = Powers.EL_COLORS[proj_look[i] % Powers.LOOK_EVO]})
 			var to := enemies.nearest(p, Powers.BOLT_BOUNCE_R, PackedInt32Array([e])) if proj_bounce[i] > 0 else -1
 			if to >= 0:
@@ -1704,10 +1804,10 @@ func _move_projectiles() -> void:
 				proj_pierce[i] -= 1
 		for s in settlements:
 			if s.hp > 0.0 and s.pos.distance_squared_to(p) < 1.4:
-				_damage_settlement(s, _power_dmg(proj_dmg[i], p))
+				_deal_settlement(s, proj_dmg[i], p, src)
 				var s_pop := proj_pop[i] if i < proj_pop.size() else 0.0
 				if s_pop > 0.0 and not popped:
-					_hit_area(p, s_pop, proj_dmg[i] * 0.45)
+					_hit_area(p, s_pop, proj_dmg[i] * 0.45, src)
 					events.append({type = &"burst", at = p, r = s_pop, color = Powers.EL_COLORS[proj_look[i] % Powers.LOOK_EVO]})
 				proj_pierce[i] = 0
 				break
@@ -1724,6 +1824,7 @@ func _move_projectiles() -> void:
 			proj_flight[i] = proj_flight[last]
 			proj_push[i] = proj_push[last]
 			proj_pop[i] = proj_pop[last]
+			proj_src[i] = proj_src[last]
 			proj_pos.resize(last)
 			proj_vel.resize(last)
 			proj_dmg.resize(last)
@@ -1735,6 +1836,7 @@ func _move_projectiles() -> void:
 			proj_flight.resize(last)
 			proj_push.resize(last)
 			proj_pop.resize(last)
+			proj_src.resize(last)
 		else:
 			i += 1
 
@@ -1766,7 +1868,7 @@ func _run_innate() -> void:
 					break
 				skip.append(e)
 				var at := enemies.pos[e]
-				_hit_area(at, c.r, c.dmg)
+				_hit_area(at, c.r, c.dmg, &"innate")
 				events.append({type = &"lightning", at = at})
 		else:
 			var targets := enemies.query_circle(tp, c.r)
@@ -1820,7 +1922,7 @@ func _sweep() -> void:
 			hp = minf(max_hp, hp + leech)
 		if pop_chance > 0.0 and rng.randf() < pop_chance:
 			var at := Vector2(d.x, d.y)
-			_hit_area(at, Powers.POP_R, Powers.POP_DMG)
+			_hit_area(at, Powers.POP_R, Powers.POP_DMG, &"pop")
 			events.append({type = &"burst", at = at, r = Powers.POP_R, color = Powers.EL_COLORS[Powers.El.FIRE]})
 		_drop(Vector2(d.x, d.y), EnemySim.KINDS[int(d.z)].xp)
 	var i := 0
@@ -2100,6 +2202,13 @@ func _roll_choices() -> void:
 	pool.append({type = &"hone", weight = 1 if growth else 4})
 	if not free.is_empty():
 		pool.append({type = &"relic", id = free[rng.randi() % free.size()], weight = 1 if growth else 5})
+	if level >= 3:
+		var free_pacts: Array[StringName] = []
+		for pid: StringName in Powers.PACTS:
+			if not pacts.has(pid) and not banished.has(ban_key({type = &"pact", id = pid})):
+				free_pacts.append(pid)
+		if not free_pacts.is_empty():
+			pool.append({type = &"pact", id = free_pacts[rng.randi() % free_pacts.size()], weight = 1})
 	pool = pool.filter(func(c: Dictionary) -> bool: return not banished.has(ban_key(c)))
 	choices.clear()
 	while choices.size() < 3 and not pool.is_empty():
@@ -2110,22 +2219,75 @@ func _roll_choices() -> void:
 		for i in pool.size():
 			roll -= pool[i].weight
 			if roll < 0:
-				choices.append(pool[i])
+				var picked := pool[i]
+				picked.rarity = _roll_rarity(picked)
+				choices.append(picked)
 				pool.remove_at(i)
 				break
+
+
+func _roll_rarity(c: Dictionary) -> int:
+	match c.type:
+		&"fuse":
+			return 3
+		&"star", &"relic", &"pact":
+			return 2
+		&"rule":
+			return 0
+	var roll := _card_rng.randf()
+	if roll < 0.03:
+		return 3
+	if roll < 0.13:
+		return 2
+	if roll < 0.35:
+		return 1
+	return 0
+
+
+func _take_pact(id: StringName) -> void:
+	pacts.append(id)
+	var fx: Dictionary = Powers.PACTS[id].fx
+	if fx.has("dmg"):
+		dmg_bonus += fx.dmg
+	if fx.has("hp_mult"):
+		max_hp = maxf(20.0, roundf(max_hp * fx.hp_mult))
+		hp = minf(hp, max_hp)
+	if fx.has("hp"):
+		max_hp += fx.hp
+		hp = minf(max_hp, hp + fx.hp)
+	if fx.has("cd"):
+		cd_relic *= fx.cd
+	if fx.has("speed"):
+		speed_bonus += fx.speed
+	if fx.has("taken"):
+		taken_relic *= fx.taken
+	if fx.has("xp"):
+		xp_mult += fx.xp
+	if fx.has("crit"):
+		crit_chance = minf(0.95, crit_chance + fx.crit)
+	if fx.has("enemy_hp"):
+		rule_hp *= fx.enemy_hp
+	if fx.has("area"):
+		area_bonus += fx.area
 
 
 func choose(i: int) -> void:
 	if i < 0 or i >= choices.size():
 		return
 	var c := choices[i]
+	var rar := int(c.get("rarity", 0))
+	var rmult: float = Powers.RARITY_MULT[clampi(rar, 0, Powers.RARITY_MULT.size() - 1)]
 	match c.type:
 		&"power":
 			_add_power(c.id)
+			if rar > 0 and not powers.is_empty():
+				powers[powers.size() - 1].bonus = 0.08 * rar
 		&"upgrade":
 			for p in powers:
 				if p.id == c.id:
 					p.lv += 1
+					if rar > 0:
+						p.bonus = float(p.get("bonus", 0.0)) + 0.08 * rar
 		&"totem":
 			totems.append(pos)
 			events.append({type = &"totem", at = pos})
@@ -2144,25 +2306,33 @@ func choose(i: int) -> void:
 			_recount_elements()
 			events.append({type = &"fuse", id = c.id})
 		&"element":
-			bonus_el[c.el] += 1
+			bonus_el[c.el] += 1 + (1 if rar >= 3 else 0)
 			_recount_elements()
 		&"vigor":
-			max_hp += 20.0
+			var gain := roundf(20.0 * rmult)
+			max_hp += gain
 			hp = max_hp
 		&"magnet":
-			magnet += 1.5
+			magnet += 1.5 * rmult
 		&"hone":
-			dmg_bonus += HONE
+			dmg_bonus += HONE * rmult
 		&"mod":
 			mod_lv[c.id] = mod(c.id) + 1
 			if c.id == &"dread":
-				fear_mult += Powers.MOD_DREAD
+				fear_mult += Powers.MOD_DREAD * rmult
 			elif c.id == &"far":
-				reach_mult += Powers.MOD_FAR
+				reach_mult += Powers.MOD_FAR * rmult
+			elif c.id == &"crit":
+				crit_chance = minf(0.95, crit_chance + Powers.MOD_CRIT_CHANCE * rmult)
+				crit_mult += Powers.MOD_CRIT_DMG * rmult
+			elif rar > 0:
+				dmg_bonus += 0.03 * rar
 		&"focus":
 			for p in powers:
 				if p.id == c.id:
 					p.focus = p.get("focus", 0) + 1
+		&"pact":
+			_take_pact(c.id)
 		&"rule":
 			_take_rule(c.id)
 		&"star":
@@ -2222,13 +2392,16 @@ func best_choice() -> int:
 			&"focus":
 				s = 42.0
 			&"mod":
-				s = 40.0
+				s = 46.0 if c.id in [&"crit", &"echo"] else 40.0
+			&"pact":
+				s = 48.0 if hp >= max_hp * 0.65 else 22.0
 			&"hone":
 				s = 35.0
 			&"vigor":
 				s = 55.0 if hp < max_hp * 0.5 else 30.0
 			&"magnet":
 				s = 25.0
+		s += float(c.get("rarity", 0)) * 4.0
 		if s > best_s:
 			best_s = s
 			best_i = i
@@ -2248,6 +2421,8 @@ func choice_name(c: Dictionary) -> String:
 			return Powers.RULES[c.id].name
 		&"mod":
 			return Powers.MODS[c.id].name
+		&"pact":
+			return Powers.PACTS[c.id].name
 		&"element":
 			return "%s 깨달음" % Powers.EL_NAMES[c.el]
 		&"totem":
@@ -2259,6 +2434,80 @@ func choice_name(c: Dictionary) -> String:
 		&"hone":
 			return "단련"
 	return ""
+
+
+## 통계 창용: 현재 정령의 최종 능력치 요약
+func stat_rows() -> Array[Dictionary]:
+	var cd_pct := int(roundf((1.0 - spirit.cd_mult * cd_relic * pow(Powers.MOD_HASTE, mod(&"haste"))) * 100.0))
+	var dmg_pct := int(roundf((_power_dmg(1.0, pos) - 1.0) * 100.0))
+	var area_pct := int(roundf((Powers.MOD_SWELL * mod(&"swell") + area_bonus) * 100.0))
+	var reach_pct := int(roundf((reach_mult - 1.0) * 100.0))
+	var siege_pct := int(roundf((Powers.MOD_SIEGE * mod(&"siege") + siege_relic) * 100.0))
+	var taken_pct := int(roundf((1.0 - taken_relic * innate_guard) * 100.0))
+	var regen_s := REGEN + innate_regen + regen_relic
+	var spd := spirit.speed * (1.0 + speed_bonus + innate_speed)
+	var avg_dps := total_dmg / maxf(t, 1.0)
+	return [
+		{group = "공격", label = "피해 배수", value = "%+d%%" % dmg_pct},
+		{group = "공격", label = "치명타 확률", value = "%d%% (×%.2f)" % [int(roundf(crit_chance * 100.0)), crit_mult]},
+		{group = "공격", label = "재사용 가속", value = "%+d%%" % cd_pct},
+		{group = "공격", label = "권능 범위", value = "+%d%%" % area_pct},
+		{group = "공격", label = "권능 사거리", value = "+%d%%" % reach_pct},
+		{group = "공격", label = "개수 / 관통 / 튕김", value = "+%d / +%d / +%d" % [mod(&"volley"), mod(&"pierce") + relic_pierce, bounces()]},
+		{group = "공격", label = "메아리 연쇄", value = "%d%%" % int(roundf(mod(&"echo") * Powers.MOD_ECHO * 100.0))},
+		{group = "공격", label = "정착지 추가 피해", value = "+%d%%" % siege_pct},
+		{group = "생존·기동", label = "체력", value = "%d / %d" % [int(ceilf(hp)), int(roundf(max_hp))]},
+		{group = "생존·기동", label = "초당 회복", value = "+%.1f/s" % regen_s},
+		{group = "생존·기동", label = "피해 감소", value = "%+d%%" % taken_pct},
+		{group = "생존·기동", label = "처치 흡혈", value = "+%.1f" % leech},
+		{group = "생존·기동", label = "이동 속도", value = "%.1f" % spd},
+		{group = "생존·기동", label = "끌어당김 범위", value = "%.1fm" % magnet},
+		{group = "성장·전투", label = "경험치 배수", value = "×%.2f" % xp_mult},
+		{group = "성장·전투", label = "공포 배수", value = "×%.2f" % fear_mult},
+		{group = "성장·전투", label = "누적 피해 / 평균 DPS", value = "%d / %.0f" % [int(roundf(total_dmg)), avg_dps]},
+		{group = "성장·전투", label = "치명타 적중", value = "%d회" % crit_hits},
+		{group = "성장·전투", label = "처치 (엘리트/보스)", value = "%d (%d/%d)" % [kills, elite_kills, boss_kills]},
+		{group = "성장·전투", label = "정착지 파괴", value = "%d곳" % razed},
+	]
+
+
+## 통계 창용: 스킬별 누적 피해량·DPS·비중 내림차순 목록
+func damage_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var elapsed := maxf(t, 1.0)
+	var denom := maxf(total_dmg, 1.0)
+	for key: StringName in dmg_by:
+		var dmg: float = dmg_by[key]
+		if dmg <= 0.0:
+			continue
+		var label := String(key)
+		var color := Color("#A8E6F0")
+		if Powers.DEFS.has(key):
+			var d: Dictionary = Powers.DEFS[key]
+			label = d.name
+			color = Powers.EL_COLORS[d.el[0]]
+		elif key == &"dash":
+			label = "대시 충격"
+			color = Color("#F2C94C")
+		elif key == &"pop":
+			label = "처치 폭발"
+			color = Color("#E0563B")
+		elif key == &"innate":
+			label = "내재 권능"
+			color = Powers.SPIRITS[spirit_id].color
+		elif key == &"other":
+			label = "기타 피해"
+			color = Color("#D6DEC8")
+		rows.append({
+			id = key,
+			name = label,
+			dmg = dmg,
+			dps = dmg / elapsed,
+			pct = dmg / denom * 100.0,
+			color = color,
+		})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.dmg > b.dmg)
+	return rows
 
 
 ## 대기 중인 선택지 1개를 자동으로 고른다(섬 규칙은 제외). 고른 카드 이름을 돌려준다.

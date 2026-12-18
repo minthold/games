@@ -8,6 +8,7 @@ signal auto_pick_changed(on: bool)
 signal hold_levelups_changed(on: bool)
 signal auto_chest_changed(on: bool)
 signal open_held_pressed
+signal stats_pressed
 
 const MODE_NAMES: Array[String] = ["전체", "간단히", "숨김"]
 ## F: 게임 속도. 틱을 더 돌릴 뿐이라 결과는 1배와 같다.
@@ -309,6 +310,10 @@ func _build_corner() -> void:
 	_hold_btn.pressed.connect(toggle_hold_levelups)
 	_chest_btn = _small_button("상자", Vector2(x, MARGIN.y + 310), "C: 엘리트 보물상자 자동 획득 켜기/끄기")
 	_chest_btn.pressed.connect(toggle_auto_chest)
+	var stats_btn := _small_button("통계", Vector2(x, MARGIN.y + 372), "I: 능력치 & 스킬별 피해량 통계 보기")
+	stats_btn.pressed.connect(func() -> void:
+		Sfx.play(&"click")
+		stats_pressed.emit())
 	_bank_btn = _small_button("", Vector2(-MARGIN.x - MAP, MARGIN.y + MAP + 12), "U: 모아둔 레벨업을 지금 한꺼번에 선택합니다")
 	_bank_btn.custom_minimum_size = Vector2(MAP, 54)
 	_bank_btn.add_theme_stylebox_override(&"normal", Style.box(Color("#3B2E12", 0.92), 14, Color("#F2C94C"), 3))

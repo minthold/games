@@ -14,6 +14,7 @@ var sim: Sim
 var view: RunView
 var hud: Hud
 var levelup: LevelUpPanel
+var stats_panel: StatsPanel
 var _acc := 0.0
 var _drag_from := Vector2.INF
 var _drag_to := Vector2.INF
@@ -57,6 +58,7 @@ func _ready() -> void:
 	hud.auto_chest_changed.connect(func(on: bool) -> void:
 		sim.auto_chest = on)
 	hud.open_held_pressed.connect(_open_levelup)
+	hud.stats_pressed.connect(_toggle_stats)
 	add_child(hud)
 	_stick = _make_stick()
 	add_child(_stick)
@@ -80,6 +82,8 @@ func _ready() -> void:
 	else:
 		hud.toast("%s · 움직이면 권능이 저절로 나갑니다" % sim.spirit.name, Style.SPIRIT)
 	add_child(levelup)
+	stats_panel = StatsPanel.new()
+	add_child(stats_panel)
 	_warp()
 
 
@@ -157,7 +161,7 @@ func _warp() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(view) or not view.is_inside_tree() or _pause:
 		return
-	var choosing := levelup.visible
+	var choosing := levelup.visible or stats_panel.visible
 	if not choosing:
 		_acc += minf(delta, 0.1) * hud.speed()
 		var move := Game.move_input() + _drag_vector()
@@ -319,6 +323,14 @@ func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
 		return
 	_tips[key] = true
 	hud.toast(text, color)
+
+
+func _toggle_stats() -> void:
+	if stats_panel.visible:
+		stats_panel.hide_panel()
+	else:
+		move_child(stats_panel, get_child_count() - 1)
+		stats_panel.open(sim)
 
 
 func _open_levelup() -> void:
@@ -510,6 +522,7 @@ func _show_end() -> void:
 	var again := _button(row, Art.ICON_RETRY, "다시", Game.goto.bind(&"run"), 360)
 	again.theme_type_variation = &"AccentButton"
 	_button(row, Art.ICON_NEXT, "정령 바꾸기", Game.goto.bind(&"select"), 380)
+	_button(row, Art.ICON_SETTINGS, "통계", _toggle_stats, 260)
 	_button(row, Art.ICON_SETTINGS, "성장", Game.goto.bind(&"grow"), 300)
 	_button(row, Art.ICON_HOME, "처음으로", Game.goto.bind(&"title"), 340)
 	for b: Button in row.get_children():
@@ -521,10 +534,17 @@ func _show_end() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	var pad := event as InputEventJoypadButton
+	if key and key.pressed and not key.echo and Game.key_of(key) == KEY_I:
+		get_viewport().set_input_as_handled()
+		_toggle_stats()
+		return
 	var esc := key and key.pressed and not key.echo and Game.key_of(key) == KEY_ESCAPE
 	var start := pad and pad.pressed and pad.button_index == JOY_BUTTON_START
 	if esc or start:
 		get_viewport().set_input_as_handled()
+		if stats_panel.visible:
+			stats_panel.hide_panel()
+			return
 		_toggle_pause()
 
 
