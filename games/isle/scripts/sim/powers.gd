@@ -532,7 +532,7 @@ const MODS := {
 	&"siege": {name = "정착지 허물기", icon = &"build", max = 3, rows = [[&"build", "+30%", "정착지에 주는 피해 +30%", "정착지 피해"]]},
 	&"dread": {name = "두려움 퍼뜨리기", icon = &"fear", max = 3, rows = [[&"fear", "+20%", "얻는 공포 +20%"]]},
 	&"crit": {name = "예리한 눈", icon = &"dmg", max = 4, rows = [[&"dmg", "+8%", "치명타 확률 +8%"], [&"dmg", "+25%", "치명타 피해 +25%"]]},
-	&"echo": {name = "메아리", icon = &"cd", max = 3, rows = [[&"count", "+15%", "권능 시전 시 +15% 확률로 1번 더 발동"]]},
+	&"echo": {name = "메아리", icon = &"cd", max = 3, shapes = [&"bolt", &"strike", &"chain", &"zone", &"burst", &"pulse", &"heal", &"beam", &"nova"], rows = [[&"count", "+15%", "권능 시전 시 +15% 확률로 1번 더 발동"]]},
 }
 const MOD_HASTE := 0.92
 const MOD_SWELL := 0.15
