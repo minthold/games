@@ -84,6 +84,8 @@ func _ready() -> void:
 	add_child(levelup)
 	stats_panel = StatsPanel.new()
 	add_child(stats_panel)
+	if Hud.stats_overlay:
+		stats_panel.open_overlay(sim)
 	_warp()
 
 
@@ -161,7 +163,7 @@ func _warp() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(view) or not view.is_inside_tree() or _pause:
 		return
-	var choosing := levelup.visible or stats_panel.visible
+	var choosing := levelup.visible or stats_panel.is_modal()
 	if not choosing:
 		_acc += minf(delta, 0.1) * hud.speed()
 		var move := Game.move_input() + _drag_vector()
@@ -342,11 +344,22 @@ func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
 
 
 func _toggle_stats() -> void:
-	if stats_panel.visible:
+	if _end or _ask or _pause:
+		if stats_panel.is_modal():
+			stats_panel.hide_panel()
+		else:
+			move_child(stats_panel, get_child_count() - 1)
+			stats_panel.open(sim)
+		return
+	if stats_panel.is_overlay():
 		stats_panel.hide_panel()
+		Hud.stats_overlay = false
+		hud.sync_stats_toggle()
 	else:
-		move_child(stats_panel, get_child_count() - 1)
-		stats_panel.open(sim)
+		move_child(stats_panel, hud.get_index() + 1)
+		stats_panel.open_overlay(sim)
+		Hud.stats_overlay = true
+		hud.sync_stats_toggle()
 
 
 func _open_levelup() -> void:
@@ -456,11 +469,33 @@ func _make_stick() -> Control:
 
 # ── 끝 ──────────────────────────────────────────────────
 
+func _add_end_reason_card(col: VBoxContainer, info: Dictionary, won: bool) -> void:
+	var accent := Style.SPROUT if won else Style.EMBER
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override(&"panel", Style.box(Color(Style.SEA, 0.9), 16, Color(accent, 0.65), 2))
+	col.add_child(card)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override(&"margin_left", 28)
+	m.add_theme_constant_override(&"margin_right", 28)
+	m.add_theme_constant_override(&"margin_top", 14)
+	m.add_theme_constant_override(&"margin_bottom", 14)
+	card.add_child(m)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 6)
+	m.add_child(box)
+	_label(box, "종료 사유 · %s" % info.badge, 24, accent.lightened(0.2))
+	if info.reason != "":
+		_label(box, info.reason, Style.BODY - 4, Style.IVORY)
+	_label(box, info.metrics, 21, Color(Style.IVORY, 0.72))
+
+
 ## 이겼을 때: 여기서 끝낼지, 끝없는 밤으로 이어 갈지
 func _ask_endless() -> void:
 	if _ask or _end:
 		return
 	levelup.visible = false
+	if stats_panel.is_overlay():
+		stats_panel.hide_panel(true)
 	_ask = Control.new()
 	_ask.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_ask)
@@ -472,19 +507,19 @@ func _ask_endless() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ask.add_child(center)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override(&"separation", 22)
+	col.add_theme_constant_override(&"separation", 20)
 	center.add_child(col)
-	var text: Array = END_TEXT[sim.result].duplicate()
-	if sim.result == &"survive":
-		text[1] = text[1] % int(sim.run_seconds / 60.0)
-	_banner(col, text[0], Style.SCORE, Style.SPROUT, 360)
-	_label(col, text[1], Style.BODY, Color(Style.IVORY, 0.9))
-	_label(col, "끝없는 밤: 침략자가 계속 오고 갈수록 세집니다. 버틴 시간만큼 점수를 더 받습니다", 28, Color(Style.IVORY, 0.7))
+	var info := sim.end_summary()
+	_banner(col, info.title, Style.SCORE, Style.SPROUT, 360)
+	_add_end_reason_card(col, info, true)
+	_label(col, "끝없는 밤: 침략자가 계속 오고 갈수록 세집니다. 버틴 시간만큼 점수를 더 받습니다", 26, Color(Style.IVORY, 0.7))
 	var row := _row(col, 20)
 	var go := _button(row, Art.ICON_NEXT, "끝없는 밤", func() -> void:
 		_ask.queue_free()
 		_ask = null
 		sim.go_endless()
+		if Hud.stats_overlay:
+			stats_panel.open_overlay(sim)
 		if not sim.choices.is_empty():
 			if sim.is_rule_offer():
 				levelup.show_choices(sim)
@@ -505,6 +540,8 @@ func _show_end() -> void:
 	if _end:
 		return
 	levelup.visible = false
+	if stats_panel.is_overlay():
+		stats_panel.hide_panel(true)
 	hud.visible = false
 	overlay.visible = false
 	_end = Control.new()
@@ -521,18 +558,13 @@ func _show_end() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override(&"separation", 18)
 	center.add_child(col)
-	var text: Array = END_TEXT[sim.result].duplicate()
-	if sim.result == &"survive":
-		text[1] = text[1] % int(sim.run_seconds / 60.0)
-	if sim.endless:
-		var night := int(sim.t - sim.endless_from)
-		text = [NIGHT_TEXT[0], NIGHT_TEXT[1] % [night / 60, night % 60]]
-	var won: bool = sim.won()
-	var big := _banner(col, text[0], Style.SCORE, Style.SPROUT if won else Style.EMBER, 360)
+	var info := sim.end_summary()
+	var won: bool = sim.won() and not (sim.endless and sim.result in [&"death", &"blight"])
+	var big := _banner(col, info.title, Style.SCORE, Style.SPROUT if won else Style.EMBER, 360)
 	big.pivot_offset = Vector2(120, 70)
 	big.scale = Vector2(0.3, 0.3)
 	big.create_tween().tween_property(big, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_label(col, text[1], Style.BODY, Color(Style.IVORY, 0.9))
+	_add_end_reason_card(col, info, won)
 	_score_burst(col)
 	var row := _row(col, 20)
 	var again := _button(row, Art.ICON_RETRY, "다시", Game.goto.bind(&"run"), 360)
@@ -551,7 +583,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	var pad := event as InputEventJoypadButton
 	var mb := event as InputEventMouseButton
-	if not _pause and not levelup.visible and not stats_panel.visible:
+	if not _pause and not levelup.visible and not stats_panel.is_modal():
 		if (key and key.pressed and not key.echo and Game.key_of(key) == KEY_Q) or (mb and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT):
 			if sim.place_totem():
 				get_viewport().set_input_as_handled()
@@ -564,7 +596,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var start := pad and pad.pressed and pad.button_index == JOY_BUTTON_START
 	if esc or start:
 		get_viewport().set_input_as_handled()
-		if stats_panel.visible:
+		if stats_panel.is_modal():
 			stats_panel.hide_panel()
 			return
 		_toggle_pause()

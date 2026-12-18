@@ -193,9 +193,23 @@ var spirit_id: StringName
 var spirit: Dictionary
 var max_enemies := 1500
 
+const HURT_NAMES := {
+	&"contact": "침략자 접촉",
+	&"arrow": "궁수 화살",
+	&"bomb": "폭탄병 자폭",
+	&"charge": "보스 돌진",
+	&"ring": "보스 고리 강타",
+	&"slam": "보스 포격·충격파",
+}
+
 var t := 0.0
 var tick_n := 0
 var result: StringName = &""
+var last_hurt_kind: StringName = &""
+var last_hurt_dmg := 0.0
+var last_hurt_blight := false
+var last_blight_region := -1
+var last_blight_from := -1
 
 var pos := Vector2.ZERO
 var prev_pos := Vector2.ZERO
@@ -666,7 +680,11 @@ func _take_contact() -> void:
 	if holy:
 		dps *= spirit.get("sacred_guard", 1.0)
 	dps *= 1.0 - EARTH_GUARD * stand / EARTH_STAND_MAX
-	hp -= dps * TICK
+	var hit := dps * TICK
+	hp -= hit
+	last_hurt_kind = &"contact"
+	last_hurt_dmg = hit
+	last_hurt_blight = in_blight()
 	if hurt <= 0.0:
 		hurt = 0.3
 		events.append({type = &"hurt"})
@@ -944,7 +962,11 @@ func _tick_hazards() -> void:
 			i += 1
 			continue
 		if dash_t <= 0.0 and veil <= 0.0 and pos.distance_to(h.at) < h.r:
-			hp -= h.get("dmg", SLAM_DMG) * spirit.get("taken", 1.0) * taken_relic
+			var hit: float = h.get("dmg", SLAM_DMG) * spirit.get("taken", 1.0) * taken_relic
+			hp -= hit
+			last_hurt_kind = h.get("kind", &"slam")
+			last_hurt_dmg = hit
+			last_hurt_blight = in_blight()
 			hurt = 0.3
 			events.append({type = &"hurt"})
 		if h.has("foes"):
@@ -1214,6 +1236,8 @@ func _add_blight(r: int, depth: int, from := -1) -> void:
 	var cascade := region_blight[r] > 0
 	region_blight[r] += 1
 	island_hp -= 1
+	last_blight_region = r
+	last_blight_from = from
 	events.append({type = &"blight", region = r, from = from})
 	if cascade and depth < BLIGHT_CASCADE_MAX:
 		var adj := island.region_adj[r]
@@ -3087,6 +3111,57 @@ func _check_end() -> void:
 		result = &"survive"
 	if result != &"":
 		events.append({type = &"end", result = result})
+
+
+## 종료 화면용: 왜 끝났는지 한눈에 알 수 있는 요약(제목·원인 배지·상세 사유·종료 시점 지표)
+func end_summary() -> Dictionary:
+	var blighted := 0
+	for b in region_blight:
+		if b > 0:
+			blighted += 1
+	var title := "승리" if won() else "패배"
+	var badge := ""
+	var reason := ""
+	match result:
+		&"fear":
+			badge = "공포 3단계 달성"
+			reason = "정착지 %d곳을 파괴해 공포 3단계에 도달 · 침략자들이 섬을 떠났습니다" % razed
+		&"survive":
+			badge = "생존 완료"
+			reason = "목표 시간 %d분을 버텨 섬을 지켜냈습니다" % int(run_seconds / 60.0)
+		&"death":
+			badge = "정령 체력 소진"
+			var src: String = HURT_NAMES.get(last_hurt_kind, "침략자 공격")
+			var extra := " (오염 지대 피해 +25%)" if last_hurt_blight and last_hurt_kind == &"contact" else ""
+			if last_hurt_kind == &"contact":
+				reason = "마지막 피해: %s%s · 정령 체력이 0이 되었습니다" % [src, extra]
+			elif last_hurt_dmg > 0.0:
+				reason = "마지막 피해: %s (-%d) · 정령 체력이 0이 되었습니다" % [src, int(roundf(last_hurt_dmg))]
+			else:
+				reason = "정령 체력이 0이 되어 빛이 꺼졌습니다"
+		&"blight":
+			badge = "섬 오염 붕괴"
+			var land_name := ""
+			if last_blight_region >= 0 and last_blight_region < island.region_land.size():
+				land_name = Island.LAND_NAMES[island.region_land[last_blight_region]]
+			if land_name != "":
+				var chain := " 연쇄 오염" if last_blight_from >= 0 else " 약탈 오염"
+				reason = "%s%s으로 섬 체력이 0이 되었습니다 (오염 지역 %d곳)" % [land_name, chain, blighted]
+			else:
+				reason = "약탈 오염이 쌓여 섬 체력이 0이 되었습니다 (오염 지역 %d곳)" % blighted
+		_:
+			badge = "진행 중"
+			reason = ""
+	if endless:
+		var night := maxi(0, int(t - endless_from))
+		title = "끝없는 밤"
+		badge = "%s (+%d분 %d초)" % [badge, night / 60, night % 60]
+	var metrics := "정령 체력 %d/%d  ·  섬 체력 %d/%d  ·  오염 %d곳  ·  공포 %d단계  ·  처치 %d  ·  정착지 파괴 %d" % [
+		maxi(0, int(ceilf(hp))), int(roundf(max_hp)),
+		maxi(0, island_hp), maxi(ISLAND_HP, island_hp),
+		blighted, fear_stage, kills, razed,
+	]
+	return {title = title, badge = badge, reason = reason, metrics = metrics}
 
 
 func _nearest_land(p: Vector2) -> Vector2:
