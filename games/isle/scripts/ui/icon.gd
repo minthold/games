@@ -7,9 +7,13 @@ var kind: Variant
 var color: Color
 var dim := false
 var art: Texture2D
+## Blender 3D 렌더 PNG 여부(이미 금테·에나멜·부조 조명이 구워져 있어 그대로 그린다)
+var art_3d := false
 ## 유물: 둥근 메달 대신 육각 보석 모양
 var gem := false
 
+const ART_3D := "res://assets/art/icons_3d/%s.png"
+const EL_3D := "res://assets/art/icons_3d/el_%d.png"
 const ART := "res://assets/art/icons/%s.svg"
 
 
@@ -35,15 +39,23 @@ static func make(k: Variant, px: float, c := Color(0, 0, 0, 0), tip := "") -> Ic
 	i.custom_minimum_size = Vector2(px, px)
 	i.tooltip_text = tip if tip != "" else default_tip(k)
 	i.mouse_filter = Control.MOUSE_FILTER_PASS
+	if k is int and ResourceLoader.exists(EL_3D % k):
+		i.art = load(EL_3D % k)
+		i.art_3d = true
 	return i
 
 
-## 권능·유물·수정·성장 강화 그림(game-icons.net)을 원소색 메달에 넣는다. 그림이 없으면 기본 아이콘.
+## 권능·유물·수정·성장 강화 그림을 3D 메달/보석 PNG로 띄운다. 없으면 SVG/기본 아이콘.
 static func medal(id: StringName, px: float, c: Color, tip := "", fallback: Variant = &"relic") -> Icon:
 	if not has_art(id):
 		return make(fallback, px, c, tip)
 	var i := make(fallback, px, c, tip)
-	i.art = load(ART % id)
+	if ResourceLoader.exists(ART_3D % id):
+		i.art = load(ART_3D % id)
+		i.art_3d = true
+	else:
+		i.art = load(ART % id)
+		i.art_3d = false
 	if Powers.RELICS.has(id):
 		i.gem = true
 		i.color = relic_color(id)
@@ -57,7 +69,7 @@ static func relic_color(id: StringName) -> Color:
 
 
 static func has_art(id: StringName) -> bool:
-	return id != &"" and ResourceLoader.exists(ART % id)
+	return id != &"" and (ResourceLoader.exists(ART_3D % id) or ResourceLoader.exists(ART % id))
 
 
 static func default_tip(k: Variant) -> String:
@@ -138,7 +150,11 @@ func _draw() -> void:
 	var s := minf(size.x, size.y) * 0.5
 	var c := size * 0.5
 	if art:
-		if gem:
+		if art_3d:
+			var r := Rect2(c - Vector2(s, s), Vector2(s, s) * 2.0)
+			draw_texture_rect(art, Rect2(r.position + Vector2(0, s * 0.08), r.size), false, Color(0.02, 0.04, 0.08, 0.55))
+			draw_texture_rect(art, r, false, Color(0.5, 0.52, 0.58, 0.55) if dim else Color.WHITE)
+		elif gem:
 			_gem_badge(c, s)
 		else:
 			_medal(c, s)

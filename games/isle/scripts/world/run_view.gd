@@ -182,16 +182,16 @@ func _glow(color: Color, energy := 2.0, alpha := 1.0) -> StandardMaterial3D:
 
 # ── 정령 ────────────────────────────────────────────────
 
-## 정령마다 동물 모델(Gobkit CC0): 걷기·쉬기 애니메이션, 원소색 테두리 빛
+## 정령마다 동물 모델(Gobkit CC0) + Blender 원소 장식: 걷기·쉬기 애니메이션, 원소색 테두리 빛
 const SPIRIT_LOOKS := {
-	&"bolt": {model = "animals/StellersSeaEagle.glb", scale = 0.62},
-	&"river": {model = "animals/SeaOtter.glb", scale = 0.62},
-	&"earth": {model = "animals/SunBear.glb", scale = 0.7},
-	&"shade": {model = "animals/BlackWolf.glb", scale = 0.62},
-	&"green": {model = "animals/Boar.glb", scale = 0.62},
-	&"thunder": {model = "animals/SacredIbis.glb", scale = 0.62},
-	&"ocean": {model = "animals/Axolotl.glb", scale = 0.7},
-	&"dream": {model = "animals/Owl.glb", scale = 0.62},
+	&"bolt": {model = "animals/StellersSeaEagle.glb", crest = "custom/spirit_bolt.glb", scale = 0.62},
+	&"river": {model = "animals/SeaOtter.glb", crest = "custom/spirit_river.glb", scale = 0.62},
+	&"earth": {model = "animals/SunBear.glb", crest = "custom/spirit_earth.glb", scale = 0.7},
+	&"shade": {model = "animals/BlackWolf.glb", crest = "custom/spirit_shade.glb", scale = 0.62},
+	&"green": {model = "animals/Boar.glb", crest = "custom/spirit_green.glb", scale = 0.62},
+	&"thunder": {model = "animals/SacredIbis.glb", crest = "custom/spirit_thunder.glb", scale = 0.62},
+	&"ocean": {model = "animals/Axolotl.glb", crest = "custom/spirit_ocean.glb", scale = 0.7},
+	&"dream": {model = "animals/Owl.glb", crest = "custom/spirit_dream.glb", scale = 0.62},
 }
 
 
@@ -208,6 +208,9 @@ func _build_spirit() -> void:
 	_spirit_mat.set_shader_parameter(&"rim_color", tint)
 	for mi: MeshInstance3D in _spirit_core.find_children("*", "MeshInstance3D", true, false):
 		mi.material_overlay = _spirit_mat
+	if look.has("crest"):
+		var crest := Models.spawn(look.crest)
+		_spirit_core.add_child(crest)
 	_spirit_anim = _spirit_core.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _spirit_anim:
 		_spirit_anim.play(&"idle")
@@ -249,16 +252,9 @@ func _add_chest(id: int, at: Vector2) -> void:
 	node.position = Vector3(at.x, 0, at.y)
 	add_child(node)
 	_chests[id] = node
-	var box := MeshInstance3D.new()
-	box.mesh = Meshes.cube(Vector3(1.0, 0.7, 0.7))
-	box.material_override = _glow(GOLD, 1.4)
-	box.position.y = 0.6
-	node.add_child(box)
-	var lid := MeshInstance3D.new()
-	lid.mesh = Meshes.cube(Vector3(1.08, 0.18, 0.78))
-	lid.material_override = _glow(Color("#7A4A1E"), 1.0)
-	lid.position.y = 1.0
-	node.add_child(lid)
+	var chest := Models.spawn("custom/chest_gold.glb")
+	chest.position.y = 0.25
+	node.add_child(chest)
 	var tw := node.create_tween().set_loops()
 	tw.tween_property(node, "position:y", 0.35, 0.6).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(node, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
@@ -273,37 +269,13 @@ func _add_site(id: int, kind: StringName, at: Vector2) -> void:
 	node.scale = Vector3.ONE * 1.4
 	add_child(node)
 	_sites[id] = node
-	var c: Color = SITE_COLORS[kind]
 	match kind:
 		&"altar":
-			var rock := StandardMaterial3D.new()
-			rock.albedo_color = Color("#A8A296")
-			rock.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-			rock.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			for k in 4:
-				var a := TAU * k / 4.0 + 0.4
-				var stone := MeshInstance3D.new()
-				stone.mesh = Meshes.cube(Vector3(0.45, 1.6 + 0.3 * (k % 2), 0.35))
-				stone.material_override = rock
-				stone.position = Vector3(cos(a) * 1.3, 0.8, sin(a) * 1.3)
-				stone.rotation.y = -a
-				node.add_child(stone)
-			var top := MeshInstance3D.new()
-			top.mesh = Meshes.cyl(0.7, 0.9, 0.5, 8)
-			top.material_override = _glow(c, 1.2)
-			top.position.y = 0.25
-			node.add_child(top)
+			node.add_child(Models.spawn("custom/altar.glb"))
 		&"curse":
-			var box := MeshInstance3D.new()
-			box.mesh = Meshes.cube(Vector3(1.1, 0.75, 0.75))
-			box.material_override = _glow(Color("#3A2350"), 0.6)
-			box.position.y = 0.6
-			node.add_child(box)
-			var lid := MeshInstance3D.new()
-			lid.mesh = Meshes.cube(Vector3(1.18, 0.2, 0.83))
-			lid.material_override = _glow(c, 1.6)
-			lid.position.y = 1.05
-			node.add_child(lid)
+			var chest := Models.spawn("custom/chest_curse.glb")
+			chest.position.y = 0.2
+			node.add_child(chest)
 		&"rescue":
 			node.add_child(_islander(1))
 
@@ -347,18 +319,15 @@ func _add_totem(at: Vector2) -> void:
 	var node := Node3D.new()
 	node.position = Vector3(at.x, 0, at.y)
 	add_child(node)
-	var stone := MeshInstance3D.new()
-	stone.mesh = _totem_mesh
-	stone.material_override = _settle_mat
-	node.add_child(stone)
-	var gem := MeshInstance3D.new()
-	gem.mesh = Meshes.ball(0.25, 4)
-	gem.material_override = _glow(Style.SPIRIT, 2.5)
-	gem.position.y = 2.3
+	node.add_child(Models.spawn("custom/totem.glb"))
+	var gem := Models.spawn("custom/totem_gem.glb")
+	gem.position.y = 2.38
 	node.add_child(gem)
 	var tw := gem.create_tween().set_loops()
-	tw.tween_property(gem, "position:y", 2.6, 1.2).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(gem, "position:y", 2.3, 1.2).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(gem, "position:y", 2.68, 1.2).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(gem, "position:y", 2.38, 1.2).set_trans(Tween.TRANS_SINE)
+	var spin := gem.create_tween().set_loops()
+	spin.tween_property(gem, "rotation:y", TAU, 4.0)
 	var area := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
 	disc.top_radius = Sim.TOTEM_R

@@ -8,7 +8,7 @@ const LOOKS: Array[Dictionary] = [
 	{model = "character-soldier", scale = 1.0, tint = Color("#C0392B")},
 	{model = "character-worker", scale = 0.95, tint = Color("#C9822F")},
 	{model = "character-raider", scale = 1.5, tint = Color("#7E1F1F")},
-	{model = "character-knight", scale = 3.2, tint = Color("#8A1C2C")},
+	{model = "character-knight", scale = 3.2, tint = Color("#8A1C2C"), crest = "custom/boss_crest.glb"},
 	{model = "character-knight", scale = 2.0, tint = Color("#F2C230")},
 	{model = "character-male-a", scale = 0.85, tint = Color("#E0662A")},
 	{model = "character-soldier", scale = 1.35, tint = Color("#5B6F9A"), prop = "shield-round"},
@@ -42,6 +42,8 @@ func _init(sim_in: EnemySim) -> void:
 		var extra := []
 		if look.has("prop"):
 			extra.append({path = "mini/%s.glb" % look.prop, xform = PROP_XFORM[look.prop]})
+		if look.has("crest"):
+			extra.append({path = look.crest, xform = Transform3D.IDENTITY})
 		for f in FRAMES:
 			var mesh := Models.baked("mini/%s.glb" % look.model, &"walk", WALK_LEN * f / FRAMES, extra)
 			var mat := ShaderMaterial.new()
@@ -51,10 +53,15 @@ func _init(sim_in: EnemySim) -> void:
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
 			mm.use_custom_data = true
-			mm.mesh = mesh
 			var mi := MultiMeshInstance3D.new()
+			if look.has("crest"):
+				var dup := mesh.duplicate() as ArrayMesh
+				dup.surface_set_material(0, mat)
+				mm.mesh = dup
+			else:
+				mm.mesh = mesh
+				mi.material_override = mat
 			mi.multimesh = mm
-			mi.material_override = mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			add_child(mi)
 			_mm.append(mm)
