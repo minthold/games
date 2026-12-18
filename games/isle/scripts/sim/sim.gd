@@ -1217,11 +1217,11 @@ func _run_powers() -> void:
 				for f in 1 + mod(&"volley") + relic_forks:
 					_chain(dmg, r * reach_mult, n, hit, f == 0, id)
 			&"burst":
-				_burst(dmg, r, 6.0, Powers.EL_COLORS[d.el[0]])
+				_burst(dmg, r, 6.0, Powers.EL_COLORS[d.el[0]], id)
 				_sparks(pos, dmg, id)
 			&"heal":
 				hp = minf(max_hp, hp + dmg)
-				_burst(dmg * 0.6, r, 3.0, Powers.EL_COLORS[d.el[0]])
+				_burst(dmg * 0.6, r, 3.0, Powers.EL_COLORS[d.el[0]], id)
 				events.append({type = &"heal", amount = dmg})
 				_sparks(pos, dmg * 0.6, id)
 			&"strike":
@@ -1241,7 +1241,7 @@ func _run_powers() -> void:
 					if _hit_area(at, r, dmg * p.cd) > 0:
 						_sparks(at, dmg * p.cd, id)
 			&"pulse":
-				_pulse(dmg, r, d.root)
+				_pulse(dmg, r, d.root, id)
 				_sparks(pos, dmg, id)
 
 
@@ -1279,7 +1279,7 @@ func _chain(dmg: float, r: float, jumps: int, hit := PackedInt32Array(), settle 
 		events.append({type = &"chain", points = points, id = id})
 
 
-func _burst(dmg: float, r: float, push: float, color: Color) -> void:
+func _burst(dmg: float, r: float, push: float, color: Color, id: StringName = &"") -> void:
 	for e in enemies.query_circle(pos, r):
 		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
 		var off := enemies.pos[e] - pos
@@ -1289,7 +1289,7 @@ func _burst(dmg: float, r: float, push: float, color: Color) -> void:
 	for s in settlements:
 		if s.pos.distance_to(pos) < r + 1.0:
 			_damage_settlement(s, _power_dmg(dmg, s.pos))
-	events.append({type = &"burst", at = pos, r = r, color = color})
+	events.append({type = &"burst", at = pos, r = r, color = color, id = id})
 
 
 func _strike(id: StringName, dmg: float, r: float, n: int, reach: float) -> void:
@@ -1396,12 +1396,12 @@ func _zone(id: StringName, dps: float, r: float, life: float, reach: float, root
 	return at
 
 
-func _pulse(dmg: float, r: float, root_s: float) -> void:
+func _pulse(dmg: float, r: float, root_s: float, id: StringName = &"") -> void:
 	for e in enemies.query_circle(pos, r):
 		enemies.damage(e, _power_dmg(dmg, enemies.pos[e]))
 		enemies.root[e] = root_s
 	fear += 0.3 * fear_mult
-	events.append({type = &"burst", at = pos, r = r, color = Powers.EL_COLORS[Powers.El.MOON]})
+	events.append({type = &"burst", at = pos, r = r, color = Powers.EL_COLORS[Powers.El.MOON], id = id})
 
 
 ## 정령마다 다른 조작: 벼락걸음 전하, 햇살 강 물길, 버티는 대지 버티기, 일렁그림자 묶기
