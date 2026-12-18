@@ -25,6 +25,12 @@ var _tips := {}
 var overlay: WorldOverlay
 var _god := false
 var _vignette: TextureRect
+var _hp_vignette: TextureRect
+var _blight_vignette: TextureRect
+var _warn_t := 0.0
+var _hp_warn_cd := 0.0
+var _hp_danger_seen := 0
+var _island_warn_seen := Sim.ISLAND_HP
 var _pause: Control
 
 
@@ -44,8 +50,13 @@ func _ready() -> void:
 	tree_exiting.connect(view.queue_free)
 	overlay = WorldOverlay.new(sim, view.world.camera)
 	add_child(overlay)
-	_vignette = _make_vignette()
+	_vignette = _make_vignette(Style.EMBER, 0.55)
 	add_child(_vignette)
+	_hp_vignette = _make_vignette(Style.EMBER, 0.62)
+	add_child(_hp_vignette)
+	_blight_vignette = _make_vignette(IslandView.BLIGHT_COLOR, 0.65)
+	add_child(_blight_vignette)
+	_island_warn_seen = sim.island_hp
 	hud = Hud.new(sim)
 	hud.pause_pressed.connect(_toggle_pause)
 	hud.auto_pick_changed.connect(func(on: bool) -> void:
@@ -185,6 +196,44 @@ func _process(delta: float) -> void:
 	view.draw(clampf(_acc / Sim.TICK, 0.0, 1.0), 0.0 if choosing else delta * hud.speed())
 	for e in events:
 		_on_event(e)
+	_update_danger_fx(delta)
+
+
+func _update_danger_fx(delta: float) -> void:
+	if sim.result != &"":
+		_hp_vignette.modulate.a = move_toward(_hp_vignette.modulate.a, 0.0, delta * 4.0)
+		_blight_vignette.modulate.a = move_toward(_blight_vignette.modulate.a, 0.0, delta * 4.0)
+		return
+	_warn_t += delta
+	_hp_warn_cd = maxf(0.0, _hp_warn_cd - delta)
+	var hd := sim.hp_danger()
+	if hd > 0:
+		var spd := 6.8 if hd >= 2 else 3.8
+		var pulse := 0.5 + 0.5 * sin(_warn_t * spd)
+		_hp_vignette.modulate.a = (0.50 + 0.42 * pulse) if hd >= 2 else (0.24 + 0.24 * pulse)
+		if hd > _hp_danger_seen:
+			Sfx.play(&"warn_hp", 0.9, 1.25 if hd >= 2 else 1.0)
+			_hp_warn_cd = 2.4
+			hud.toast("치명적 체력! Space 대시로 빠져나가세요" if hd >= 2 else "체력 위험! 성지·토템 근처에서 회복하세요", Style.EMBER)
+		elif hd >= 2 and _hp_warn_cd <= 0.0:
+			Sfx.play(&"warn_hp", 0.7, 1.25)
+			_hp_warn_cd = 2.4
+	else:
+		_hp_vignette.modulate.a = move_toward(_hp_vignette.modulate.a, 0.0, delta * 3.0)
+	_hp_danger_seen = hd
+
+	var id := sim.island_danger()
+	if id > 0:
+		var bspd := 5.6 if id >= 2 else 3.2
+		var bpulse := 0.5 + 0.5 * sin(_warn_t * bspd + 1.2)
+		_blight_vignette.modulate.a = (0.48 + 0.42 * bpulse) if id >= 2 else (0.24 + 0.24 * bpulse)
+		if sim.island_hp < _island_warn_seen:
+			Sfx.play(&"warn_blight", 0.95, 0.82 if id >= 2 else 1.0)
+			view.world.shake(0.55 if id >= 2 else 0.35)
+			hud.toast("섬 붕괴 임박! 섬 체력 %d 남음 · 약탈 지역 정착지를 즉시 파괴하세요" % maxi(sim.island_hp, 0), Color("#E3A6FF"))
+	else:
+		_blight_vignette.modulate.a = move_toward(_blight_vignette.modulate.a, 0.0, delta * 3.0)
+	_island_warn_seen = sim.island_hp
 
 
 func _on_event(e: Dictionary) -> void:
@@ -411,11 +460,11 @@ func _after_choice() -> void:
 		levelup.visible = false
 
 
-func _make_vignette() -> TextureRect:
+func _make_vignette(color := Style.EMBER, edge_a := 0.55) -> TextureRect:
 	var g := Gradient.new()
-	g.set_color(0, Color(Style.EMBER, 0.0))
-	g.set_color(1, Color(Style.EMBER, 0.55))
-	g.add_point(0.6, Color(Style.EMBER, 0.0))
+	g.set_color(0, Color(color, 0.0))
+	g.set_color(1, Color(color, edge_a))
+	g.add_point(0.58, Color(color, 0.0))
 	var tex := GradientTexture2D.new()
 	tex.gradient = g
 	tex.fill = GradientTexture2D.FILL_RADIAL

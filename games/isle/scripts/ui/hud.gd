@@ -78,6 +78,11 @@ var _toast: Label
 var _boss: VBoxContainer
 var _boss_bar: ProgressBar
 var _boss_name: Label
+var _danger_box: PanelContainer
+var _danger_label: Label
+var _hp_warn_style := 0
+var _island_warn_style := 0
+var _danger_t := 0.0
 var _toast_tw: Tween
 
 
@@ -91,6 +96,7 @@ func _init(sim_in: Sim) -> void:
 	_build_corner()
 	_build_bottom()
 	_build_boss()
+	_build_danger()
 	_toast = _label("", Style.BODY)
 	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast.position = Vector2(-700, 250)
@@ -391,6 +397,25 @@ func _build_boss() -> void:
 	_boss.add_child(_boss_bar)
 
 
+func _build_danger() -> void:
+	_danger_box = PanelContainer.new()
+	_danger_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_danger_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_danger_box.position = Vector2(-340, 146)
+	_danger_box.custom_minimum_size = Vector2(680, 44)
+	_danger_box.visible = false
+	add_child(_danger_box)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override(&"margin_left", 18)
+	m.add_theme_constant_override(&"margin_right", 18)
+	m.add_theme_constant_override(&"margin_top", 6)
+	m.add_theme_constant_override(&"margin_bottom", 6)
+	_danger_box.add_child(m)
+	_danger_label = _label("", 24, Style.IVORY)
+	m.add_child(_danger_label)
+
+
 func show_boss(name: String) -> void:
 	_boss_name.text = name
 	_boss.visible = true
@@ -636,7 +661,8 @@ func _cd_ring(i: int) -> Control:
 	return ring
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_danger_t += delta
 	for r in _cd_rings:
 		r.queue_redraw()
 	if _boss.visible:
@@ -675,6 +701,33 @@ func _process(_delta: float) -> void:
 	_hp.value = sim.hp
 	_island.value = maxi(sim.island_hp, 0)
 	_island_text.text = "%d" % maxi(sim.island_hp, 0)
+	var hd := sim.hp_danger()
+	var id := sim.island_danger()
+	if hd != _hp_warn_style:
+		_hp_warn_style = hd
+		var hc := Style.EMBER if hd > 0 else Style.SPIRIT
+		_hp.add_theme_stylebox_override(&"fill", Style.bar(hc, 16))
+	if id != _island_warn_style:
+		_island_warn_style = id
+		var ic := Color("#C76CF0") if id > 0 else Style.SPROUT
+		_island.add_theme_stylebox_override(&"fill", Style.bar(ic, 16))
+		_island_text.add_theme_color_override(&"font_color", Color("#E3A6FF") if id > 0 else Style.IVORY)
+	if sim.result == &"" and (hd > 0 or id > 0):
+		var parts: Array[String] = []
+		if hd > 0:
+			var pct := int(ceilf(sim.hp / maxf(sim.max_hp, 1.0) * 100.0))
+			parts.append("체력 치명 %d%%" % pct if hd >= 2 else "체력 위험 %d%%" % pct)
+		if id > 0:
+			parts.append("섬 붕괴 임박 (섬 체력 %d)" % maxi(sim.island_hp, 0) if id >= 2 else "오염 경고 (섬 체력 %d)" % maxi(sim.island_hp, 0))
+		_danger_label.text = "경고 · " + "  |  ".join(parts)
+		var accent := Style.EMBER if hd >= id else Color("#C76CF0")
+		_danger_label.add_theme_color_override(&"font_color", accent.lightened(0.32))
+		_danger_box.add_theme_stylebox_override(&"panel", Style.box(Color(accent.darkened(0.75), 0.9), 14, accent, 2))
+		_danger_box.position.y = 214.0 if _boss.visible else 146.0
+		_danger_box.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_danger_t * 6.5))
+		_danger_box.visible = true
+	else:
+		_danger_box.visible = false
 	var blighted := 0
 	var total := 0
 	for b in sim.region_blight:
