@@ -1686,6 +1686,10 @@ func _move_projectiles() -> void:
 		for s in settlements:
 			if s.pos.distance_squared_to(p) < 1.4:
 				_damage_settlement(s, _power_dmg(proj_dmg[i], p))
+				var s_pop := proj_pop[i] if i < proj_pop.size() else 0.0
+				if s_pop > 0.0:
+					_hit_area(p, s_pop, proj_dmg[i] * 0.45)
+					events.append({type = &"burst", at = p, r = s_pop, color = Powers.EL_COLORS[proj_look[i] % Powers.LOOK_EVO]})
 				proj_pierce[i] = 0
 				break
 		if proj_life[i] <= 0.0 or proj_pierce[i] <= 0:
