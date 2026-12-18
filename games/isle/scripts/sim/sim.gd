@@ -1643,8 +1643,9 @@ func _move_projectiles() -> void:
 		proj_life[i] -= TICK
 		var fl := proj_flight[i] if i < proj_flight.size() else 0
 		if fl == 1:
-			# 나선 회오리 (잎보라·폭풍우): 바깥으로 회전하며 넓게 휘몰아친다
-			proj_vel[i] = proj_vel[i].rotated(TICK * 3.1)
+			# 나선 회오리 (잎보라·폭풍우): 각속도가 점차 줄어 바깥으로 넓게 퍼지는 나선 궤도
+			var turn := TICK * (2.4 * clampf(proj_life[i] / 1.45, 0.2, 1.0))
+			proj_vel[i] = proj_vel[i].rotated(turn)
 		elif fl == 2:
 			# 부메랑 (달 조각·창 던지기): 날아갔다 정령 쪽으로 되돌아오며 다시 벤다
 			var spd := maxf(proj_vel[i].length(), 14.0)
