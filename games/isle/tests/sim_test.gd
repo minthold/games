@@ -1368,3 +1368,17 @@ func test_end_summary_tracks_fatal_hurt_and_blight_cause() -> void:
 	var ed := esim.end_summary()
 	assert_str(ed.title).is_equal("끝없는 밤")
 	assert_str(ed.reason).contains("보스 돌진")
+
+
+func test_danger_levels_for_hp_and_island() -> void:
+	var sim := Sim.new(36, &"bolt")
+	assert_int(sim.hp_danger()).is_equal(0)
+	assert_int(sim.island_danger()).is_equal(0)
+	sim.hp = sim.max_hp * 0.25
+	assert_int(sim.hp_danger()).is_equal(1)
+	sim.hp = sim.max_hp * 0.10
+	assert_int(sim.hp_danger()).is_equal(2)
+	sim.island_hp = Sim.ISLAND_WARN_HP
+	assert_int(sim.island_danger()).is_equal(1)
+	sim.island_hp = Sim.ISLAND_CRIT_HP
+	assert_int(sim.island_danger()).is_equal(2)

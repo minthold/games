@@ -16,6 +16,8 @@ const SYNTH_DEFS := {
 	&"boss_p2": {f0 = 140.0, f1 = 48.0, dur = 0.55, wave = &"saw", noise = 0.3},
 	&"crisis": {f0 = 330.0, f1 = 440.0, dur = 0.42, wave = &"square", noise = 0.1},
 	&"innate": {f0 = 440.0, f1 = 880.0, dur = 0.35, wave = &"sine", noise = 0.05},
+	&"warn_hp": {f0 = 110.0, f1 = 62.0, dur = 0.22, wave = &"sine", noise = 0.06},
+	&"warn_blight": {f0 = 195.0, f1 = 130.0, dur = 0.42, wave = &"saw", noise = 0.14},
 }
 ## 같은 소리가 한 프레임에 몰리면(적 수백 마리) 이만큼만 낸다
 const MAX_VOICES := 12

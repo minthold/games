@@ -77,6 +77,10 @@ const CYCLE_MIN := 24.0
 const CYCLE_DECAY := 1.0
 const FIRST_CYCLE := 24.0
 const ISLAND_HP := 16
+const HP_WARN_RATIO := 0.30
+const HP_CRIT_RATIO := 0.15
+const ISLAND_WARN_HP := 4
+const ISLAND_CRIT_HP := 2
 const BLIGHT_CASCADE_MAX := 1
 const FEAR_PER_STAGE := 35.0
 const TOTEM_R := 5.5
@@ -3098,6 +3102,20 @@ const FEAR_TEXT: Array[String] = [
 	"공포 2단계: 천막이 모두 버려지고 체력이 가득 차며 유물 하나를 고릅니다",
 	"공포 3단계: 침략자들이 섬을 떠납니다",
 ]
+
+
+## 위기 단계: 0=안전, 1=경고, 2=치명
+func hp_danger() -> int:
+	var r := hp / maxf(max_hp, 1.0)
+	if r <= HP_CRIT_RATIO:
+		return 2
+	return 1 if r <= HP_WARN_RATIO else 0
+
+
+func island_danger() -> int:
+	if island_hp <= ISLAND_CRIT_HP:
+		return 2
+	return 1 if island_hp <= ISLAND_WARN_HP else 0
 
 
 func _check_end() -> void:
