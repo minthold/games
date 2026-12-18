@@ -1654,11 +1654,13 @@ func _move_projectiles() -> void:
 				if proj_life[i] < 0.65 and proj_pos[i].distance_squared_to(pos) < 1.2:
 					proj_life[i] = 0.0
 		elif fl == 3:
-			# 유도 추적 (물살 탄·그림자 칼날·꿈 화살): 가까운 적 쪽으로 궤도가 휜다
+			# 유도 추적 (물살 탄·그림자 칼날·꿈 화살): 속도를 유지한 채 가까운 적 쪽으로 회전
 			var target := enemies.nearest(proj_pos[i], 9.0, PackedInt32Array([proj_last[i]]) if proj_last[i] >= 0 else PackedInt32Array())
 			if target >= 0:
-				var want := (enemies.pos[target] - proj_pos[i]).normalized() * proj_vel[i].length()
-				proj_vel[i] = proj_vel[i].lerp(want, TICK * 5.5)
+				var diff := enemies.pos[target] - proj_pos[i]
+				if diff.length_squared() > 0.0001 and proj_vel[i].length_squared() > 0.0001:
+					var turn := clampf(proj_vel[i].angle_to(diff), -TICK * 5.5, TICK * 5.5)
+					proj_vel[i] = proj_vel[i].rotated(turn)
 		var p := proj_pos[i] + proj_vel[i] * TICK
 		proj_pos[i] = p
 		var e := enemies.nearest(p, 0.9)
