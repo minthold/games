@@ -1094,7 +1094,7 @@ func test_hold_levelups_keeps_running_and_pauses_for_rules() -> void:
 	assert_bool(sim.paused()).is_true()
 	sim.choose(0)
 	assert_bool(sim.paused()).is_false()
-	sim._gain(sim.xp_next * 3)
+	sim._gain(100)
 	assert_int(sim.pending_levelups).is_greater_equal(2)
 	assert_bool(sim.paused()).is_false()
 	var t0 := sim.t
