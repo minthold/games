@@ -9,6 +9,14 @@ const EL_COLORS: Array[Color] = [
 	Color("#3D8FD1"), Color("#9C7A4E"), Color("#7CC461"), Color("#C9824A"),
 ]
 const MAX_LEVEL := 5
+const FUSION_SUB_LEVEL := 3
+## 땅 종류(산·습지·밀림·모래땅)별 대응 원소: 마을·도시 파괴 시 확정 원소 결정 드롭
+const LAND_ELEMENTS: Array = [
+	[El.FIRE, El.EARTH],
+	[El.WATER, El.MOON],
+	[El.PLANT, El.ANIMAL],
+	[El.SUN, El.AIR],
+]
 const LOOK_EVO := 16
 ## 낙하 권능이 튕길 때 피해 비율과 거리
 const STRIKE_BOUNCE_DMG := 0.5
@@ -909,6 +917,34 @@ static func fx_stats(fx: Dictionary) -> Array:
 		out.append([&"build", "+%d%%" % roundi(fx.siege * 100.0), "정착지 피해"])
 	if fx.has("els"):
 		out.append([&"relic", "원소 +%d" % int(fx.els), "정령의 원소마다 +1 (내재 권능에 보탬)"])
+	if fx.has("area"):
+		out.append([&"area", "+%d%%" % roundi(fx.area * 100.0), "모든 권능 범위"])
+	if fx.has("dash"):
+		out.append([&"speed", "+%d" % int(fx.dash), "최대 대시 충전"])
+	if fx.has("charge_dash"):
+		out.append([&"speed", "충전", "과충전 발동 시 대시 +1 즉시 충전"])
+	if fx.has("totem_arc"):
+		out.append([&"count", "+1", "토템 근처 연쇄 추가 벼락"])
+	if fx.has("trail_heal"):
+		out.append([&"regen", "+%.1f/초" % fx.trail_heal, "물길 위 초당 회복 · 물길 피해 +60%"])
+	if fx.has("stand_siege"):
+		out.append([&"build", "+%d%%" % roundi(fx.stand_siege * 100.0), "버티기 시 정착지 피해 · 땅울림 넓어짐"])
+	if fx.has("slam_heal"):
+		out.append([&"regen", "+%d" % int(fx.slam_heal), "내려찍기(Space) 시 체력 회복"])
+	if fx.has("veil_nova"):
+		out.append([&"fear", "파동", "투명(대시) 종료 시 공포 파동 + 묶인 적 피해 +20%"])
+	if fx.has("sprout_boom"):
+		out.append([&"area", "폭발", "싹이 사라질 때 반경 3.5m 폭발"])
+	if fx.has("forest_surge"):
+		out.append([&"dmg", "+%d%%/싹" % roundi(fx.forest_surge * 100.0), "남아 있는 싹마다 피해 증가"])
+	if fx.has("war_rally"):
+		out.append([&"dmg", "+80%", "전사 피해 +80% · 공격마다 공포"])
+	if fx.has("coast_surge"):
+		out.append([&"dmg", "×2", "해안 물기 2배 빈도"])
+	if fx.has("inland_tide"):
+		out.append([&"dmg", "+20%", "내륙에서도 해안 보너스 절반 상시 적용"])
+	if fx.has("dread_burst"):
+		out.append([&"dmg", "+%d" % int(fx.dread_burst), "악몽 펄스에 광역 피해 추가"])
 	return out
 
 
@@ -937,7 +973,7 @@ static func recipes_with(id: StringName) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for f: Dictionary in FUSIONS:
 		if f.a == id or f.b == id:
-			out.append({kind = "합성", to = f.to, a = f.a, b = f.b, both_max = true})
+			out.append({kind = "합성", to = f.to, a = f.a, b = f.b, both_max = false, sub_lv = FUSION_SUB_LEVEL})
 	return out
 
 
@@ -958,64 +994,64 @@ const STARS := {
 		 {id = &"bolt_1b", name = "번개 발", icon = &"speed", fx = {speed = 0.1, run = 0.1}}],
 		[{id = &"bolt_2a", name = "벼락 비", icon = &"count", fx = {strikes = 1}},
 		 {id = &"bolt_2b", name = "정전기", icon = &"pierce", fx = {bounce = 1}}],
-		[{id = &"bolt_3a", name = "폭풍의 눈", icon = &"dmg", fx = {dmg = 0.25}},
-		 {id = &"bolt_3b", name = "번쩍임", icon = &"cd", fx = {cd = 0.85}}],
+		[{id = &"bolt_3a", name = "폭풍의 눈", icon = &"speed", fx = {charge_dash = 1, dmg = 0.15}},
+		 {id = &"bolt_3b", name = "번쩍임", icon = &"count", fx = {totem_arc = 1, forks = 1, cd = 0.9}}],
 	],
 	&"river": [
 		[{id = &"river_1a", name = "맑은 샘", icon = &"regen", fx = {regen = 1.0}},
 		 {id = &"river_1b", name = "넓은 물길", icon = &"range", fx = {reach = 0.2}}],
 		[{id = &"river_2a", name = "물수제비", icon = &"pierce", fx = {bounce = 1}},
 		 {id = &"river_2b", name = "갈래 물길", icon = &"count", fx = {forks = 1}}],
-		[{id = &"river_3a", name = "큰물", icon = &"dmg", fx = {dmg = 0.25}},
-		 {id = &"river_3b", name = "흐르는 때", icon = &"cd", fx = {cd = 0.85}}],
+		[{id = &"river_3a", name = "큰물", icon = &"regen", fx = {trail_heal = 3.0}},
+		 {id = &"river_3b", name = "흐르는 때", icon = &"cd", fx = {cd = 0.82, speed = 0.12}}],
 	],
 	&"earth": [
 		[{id = &"earth_1a", name = "바위 살갗", icon = &"guard", fx = {taken = 0.85}},
 		 {id = &"earth_1b", name = "깊은 뿌리", icon = &"heart", fx = {hp = 40.0}}],
 		[{id = &"earth_2a", name = "돌비", icon = &"count", fx = {strikes = 1}},
 		 {id = &"earth_2b", name = "산의 무게", icon = &"dmg", fx = {low = 0.4}}],
-		[{id = &"earth_3a", name = "땅울림", icon = &"dmg", fx = {dmg = 0.25}},
-		 {id = &"earth_3b", name = "섬의 심장", icon = &"island", fx = {island = 5, regen = 0.5}}],
+		[{id = &"earth_3a", name = "땅울림", icon = &"build", fx = {stand_siege = 0.8, area = 0.2}},
+		 {id = &"earth_3b", name = "섬의 심장", icon = &"island", fx = {slam_heal = 12.0, island = 4}}],
 	],
 	&"shade": [
 		[{id = &"shade_1a", name = "깊은 밤", icon = &"fear", fx = {fear = 0.25}},
 		 {id = &"shade_1b", name = "그림자 걸음", icon = &"speed", fx = {rush = 0.4}}],
 		[{id = &"shade_2a", name = "꿰뚫는 어둠", icon = &"pierce", fx = {pierce = 2}},
 		 {id = &"shade_2b", name = "달 조각", icon = &"orb", fx = {orbs = 1}}],
-		[{id = &"shade_3a", name = "악몽", icon = &"dmg", fx = {dmg = 0.25}},
-		 {id = &"shade_3b", name = "긴 그림자", icon = &"cd", fx = {cd = 0.85}}],
+		[{id = &"shade_3a", name = "악몽", icon = &"fear", fx = {veil_nova = 1}},
+		 {id = &"shade_3b", name = "긴 그림자", icon = &"cd", fx = {cd = 0.85, fear = 0.35}}],
 	],
 	&"green": [
 		[{id = &"green_1a", name = "우거짐", icon = &"regen", fx = {regen = 1.0}},
 		 {id = &"green_1b", name = "가시 껍질", icon = &"guard", fx = {taken = 0.88, hp = 20.0}}],
 		[{id = &"green_2a", name = "덩굴 갈래", icon = &"count", fx = {forks = 1}},
 		 {id = &"green_2b", name = "도는 씨앗", icon = &"orb", fx = {orbs = 1}}],
-		[{id = &"green_3a", name = "숲의 분노", icon = &"dmg", fx = {dmg = 0.25}},
-		 {id = &"green_3b", name = "자라는 때", icon = &"cd", fx = {cd = 0.85}}],
+		[{id = &"green_3a", name = "숲의 분노", icon = &"area", fx = {sprout_boom = 1, area = 0.2}},
+		 {id = &"green_3b", name = "자라는 때", icon = &"dmg", fx = {forest_surge = 0.04, cd = 0.88}}],
 	],
 	&"thunder": [
 		[{id = &"thunder_1a", name = "모이는 사람들", icon = &"villager", fx = {people = 2}},
 		 {id = &"thunder_1b", name = "전사의 함성", icon = &"speed", fx = {rush = 0.4}}],
 		[{id = &"thunder_2a", name = "창 비", icon = &"count", fx = {strikes = 1}},
 		 {id = &"thunder_2b", name = "마을 토템", icon = &"totem", fx = {totems = 1}}],
-		[{id = &"thunder_3a", name = "하늘의 목소리", icon = &"dmg", fx = {dmg = 0.25}},
-		 {id = &"thunder_3b", name = "북소리", icon = &"cd", fx = {cd = 0.85}}],
+		[{id = &"thunder_3a", name = "하늘의 목소리", icon = &"dmg", fx = {war_rally = 1}},
+		 {id = &"thunder_3b", name = "북소리", icon = &"villager", fx = {people = 2, cd = 0.85}}],
 	],
 	&"ocean": [
 		[{id = &"ocean_1a", name = "깊은 바다", icon = &"range", fx = {reach = 0.2}},
 		 {id = &"ocean_1b", name = "밀물", icon = &"magnet", fx = {magnet = 2.0}}],
 		[{id = &"ocean_2a", name = "소용돌이", icon = &"orb", fx = {orbs = 1}},
 		 {id = &"ocean_2b", name = "파도 튕김", icon = &"pierce", fx = {bounce = 1}}],
-		[{id = &"ocean_3a", name = "굶주림", icon = &"dmg", fx = {dmg = 0.25}},
-		 {id = &"ocean_3b", name = "조류", icon = &"cd", fx = {cd = 0.85}}],
+		[{id = &"ocean_3a", name = "굶주림", icon = &"dmg", fx = {coast_surge = 1, dmg = 0.2}},
+		 {id = &"ocean_3b", name = "조류", icon = &"cd", fx = {inland_tide = 1, cd = 0.88}}],
 	],
 	&"dream": [
 		[{id = &"dream_1a", name = "악몽의 씨앗", icon = &"fear", fx = {fear = 0.25}},
 		 {id = &"dream_1b", name = "꿈의 장막", icon = &"guard", fx = {taken = 0.85}}],
 		[{id = &"dream_2a", name = "꿈 조각", icon = &"pierce", fx = {pierce = 2}},
 		 {id = &"dream_2b", name = "잠의 고리", icon = &"orb", fx = {orbs = 1}}],
-		[{id = &"dream_3a", name = "끝없는 꿈", icon = &"dmg", fx = {dmg = 0.25}},
-		 {id = &"dream_3b", name = "느린 밤", icon = &"cd", fx = {cd = 0.85}}],
+		[{id = &"dream_3a", name = "끝없는 꿈", icon = &"dmg", fx = {dread_burst = 30.0, reach = 0.25}},
+		 {id = &"dream_3b", name = "느린 밤", icon = &"speed", fx = {dash = 1, fear = 0.35}}],
 	],
 }
 

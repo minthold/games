@@ -98,11 +98,15 @@ func spawn(k: Kind, at: Vector2, hp_scale := 1.0) -> int:
 	return i
 
 
+const BLIGHT_SPEED := 1.15
+
+
 ## 한 틱. flow = 정령을 향한 흐름장. 이동 뒤 공간 해시를 다시 만든다.
-func step(dt: float, flow: FlowField, spirit: Vector2, spirit_radius: float) -> void:
+func step(dt: float, flow: FlowField, spirit: Vector2, spirit_radius: float, region_blight := PackedInt32Array()) -> void:
 	contact_dps = 0.0
 	const N := Island.N
 	var inv_cell := 1.0 / Island.CELL
+	var has_blight := not region_blight.is_empty()
 	for i in count:
 		var p := pos[i]
 		prev[i] = p
@@ -159,8 +163,13 @@ func step(dt: float, flow: FlowField, spirit: Vector2, spirit_radius: float) -> 
 							var dist := sqrt(d2)
 							push += off * ((min_d - dist) / (dist * min_d))
 					j = _next[j]
-		var v := d * SPEED[k] + push * PUSH
-		var vmax := SPEED[k] * 1.5
+		var spd := SPEED[k]
+		if has_blight:
+			var reg := island.region_at(p)
+			if reg >= 0 and region_blight[reg] > 0:
+				spd *= BLIGHT_SPEED
+		var v := d * spd + push * PUSH
+		var vmax := spd * 1.5
 		if v.length_squared() > vmax * vmax:
 			v = v.normalized() * vmax
 		var np := p + v * dt

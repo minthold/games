@@ -19,6 +19,8 @@ func _init() -> void:
 		while sim.result == &"":
 			if sim.pending_levelups > 0:
 				sim.choose(0)
+			if sim.totem_charges > 0 and (not sim.settlements.is_empty() or sim.tick_n % 90 == 0):
+				sim.place_totem()
 			var s := Time.get_ticks_usec()
 			sim.step(_bot(sim))
 			us += Time.get_ticks_usec() - s

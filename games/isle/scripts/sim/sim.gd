@@ -71,11 +71,18 @@ const PRACTICE_SECONDS := 10.0 * 60.0
 const PRACTICE_RATE := 0.6
 const PRACTICE_HP := 0.75
 ## 침략 카드 한 바퀴(약탈 → 건설 → 탐험 실행 후 카드가 한 칸씩 밀림)
-const CYCLE := 45.0
-const FIRST_CYCLE := 30.0
-const ISLAND_HP := 20
+## 시간이 지날수록 사이클이 짧아져(40초 → 최소 24초) 중후반 압박을 유지한다.
+const CYCLE := 40.0
+const CYCLE_MIN := 24.0
+const CYCLE_DECAY := 1.0
+const FIRST_CYCLE := 24.0
+const ISLAND_HP := 16
+const BLIGHT_CASCADE_MAX := 1
 const FEAR_PER_STAGE := 35.0
 const TOTEM_R := 5.5
+const TOTEM_PLACE_R := 4.0
+const TOTEM_PLACE_DMG := 28.0
+const TOTEM_PLACE_PUSH := 3.5
 const MAX_TOTEMS := 6
 const SPIRIT_R := 0.6
 const ORB_CAP := 300
@@ -88,7 +95,7 @@ const STAGE_FEAR: Array[float] = [1.0, 2.5, 5.0]
 const STAGE_XP: Array[int] = [4, 10, 24]
 const SETTLE_GAP := 4.0
 ## 정령 체력 자연 회복(초당)
-const REGEN := 0.6
+const REGEN := 1.0
 ## 보스가 나오는 때(초). 기획서 5.3
 const BOSS_TIMES: Array[float] = [300.0, 600.0, 900.0]
 ## 끝없는 밤: 1분마다 곱으로 쌓인다(5분이면 체력 약 6.4배)
@@ -109,6 +116,18 @@ const SLAM_DMG := 28.0
 ## 보스마다 다른 기술 차례(번갈아 씀)
 const BOSS_SKILLS: Array = [[&"slam", &"summon"], [&"charge", &"slam", &"runners"], [&"ring", &"charge", &"guards"]]
 const BOSS_SKILL_TEXT: Array[String] = ["내려찍기 · 부하 부르기", "돌진 · 내려찍기 · 날쌘 부하", "불의 고리 · 돌진 · 궁수와 방패병"]
+## 보스 2페이즈(체력 50% 이하 도달 시 1회 발동, 침략 기믹 연동)
+const BOSS_PHASE2: Array[Dictionary] = [
+	{name = "긴급 상륙", kind = &"explorers", n = 6, text = "개척단장이 해안에 탐험가 6명을 긴급 상륙시켰습니다!"},
+	{name = "요새 증축", kind = &"promote", n = 3, text = "총독이 정착지를 승급시키고 방패병 호위대를 불렀습니다!"},
+	{name = "함대 포격", kind = &"barrage", n = 6, text = "제독이 정령과 약탈 지역에 함대 포격을 퍼붓습니다!"},
+]
+## 중반 위기 웨이브(3분 / 8분 / 14분): 특수 부대 돌격, 버티면 공포·구슬 보상
+const CRISIS_WAVES: Array[Dictionary] = [
+	{time = 180.0, dur = 25.0, name = "해안 포위 상륙", kind = EnemySim.Kind.RUNNER, count = 24, fear = 3.0, orbs = 6, xp = 8},
+	{time = 480.0, dur = 30.0, name = "폭탄병 돌격대", kind = EnemySim.Kind.BOMBER, count = 16, fear = 4.0, orbs = 8, xp = 12},
+	{time = 840.0, dur = 30.0, name = "철갑 정예 부대", kind = EnemySim.Kind.SHIELD, count = 14, fear = 5.0, orbs = 10, xp = 16},
+]
 const CHARGE_DELAY := 1.0
 const RING_DELAY := 1.5
 ## 궁수: 몇 초마다 정령 자리에 화살비 예고 원. 폭탄병: 가까이 오면 터지는 예고 원(침략자도 다침).
@@ -227,6 +246,8 @@ var innate_tier := 0
 var _innate_cd := 6.0
 
 var totems := PackedVector2Array()
+## 카드로 얻어 보유 중인 토템(Q키·우클릭으로 원하는 자리에 설치)
+var totem_charges := 0
 ## 정착지: {id, pos, stage, hp, region, spawn, hit}
 var settlements: Array[Dictionary] = []
 var _next_id := 1
@@ -238,8 +259,25 @@ var card_ravage := -1
 var card_build := -1
 var card_explore := -1
 var next_cycle := FIRST_CYCLE
+var cycle_span := FIRST_CYCLE
 var cycles := 0
 var _deck: Array[int] = []
+var crisis_n := 0
+var crisis_t := 0.0
+var crisis_idx := -1
+## 별자리 3단계 메커니즘 변형 플래그
+var star_charge_dash := false
+var star_totem_arc := false
+var star_trail_heal := 0.0
+var star_stand_siege := 0.0
+var star_slam_heal := 0.0
+var star_veil_nova := false
+var star_sprout_boom := false
+var star_forest_surge := 0.0
+var star_war_rally := false
+var star_coast_surge := false
+var star_inland_tide := false
+var star_dread_burst := 0.0
 
 var fear := 0.0
 var fear_stage := 0
@@ -419,7 +457,6 @@ func _init(seed_value: int, spirit_in: StringName = &"bolt", enemy_cap := 1500, 
 		_apply_fx(fx)
 		rerolls = int(fx.get("reroll", 0))
 		banishes = int(fx.get("banish", 0))
-		dash_max += int(fx.get("dash", 0))
 		dash_charges = dash_max
 		if fx.get("offer", 0) > 0:
 			_offer_relic()
@@ -451,6 +488,7 @@ func step(move: Vector2) -> void:
 		flow.build(pos)
 		_flow_at = pos
 	_spawn_chasers()
+	_tick_crisis()
 	_spawn_boss()
 	_spawn_elite()
 	_boss_skills()
@@ -458,7 +496,7 @@ func step(move: Vector2) -> void:
 	_tick_hazards()
 	_open_chests()
 	_tick_sites()
-	enemies.step(TICK, flow, pos, SPIRIT_R)
+	enemies.step(TICK, flow, pos, SPIRIT_R, region_blight)
 	for at in enemies.settle_arrived(0.9):
 		_found(at)
 	_take_contact()
@@ -494,6 +532,8 @@ func dash() -> bool:
 			dash_t = EARTH_SLAM_GUARD
 			dash_dir = Vector2.ZERO
 			_shock(EARTH_SLAM_R, EARTH_SLAM_DMG, EARTH_SLAM_PUSH, 0.8)
+			if star_slam_heal > 0.0:
+				hp = minf(max_hp, hp + star_slam_heal)
 			events.append({type = &"earth_slam", at = pos, r = EARTH_SLAM_R})
 			return true
 		&"shade":
@@ -545,6 +585,22 @@ func dash() -> bool:
 	return true
 
 
+## Q·우클릭: 보유 중인 토템 1개를 현재 자리에 설치하고 충격파로 주변 적을 밀어낸다.
+func place_totem() -> bool:
+	if totem_charges <= 0 or paused() or result != &"" or totems.size() >= max_totems:
+		return false
+	totem_charges -= 1
+	totems.append(pos)
+	_shock(TOTEM_PLACE_R, TOTEM_PLACE_DMG, TOTEM_PLACE_PUSH, 0.5)
+	events.append({type = &"totem", at = pos, shock = true})
+	_recount_sacred()
+	return true
+
+
+func current_cycle() -> float:
+	return maxf(CYCLE_MIN, CYCLE - CYCLE_DECAY * (t / 60.0)) * rule_cycle
+
+
 func _move_spirit(move: Vector2) -> void:
 	prev_pos = pos
 	if hurt > 0.0:
@@ -573,7 +629,6 @@ func _move_spirit(move: Vector2) -> void:
 		pos = Vector2(np.x, pos.y)
 	elif island.is_land(Vector2(pos.x, np.y)):
 		pos = Vector2(pos.x, np.y)
-	hp = minf(max_hp, hp + 1.0 * TICK)
 
 
 func near_totem() -> bool:
@@ -720,9 +775,46 @@ func _spawn_elite() -> void:
 	events.append({type = &"elite", at = at})
 
 
+func _tick_crisis() -> void:
+	if crisis_t > 0.0:
+		crisis_t -= TICK
+		if crisis_t <= 0.0 and crisis_idx >= 0:
+			var w: Dictionary = CRISIS_WAVES[crisis_idx]
+			fear += float(w.fear) * fear_mult
+			for k in int(w.orbs):
+				_drop(pos + Vector2.from_angle(TAU * k / float(w.orbs)) * 2.0, int(w.xp))
+			events.append({type = &"crisis_clear", name = w.name, fear = w.fear})
+			crisis_idx = -1
+	if practice or crisis_n >= CRISIS_WAVES.size():
+		return
+	var next_w: Dictionary = CRISIS_WAVES[crisis_n]
+	if t < float(next_w.time):
+		return
+	crisis_idx = crisis_n
+	crisis_n += 1
+	crisis_t = float(next_w.dur)
+	var scale := (1.0 + (t / 60.0) * 0.15) * rule_hp * night_mult(NIGHT_HP)
+	var count := int(next_w.count)
+	for k in count:
+		if enemies.count >= max_enemies:
+			break
+		var ang := TAU * float(k) / float(count)
+		var at := pos + Vector2.from_angle(ang) * 14.0
+		if not island.is_land(at):
+			at = _ring_point()
+		enemies.spawn(int(next_w.kind), at, scale)
+	events.append({type = &"crisis_start", name = next_w.name, dur = next_w.dur})
+
+
 func _boss_skills() -> void:
 	if boss_max <= 0.0:
 		return
+	for i in enemies.count:
+		if enemies.kind[i] != EnemySim.Kind.BOSS:
+			continue
+		if (enemies.aux[i] & 0x80) == 0 and enemies.hp[i] > 0.0 and enemies.hp[i] <= boss_max * 0.5:
+			enemies.aux[i] |= 0x80
+			_boss_phase2(i, enemies.aux[i] & 0x0F)
 	_boss_cd -= TICK
 	if _boss_cd > 0.0:
 		return
@@ -730,9 +822,47 @@ func _boss_skills() -> void:
 	for i in enemies.count:
 		if enemies.kind[i] != EnemySim.Kind.BOSS:
 			continue
-		var list: Array = BOSS_SKILLS[mini(enemies.aux[i], BOSS_SKILLS.size() - 1)]
+		var list: Array = BOSS_SKILLS[mini(enemies.aux[i] & 0x0F, BOSS_SKILLS.size() - 1)]
 		_boss_cast(i, list[_boss_skill_n % list.size()])
 		_boss_skill_n += 1
+
+
+func _boss_phase2(i: int, bkind: int) -> void:
+	var p2: Dictionary = BOSS_PHASE2[mini(bkind, BOSS_PHASE2.size() - 1)]
+	var bp := enemies.pos[i]
+	events.append({type = &"boss_phase2", at = bp, kind = bkind, name = BOSS_NAMES[mini(bkind, BOSS_NAMES.size() - 1)], text = p2.text})
+	match p2.kind:
+		&"explorers":
+			for k in int(p2.n):
+				if enemies.count >= max_enemies:
+					break
+				var r := rng.randi() % Island.REGIONS
+				var cells: Array = island.region_cells[r]
+				var c: Vector2i = cells[rng.randi() % cells.size()]
+				var e := enemies.spawn(EnemySim.Kind.EXPLORER, _coast_point(10.0), 1.0 + t / 600.0)
+				enemies.goal[e] = Island.center_of(c)
+		&"promote":
+			var best_s := {}
+			var best_d := INF
+			for s in settlements:
+				if s.stage < 2:
+					var d := (s.pos as Vector2).distance_squared_to(bp)
+					if d < best_d:
+						best_d = d
+						best_s = s
+			if not best_s.is_empty():
+				best_s.stage += 1
+				best_s.hp = STAGE_HP[best_s.stage]
+				events.append({type = &"grow", id = best_s.id})
+			for k in int(p2.n):
+				var p := bp + Vector2.from_angle(TAU * k / float(p2.n)) * 3.0
+				if enemies.count < max_enemies and island.is_land(p):
+					enemies.spawn(EnemySim.Kind.SHIELD, p, 1.0 + t / 600.0)
+		&"barrage":
+			for k in int(p2.n):
+				var off := Vector2.from_angle(TAU * k / float(p2.n)) * 3.8
+				hazards.append({at = pos + off, r = SLAM_R * 0.9, left = SLAM_DELAY + 0.15 * k, kind = &"slam"})
+			events.append({type = &"slam_warn", at = pos})
 
 
 func _boss_cast(i: int, skill: StringName) -> void:
@@ -976,7 +1106,8 @@ func _refill_deck() -> void:
 
 func _invade() -> void:
 	cycles += 1
-	next_cycle = t + CYCLE * rule_cycle
+	cycle_span = current_cycle()
+	next_cycle = t + cycle_span
 	if card_ravage >= 0:
 		if skip_ravage > 0:
 			skip_ravage -= 1
@@ -1084,7 +1215,7 @@ func _add_blight(r: int, depth: int, from := -1) -> void:
 	region_blight[r] += 1
 	island_hp -= 1
 	events.append({type = &"blight", region = r, from = from})
-	if cascade and depth < 1:
+	if cascade and depth < BLIGHT_CASCADE_MAX:
 		var adj := island.region_adj[r]
 		if not adj.is_empty():
 			_add_blight(adj[rng.randi() % adj.size()], depth + 1, r)
@@ -1125,7 +1256,10 @@ func _settlement_spawns() -> void:
 
 
 func _damage_settlement(s: Dictionary, amount: float) -> float:
-	var eff := amount * (1.0 + Powers.MOD_SIEGE * mod(&"siege") + siege_relic)
+	var siege := Powers.MOD_SIEGE * mod(&"siege") + siege_relic
+	if star_stand_siege > 0.0 and stand >= EARTH_STAND_MAX * 0.9:
+		siege += star_stand_siege
+	var eff := amount * (1.0 + siege)
 	var actual := clampf(eff, 0.0, maxf(float(s.hp), 0.0))
 	s.hp -= eff
 	s.hit = 0.15
@@ -1210,6 +1344,10 @@ func _power_dmg(base: float, at: Vector2) -> float:
 			break
 	if coastal:
 		m *= OCEAN_BOOST
+	elif star_inland_tide:
+		m *= 1.0 + (OCEAN_BOOST - 1.0) * 0.5
+	if star_forest_surge > 0.0 and not sprouts.is_empty():
+		m *= 1.0 + star_forest_surge * float(sprouts.size())
 	return base * m
 
 
@@ -1350,6 +1488,14 @@ func _chain(dmg: float, r: float, jumps: int, hit := PackedInt32Array(), settle 
 		_deal_enemy(e, dmg, from, id)
 	if points.size() > 1:
 		events.append({type = &"chain", points = points, id = id})
+	if star_totem_arc:
+		for tp in totems:
+			var te := enemies.nearest(tp, TOTEM_R + 2.0, hit)
+			if te >= 0:
+				hit.append(te)
+				_deal_enemy(te, dmg, enemies.pos[te], id)
+				events.append({type = &"chain", points = PackedVector2Array([tp, enemies.pos[te]]), id = id})
+				break
 
 
 func _burst(dmg: float, r: float, push: float, color: Color, id: StringName = &"") -> void:
@@ -1537,6 +1683,12 @@ func _pulse(dmg: float, r: float, root_s: float, id: StringName = &"") -> void:
 func _run_style() -> void:
 	if veil > 0.0:
 		veil -= TICK
+		if veil <= 0.0 and star_veil_nova:
+			for e in enemies.query_circle(pos, 6.0):
+				enemies.root[e] = maxf(enemies.root[e], 1.5)
+				_deal_enemy(e, 18.0, enemies.pos[e], &"dash")
+			fear += 0.6 * fear_mult
+			events.append({type = &"burst", at = pos, r = 6.0, color = Powers.EL_COLORS[Powers.El.MOON]})
 	if rush_t > 0.0:
 		rush_t -= TICK
 	var moving := pos.distance_squared_to(prev_pos) > 0.0004
@@ -1548,6 +1700,8 @@ func _run_style() -> void:
 			if charge >= 100.0:
 				charge = 0.0
 				_chain(BOLT_NOVA_DMG, BOLT_NOVA_R * reach_mult, BOLT_NOVA_N)
+				if star_charge_dash:
+					dash_charges = mini(dash_max, dash_charges + 1)
 				events.append({type = &"overcharge", at = pos})
 		&"river":
 			_trail_acc += TICK
@@ -1558,7 +1712,9 @@ func _run_style() -> void:
 					trail.pop_front()
 			if not moving:
 				hp = minf(max_hp, hp + RIVER_STILL_REGEN * TICK)
+			var on_trail := false
 			var pulse := tick_n % 15 == 0
+			var trail_mult := 1.6 if star_trail_heal > 0.0 else 1.0
 			var i := 0
 			while i < trail.size():
 				var w := trail[i]
@@ -1566,11 +1722,15 @@ func _run_style() -> void:
 				if w.life <= 0.0:
 					trail.remove_at(i)
 					continue
+				if star_trail_heal > 0.0 and not on_trail and pos.distance_squared_to(w.at) <= RIVER_R * RIVER_R:
+					on_trail = true
 				if pulse:
 					for e in enemies.query_circle(w.at, RIVER_R):
-						_deal_enemy(e, RIVER_DPS * 0.5, w.at, &"dash")
+						_deal_enemy(e, RIVER_DPS * 0.5 * trail_mult, w.at, &"dash")
 						enemies.root[e] = maxf(enemies.root[e], 0.25)
 				i += 1
+			if on_trail:
+				hp = minf(max_hp, hp + star_trail_heal * TICK)
 			_river_cleanse_cd -= TICK
 			if _river_cleanse_cd <= 0.0 and trail.size() >= RIVER_MAX - 5 and in_blight():
 				var r := island.region_at(pos)
@@ -1604,7 +1764,8 @@ func _run_style() -> void:
 			if tick_n % 6 == 0:
 				coastal = near_sea(pos, OCEAN_COAST)
 			_bite_acc += TICK
-			if _bite_acc >= 1.0:
+			var bite_every := 0.5 if star_coast_surge else 1.0
+			if _bite_acc >= bite_every:
 				_bite_acc = 0.0
 				var shown := 0
 				for e in enemies.query_circle(pos, OCEAN_BITE_R):
@@ -1620,6 +1781,8 @@ func _run_style() -> void:
 				_dread_acc = 0.0
 				for e in enemies.query_circle(pos, DREAM_PULSE_R * reach_mult):
 					enemies.dread[e] = DREAM_DREAD
+					if star_dread_burst > 0.0:
+						_deal_enemy(e, star_dread_burst, enemies.pos[e], &"dash")
 				events.append({type = &"dread_pulse", at = pos, r = DREAM_PULSE_R * reach_mult})
 	enemies.dealt = 0.0
 
@@ -1632,7 +1795,10 @@ func _run_sprouts() -> void:
 		_sprout_id += 1
 		sprouts.append({id = _sprout_id, at = pos, life = GREEN_SPROUT_LIFE})
 		if sprouts.size() > GREEN_SPROUT_MAX:
-			sprouts.pop_front()
+			var old: Dictionary = sprouts.pop_front()
+			if star_sprout_boom:
+				_hit_area(old.at, 3.5, 24.0, &"dash")
+				events.append({type = &"burst", at = old.at, r = 3.5, color = Powers.EL_COLORS[Powers.El.PLANT]})
 		events.append({type = &"sprout", at = pos})
 	var pulse := tick_n % 15 == 0
 	var i := 0
@@ -1640,6 +1806,9 @@ func _run_sprouts() -> void:
 		var s := sprouts[i]
 		s.life -= TICK
 		if s.life <= 0.0:
+			if star_sprout_boom:
+				_hit_area(s.at, 3.5, 24.0, &"dash")
+				events.append({type = &"burst", at = s.at, r = 3.5, color = Powers.EL_COLORS[Powers.El.PLANT]})
 			sprouts.remove_at(i)
 			continue
 		if pulse:
@@ -1679,7 +1848,9 @@ func _run_warriors() -> void:
 		var wp := warrior_pos(i)
 		var e := enemies.nearest(wp, THUNDER_REACH)
 		if e >= 0:
-			_deal_enemy(e, THUNDER_HIT_DMG, enemies.pos[e], &"dash")
+			_deal_enemy(e, THUNDER_HIT_DMG * (1.8 if star_war_rally else 1.0), enemies.pos[e], &"dash")
+			if star_war_rally:
+				fear += 0.05 * fear_mult
 			events.append({type = &"warrior_hit", from = wp, at = enemies.pos[e]})
 
 
@@ -1937,6 +2108,8 @@ func _sweep() -> void:
 		if s.hp <= 0.0:
 			razed += 1
 			fear += STAGE_FEAR[s.stage] * fear_mult
+			if s.stage >= 1:
+				_drop_land_shards(s.pos, island.region_land[s.region], 2)
 			if s.stage == 2:
 				_offer_relic()
 			for k in 3:
@@ -1977,8 +2150,20 @@ func _drop_shards(at: Vector2, n: int) -> void:
 		shard_el.append(_shard_el())
 
 
-## 다음 내재 단계에 모자란 원소를 먼저, 다 깨웠으면 정령 원소 가운데 하나
+func _drop_land_shards(at: Vector2, land: int, n: int) -> void:
+	var els: Array = Powers.LAND_ELEMENTS[clampi(land, 0, Powers.LAND_ELEMENTS.size() - 1)]
+	for k in n:
+		if shard_pos.size() >= SHARD_CAP:
+			return
+		shard_pos.append(at + Vector2.from_angle(TAU * k / maxf(n, 1)) * 0.9)
+		shard_el.append(int(els[k % els.size()]))
+
+
+## 잡몹 결정: 50%는 부족한 원소(또는 정령 원소), 50%는 전체 원소 중 랜덤.
+## 원하는 원소를 확정으로 모으려면 해당 땅의 마을·도시를 공략해야 한다.
 func _shard_el() -> int:
+	if rng.randf() < 0.5:
+		return rng.randi() % Powers.El.size()
 	var gap := innate_gap()
 	var pick: Array = gap.missing.keys() if not gap.is_empty() and not gap.missing.is_empty() else Array(spirit.els)
 	return int(pick[rng.randi() % pick.size()])
@@ -2187,9 +2372,11 @@ func _roll_choices() -> void:
 		if p.lv < Powers.MAX_LEVEL:
 			pool.append({type = &"upgrade", id = p.id, weight = 3})
 	for fu: Dictionary in Powers.FUSIONS:
-		if power_level(fu.a) >= Powers.MAX_LEVEL and power_level(fu.b) >= Powers.MAX_LEVEL:
+		var la := power_level(fu.a)
+		var lb := power_level(fu.b)
+		if (la >= Powers.MAX_LEVEL and lb >= Powers.FUSION_SUB_LEVEL) or (lb >= Powers.MAX_LEVEL and la >= Powers.FUSION_SUB_LEVEL):
 			pool.append({type = &"fuse", id = fu.to, from = fu.a, with = fu.b, weight = 10})
-	if totems.size() < max_totems:
+	if totems.size() + totem_charges < max_totems:
 		pool.append({type = &"totem", weight = 2})
 	var shapes := {}
 	for p in powers:
@@ -2295,9 +2482,8 @@ func choose(i: int) -> void:
 					if rar > 0:
 						p.bonus = float(p.get("bonus", 0.0)) + 0.08 * rar
 		&"totem":
-			totems.append(pos)
-			events.append({type = &"totem", at = pos})
-			_recount_sacred()
+			totem_charges += 1
+			events.append({type = &"totem_charge", count = totem_charges})
 		&"fuse":
 			for p in powers:
 				if p.id == c.from:
@@ -2679,6 +2865,30 @@ func _apply_fx(fx: Dictionary) -> void:
 		for e: int in spirit.els:
 			bonus_el[e] += int(fx.els)
 		_recount_elements()
+	area_bonus += fx.get("area", 0.0)
+	if fx.has("dash"):
+		dash_max += int(fx.dash)
+		dash_charges = mini(dash_max, dash_charges + int(fx.dash))
+	if fx.has("charge_dash"):
+		star_charge_dash = true
+	if fx.has("totem_arc"):
+		star_totem_arc = true
+	star_trail_heal += fx.get("trail_heal", 0.0)
+	star_stand_siege += fx.get("stand_siege", 0.0)
+	star_slam_heal += fx.get("slam_heal", 0.0)
+	if fx.has("veil_nova"):
+		star_veil_nova = true
+		enemies.crit_rooted += 0.2
+	if fx.has("sprout_boom"):
+		star_sprout_boom = true
+	star_forest_surge += fx.get("forest_surge", 0.0)
+	if fx.has("war_rally"):
+		star_war_rally = true
+	if fx.has("coast_surge"):
+		star_coast_surge = true
+	if fx.has("inland_tide"):
+		star_inland_tide = true
+	star_dread_burst += fx.get("dread_burst", 0.0)
 
 
 ## 다음 내재 권능 단계까지 모자란 원소. add: 카드로 얻을 원소들. 다 열렸으면 빈 사전.

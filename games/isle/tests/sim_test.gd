@@ -1196,3 +1196,141 @@ func test_crit_mod_and_guaranteed_crit() -> void:
 	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(1.5, 0.0))
 	sim._hit_area(sim.pos + Vector2(1.5, 0.0), 3.0, 10.0, &"bolt_chain")
 	assert_int(sim.crit_hits).is_greater_equal(1)
+
+
+func test_dynamic_invasion_cycle_accelerates() -> void:
+	var sim := Sim.new(25)
+	assert_float(sim.current_cycle()).is_equal_approx(Sim.CYCLE, 0.01)
+	sim.t = 600.0
+	assert_float(sim.current_cycle()).is_equal_approx(Sim.CYCLE - 10.0 * Sim.CYCLE_DECAY, 0.01)
+	sim.t = 1200.0
+	assert_float(sim.current_cycle()).is_equal_approx(Sim.CYCLE_MIN, 0.01)
+
+
+func test_active_totem_charge_and_placement_with_shockwave() -> void:
+	var sim := Sim.new(26)
+	var n0 := sim.totems.size()
+	sim.pending_levelups = 1
+	sim.choices = [{type = &"totem", rarity = 0}]
+	sim.choose(0)
+	assert_int(sim.totems.size()).is_equal(n0)
+	assert_int(sim.totem_charges).is_equal(1)
+	var e := sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(1.5, 0.0))
+	var hp0 := sim.enemies.hp[e]
+	assert_bool(sim.place_totem()).is_true()
+	assert_int(sim.totem_charges).is_equal(0)
+	assert_int(sim.totems.size()).is_equal(n0 + 1)
+	assert_float(sim.enemies.hp[e]).is_less(hp0)
+	assert_bool(sim.place_totem()).is_false()
+
+
+func test_fusion_triggers_at_max_plus_sub_level() -> void:
+	var sim := Sim.new(27, &"bolt")
+	var fu: Dictionary = Powers.FUSIONS[0]
+	sim.powers.clear()
+	sim._add_power(fu.a)
+	sim._add_power(fu.b)
+	sim.powers[0].lv = Powers.MAX_LEVEL
+	sim.powers[1].lv = Powers.FUSION_SUB_LEVEL - 1
+	sim.pending_levelups = 1
+	var offered_early := false
+	for _k in 10:
+		sim._roll_choices()
+		for c in sim.choices:
+			if c.type == &"fuse" and c.id == fu.to:
+				offered_early = true
+	assert_bool(offered_early).is_false()
+	sim.powers[1].lv = Powers.FUSION_SUB_LEVEL
+	var offered_ok := false
+	for _k in 20:
+		sim._roll_choices()
+		for c in sim.choices:
+			if c.type == &"fuse" and c.id == fu.to:
+				offered_ok = true
+				break
+		if offered_ok:
+			break
+	assert_bool(offered_ok).is_true()
+
+
+func test_village_raze_drops_terrain_linked_shards() -> void:
+	var sim := Sim.new(28)
+	var reg := sim.island.region_at(sim.pos)
+	var land := sim.island.region_land[reg]
+	var expected: Array = Powers.LAND_ELEMENTS[land]
+	sim.settlements.append({id = 999, pos = sim.pos + Vector2(1.0, 0.0), stage = 1, hp = 0.0, region = reg, spawn = 5.0, hit = 0.0})
+	sim.shard_pos.clear()
+	sim.shard_el.clear()
+	sim._sweep()
+	assert_int(sim.shard_el.size()).is_equal(2)
+	assert_bool(expected.has(int(sim.shard_el[0]))).is_true()
+	assert_bool(expected.has(int(sim.shard_el[1]))).is_true()
+
+
+func test_boss_phase2_triggers_at_half_hp() -> void:
+	var sim := Sim.new(29)
+	sim.t = Sim.BOSS_TIMES[0]
+	sim._spawn_boss()
+	sim.take_events()
+	var bi := -1
+	for i in sim.enemies.count:
+		if sim.enemies.kind[i] == EnemySim.Kind.BOSS:
+			bi = i
+			break
+	assert_int(bi).is_greater_equal(0)
+	sim.enemies.hp[bi] = sim.boss_max * 0.45
+	sim._boss_skills()
+	var evs := sim.take_events()
+	var p2 := evs.any(func(e: Dictionary) -> bool: return e.type == &"boss_phase2")
+	assert_bool(p2).is_true()
+	sim._boss_skills()
+	var evs2 := sim.take_events()
+	assert_bool(evs2.any(func(e: Dictionary) -> bool: return e.type == &"boss_phase2")).is_false()
+
+
+func test_crisis_wave_spawns_and_rewards() -> void:
+	var sim := Sim.new(30)
+	sim.t = float(Sim.CRISIS_WAVES[0].time)
+	sim.take_events()
+	var before := sim.enemies.count
+	sim._tick_crisis()
+	assert_int(sim.enemies.count).is_greater(before)
+	var evs := sim.take_events()
+	assert_bool(evs.any(func(e: Dictionary) -> bool: return e.type == &"crisis_start")).is_true()
+	var fear0 := sim.fear
+	sim.crisis_t = Sim.TICK * 0.5
+	sim._tick_crisis()
+	assert_float(sim.fear).is_greater(fear0)
+	var evs2 := sim.take_events()
+	assert_bool(evs2.any(func(e: Dictionary) -> bool: return e.type == &"crisis_clear")).is_true()
+
+
+func test_blight_speeds_up_enemies() -> void:
+	var sim := Sim.new(31)
+	var e := sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(6.0, 0.0))
+	var reg := sim.island.region_at(sim.enemies.pos[e])
+	var p0 := sim.enemies.pos[e]
+	sim.enemies.step(Sim.TICK, sim.flow, sim.pos, Sim.SPIRIT_R, sim.region_blight)
+	var d_clean := sim.enemies.pos[e].distance_to(p0)
+	sim.enemies.pos[e] = p0
+	sim.region_blight[reg] = 1
+	sim.enemies.step(Sim.TICK, sim.flow, sim.pos, Sim.SPIRIT_R, sim.region_blight)
+	var d_blight := sim.enemies.pos[e].distance_to(p0)
+	assert_float(d_blight).is_greater(d_clean * 1.1)
+
+
+func test_tier3_star_mechanics() -> void:
+	var sim := Sim.new(32, &"bolt")
+	sim._apply_fx(Powers.star(&"bolt_3a").fx)
+	assert_bool(sim.star_charge_dash).is_true()
+	sim.dash_charges = 0
+	sim.charge = 100.0
+	sim._run_style()
+	assert_int(sim.dash_charges).is_equal(1)
+	var dream := Sim.new(32, &"dream")
+	dream._apply_fx(Powers.star(&"dream_3a").fx)
+	var e := dream.enemies.spawn(EnemySim.Kind.BRUTE, dream.pos + Vector2(2.0, 0.0))
+	var hp0 := dream.enemies.hp[e]
+	dream._dread_acc = Sim.DREAM_PULSE_EVERY
+	dream._run_style()
+	assert_float(dream.enemies.hp[e]).is_less(hp0)
