@@ -458,7 +458,12 @@ func _ask_endless() -> void:
 		_ask = null
 		sim.go_endless()
 		if not sim.choices.is_empty():
-			levelup.show_choices(sim), 420)
+			if sim.is_rule_offer():
+				levelup.show_choices(sim)
+			elif Hud.auto_pick:
+				_auto_pick_pending()
+			elif not sim.hold_levelups:
+				levelup.show_choices(sim), 420)
 	go.theme_type_variation = &"AccentButton"
 	_button(row, Art.ICON_HOME, "여기서 끝내기", func() -> void:
 		_ask.queue_free()
