@@ -59,7 +59,7 @@ func _init() -> void:
 		Sfx.play(&"click")
 		skipped.emit())
 	bottom.add_child(_skip)
-	_auto_all = _small("A  전부 자동 선택", func() -> void:
+	_auto_all = _small("V  전부 자동 선택", func() -> void:
 		Sfx.play(&"click")
 		auto_all_requested.emit())
 	bottom.add_child(_auto_all)
@@ -131,7 +131,7 @@ func show_choices(sim: Sim) -> void:
 	_skip.visible = sim.can_skip()
 	_skip.text = "X  건너뛰기 +%d 경험" % sim.skip_xp()
 	_auto_all.visible = not rule and sim.pending_levelups > 0
-	_auto_all.text = "A  전부 자동 선택 (%d)" % sim.pending_levelups if sim.pending_levelups > 1 else "A  자동 선택"
+	_auto_all.text = "V  전부 자동 선택 (%d)" % sim.pending_levelups if sim.pending_levelups > 1 else "V  자동 선택"
 	visible = true
 	if not _buttons.is_empty():
 		_buttons[0].grab_focus.call_deferred()
@@ -392,7 +392,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_reroll.pressed.emit()
 		return
-	if code == KEY_A and _auto_all.visible:
+	if code == KEY_V and _auto_all.visible:
 		get_viewport().set_input_as_handled()
 		_auto_all.pressed.emit()
 		return
