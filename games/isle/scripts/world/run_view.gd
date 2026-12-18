@@ -826,6 +826,20 @@ func _on_event(e: Dictionary) -> void:
 			_add_totem(e.at)
 			_ring(e.at, Sim.TOTEM_R, Style.SPIRIT)
 			_beam(e.at, Style.SPIRIT, 2.0, 0.8)
+			if e.get("shock", false):
+				world.shake(0.35)
+				vfx3d.dome(e.at, Sim.TOTEM_PLACE_R, Style.SPIRIT, 0.45, 0.85)
+		&"boss_phase2":
+			world.shake(0.75)
+			vfx3d.dome(e.at, 8.0, Style.EMBER, 0.7, 0.9)
+			_ring(e.at, 9.0, Style.EMBER)
+			fx.burst(Vector3(e.at.x, 1.5, e.at.y), Style.EMBER, 48, 0.4, 7.0, 1.0)
+		&"crisis_start":
+			world.shake(0.45)
+			_ring(sim.pos, 11.0, Style.EMBER)
+		&"crisis_clear":
+			_ring(sim.pos, 8.0, Color("#F2C94C"))
+			fx.burst(Vector3(sim.pos.x, 1.2, sim.pos.y), Color("#F2C94C"), 24, 0.3, 5.0, 0.8)
 		&"blight":
 			_blight_dirty = true
 			var c: Vector2 = sim.island.region_center[e.region]

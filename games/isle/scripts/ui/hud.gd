@@ -70,6 +70,8 @@ var _hold_btn: Button
 var _chest_btn: Button
 var _bank_btn: Button
 var _bank_seen := -1
+var _totem_btn: Button
+var _totem_seen := -1
 var _toast: Label
 var _boss: VBoxContainer
 var _boss_bar: ProgressBar
@@ -323,6 +325,14 @@ func _build_corner() -> void:
 	_bank_btn.pressed.connect(func() -> void:
 		Sfx.play(&"click")
 		open_held_pressed.emit())
+	_totem_btn = _small_button("", Vector2(-MARGIN.x - MAP, MARGIN.y + MAP + 74), "Q키 또는 우클릭: 보유 중인 토템을 지금 자리에 설치합니다")
+	_totem_btn.custom_minimum_size = Vector2(MAP, 50)
+	_totem_btn.add_theme_stylebox_override(&"normal", Style.box(Color("#12363B", 0.92), 14, Style.SPIRIT, 3))
+	_totem_btn.add_theme_stylebox_override(&"hover", Style.box(Color("#1A4E55", 0.95), 14, Style.IVORY, 3))
+	_totem_btn.add_theme_color_override(&"font_color", Style.SPIRIT)
+	_totem_btn.visible = false
+	_totem_btn.pressed.connect(func() -> void:
+		sim.place_totem())
 	_style_toggles()
 
 
@@ -643,6 +653,11 @@ func _process(_delta: float) -> void:
 		_bank_btn.visible = banked > 0
 		if banked > 0:
 			_bank_btn.text = "레벨업 ×%d (U)" % banked
+	if sim.totem_charges != _totem_seen:
+		_totem_seen = sim.totem_charges
+		_totem_btn.visible = sim.totem_charges > 0
+		if sim.totem_charges > 0:
+			_totem_btn.text = "토템 설치 ×%d (Q)" % sim.totem_charges
 	var left := maxf(0.0, sim.run_seconds - sim.t)
 	if sim.endless:
 		left = sim.t - sim.endless_from
@@ -681,8 +696,8 @@ func _process(_delta: float) -> void:
 			var border := Style.EMBER if i == 0 else (Color("#F2C94C") if i == 1 else Color(1, 1, 1, 0.5))
 			_cards[i].add_theme_stylebox_override(&"panel", Style.box(Color(Island.LAND_COLORS[land].darkened(0.35), 0.9), 12, border, 3))
 	var until := maxf(0.0, sim.next_cycle - sim.t)
-	_cycle.max_value = Sim.CYCLE
-	_cycle.value = Sim.CYCLE - until
+	_cycle.max_value = sim.cycle_span
+	_cycle.value = sim.cycle_span - until
 	_cycle_text.text = "%d초" % ceili(until)
 	for i in 3:
 		var on := sim.fear_stage > i

@@ -218,7 +218,7 @@ func _on_event(e: Dictionary) -> void:
 		&"ravage":
 			hud.toast("약탈: %s" % Island.LAND_NAMES[e.land], Style.EMBER)
 		&"blight":
-			Sfx.play(&"place", 0.7, 0.6)
+			Sfx.play(&"blight", 0.75, 0.95)
 			overlay.pulse(sim.island.region_center[e.region], IslandView.BLIGHT_COLOR)
 			if e.get("from", -1) >= 0:
 				if _tips.has(&"blight_spread"):
@@ -230,8 +230,24 @@ func _on_event(e: Dictionary) -> void:
 		&"innate":
 			hud.toast("내재 권능 %d단계: %s" % [e.tier, sim.spirit.innate[e.tier - 1].text], Style.SPIRIT)
 			hud.refresh_powers()
+			Sfx.play(&"innate", 0.9, 1.0)
+		&"totem_charge":
+			hud.toast("토템 보유 ×%d · Q키나 우클릭으로 원하는 자리에 설치하세요" % e.count, Style.SPIRIT)
+			Sfx.play(&"chime", 0.8, 1.3)
 		&"totem":
+			Sfx.play(&"totem", 0.9, 1.0)
 			_tip(&"totem", "토템 둘레에선 적이 더 다치고 천막을 세우지 못합니다", Style.SPIRIT)
+		&"boss_phase2":
+			hud.toast("보스 2페이즈 · %s" % e.text, Style.EMBER)
+			Sfx.play(&"boss_p2", 1.0, 1.0)
+			_vignette.modulate.a = 1.0
+			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 1.2)
+		&"crisis_start":
+			hud.toast("위기 웨이브: %s (%d초 버티면 보상)" % [e.name, int(e.dur)], Style.EMBER)
+			Sfx.play(&"crisis", 0.9, 1.0)
+		&"crisis_clear":
+			hud.toast("위기 돌파: %s · 공포 +%s + 대량 빛 구슬" % [e.name, String.num(e.fear, 1)], Color("#F2C94C"))
+			Sfx.play(&"chime", 1.0, 1.4)
 		&"end":
 			if sim.result in [&"fear", &"survive"] and not sim.endless:
 				_ask_endless()
@@ -240,7 +256,7 @@ func _on_event(e: Dictionary) -> void:
 		&"endless":
 			hud.toast("끝없는 밤: 시간이 갈수록 침략자가 세지고, 3분마다 보스가 옵니다", Style.GOLD)
 		&"dash":
-			Sfx.play(&"click", 0.7, 1.7)
+			Sfx.play(&"dash", 0.7, 1.0)
 		&"hurt":
 			_vignette.modulate.a = 1.0
 			_vignette.create_tween().tween_property(_vignette, "modulate:a", 0.0, 0.35)
@@ -283,7 +299,7 @@ func _on_event(e: Dictionary) -> void:
 			Sfx.play(&"chime", 1.0, 0.7)
 		&"raze":
 			overlay.number(Vector3(e.at.x, 2.5, e.at.y), "+공포 %s" % String.num(Sim.STAGE_FEAR[e.stage], 1), Color("#B9B4E6"), 52)
-			Sfx.play(&"place", 0.8, 1.0 + e.stage * 0.15)
+			Sfx.play(&"raze", 0.85, 0.95 + e.stage * 0.1)
 		&"fear_card":
 			hud.toast("공포 카드 %s · %s" % [e.name, e.text], Color("#B9B4E6"))
 			Sfx.play(&"chime", 0.8, 0.9)
@@ -534,6 +550,12 @@ func _show_end() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	var pad := event as InputEventJoypadButton
+	var mb := event as InputEventMouseButton
+	if not _pause and not levelup.visible and not stats_panel.visible:
+		if (key and key.pressed and not key.echo and Game.key_of(key) == KEY_Q) or (mb and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT):
+			if sim.place_totem():
+				get_viewport().set_input_as_handled()
+				return
 	if key and key.pressed and not key.echo and Game.key_of(key) == KEY_I:
 		get_viewport().set_input_as_handled()
 		_toggle_stats()
@@ -711,7 +733,8 @@ func _recipe_rows() -> Array[Control]:
 			_recipe_part(h, rc.a, "%d/%d" % [sim.power_level(rc.a), Powers.MAX_LEVEL])
 			_label(h, "+", 26, Color(Style.IVORY, 0.7))
 			var b_lv := sim.power_level(rc.b)
-			_recipe_part(h, rc.b, ("%d/%d" % [b_lv, Powers.MAX_LEVEL]) if rc.both_max else ("있음" if b_lv > 0 else "없음"))
+			var req_b := int(rc.get("sub_lv", Powers.MAX_LEVEL)) if not rc.both_max else Powers.MAX_LEVEL
+			_recipe_part(h, rc.b, "%d/%d" % [b_lv, req_b])
 			_label(h, "→", 26, Color(Style.IVORY, 0.7))
 			_recipe_part(h, rc.to, Powers.DEFS[rc.to].name)
 			out.append(h)

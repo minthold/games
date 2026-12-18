@@ -180,7 +180,7 @@ func _card(sim: Sim, c: Dictionary, i: int) -> Button:
 			els = d.el
 		&"totem":
 			name = "존재 토템"
-			desc = "지금 자리에 세웁니다"
+			desc = "토템 보유 +1 (Q키·우클릭으로 원하는 자리에 설치 · 충격파)"
 			rows = [[&"dmg", "+25%", "토템 둘레 적 피해 +25%"], [&"build", "막음", "토템 둘레에는 천막이 서지 못합니다"], [&"sacred", "2개", "한 땅에 토템 2개면 성지(빨리 회복)"]]
 			icon = &"totem"
 		&"element":
