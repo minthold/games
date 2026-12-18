@@ -1,39 +1,74 @@
 class_name StatsPanel
 extends Control
-## 실시간 능력치 & 스킬별 피해량(DPS) 통계 창 (I 키 / HUD '통계' 버튼 / 결과 화면)
+## 실시간 능력치 & 스킬별 피해량(DPS) 통계 (게임 중: 비차단 라이브 오버레이 / 결과·멈춤: 전체 모달)
 
 signal closed
 
+const LIVE_KEYS: Array[String] = [
+	"체력", "초당 회복", "피해 배수", "치명타 확률",
+	"재사용 가속", "권능 범위", "이동 속도", "피해 감소",
+	"정착지 추가 피해", "개수 / 관통 / 튕김",
+]
+const LIVE_SHORT := {
+	"체력": "체력",
+	"초당 회복": "회복",
+	"피해 배수": "피해",
+	"치명타 확률": "치명타",
+	"재사용 가속": "쿨감",
+	"권능 범위": "범위",
+	"이동 속도": "이속",
+	"피해 감소": "피해감소",
+	"정착지 추가 피해": "정착지",
+	"개수 / 관통 / 튕김": "개/관/튕",
+}
+
 var _sim: Sim
+var _overlay_mode := false
+var _live_acc := 0.0
+
+var _bg: ColorRect
+var _modal_margin: MarginContainer
 var _subtitle: Label
 var _stats_box: VBoxContainer
 var _dmg_box: VBoxContainer
 var _tags_box: FlowContainer
 
+var _live_panel: PanelContainer
+var _live_head_r: Label
+var _live_grid: GridContainer
+var _live_combat: Label
+var _live_dmg: VBoxContainer
+
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.03, 0.06, 0.07, 0.82)
-	bg.gui_input.connect(func(ev: InputEvent) -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_modal()
+	_build_live()
+
+
+func _build_modal() -> void:
+	_bg = ColorRect.new()
+	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bg.color = Color(0.03, 0.06, 0.07, 0.82)
+	_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_bg.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed:
 			hide_panel())
-	add_child(bg)
+	add_child(_bg)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override(&"margin_left", 96)
-	margin.add_theme_constant_override(&"margin_right", 96)
-	margin.add_theme_constant_override(&"margin_top", 56)
-	margin.add_theme_constant_override(&"margin_bottom", 56)
-	add_child(margin)
+	_modal_margin = MarginContainer.new()
+	_modal_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modal_margin.add_theme_constant_override(&"margin_left", 96)
+	_modal_margin.add_theme_constant_override(&"margin_right", 96)
+	_modal_margin.add_theme_constant_override(&"margin_top", 56)
+	_modal_margin.add_theme_constant_override(&"margin_bottom", 56)
+	add_child(_modal_margin)
 
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override(&"panel", Style.box(Color(Style.SEA, 0.96), 22, Color(Style.SPIRIT, 0.55), 2))
-	margin.add_child(frame)
+	_modal_margin.add_child(frame)
 
 	var inner := MarginContainer.new()
 	inner.add_theme_constant_override(&"margin_left", 32)
@@ -146,18 +181,199 @@ func _init() -> void:
 	right_margin.add_child(_dmg_box)
 
 
+func _build_live() -> void:
+	_live_panel = PanelContainer.new()
+	var sb := Style.glass(14)
+	sb.set_content_margin_all(12)
+	_live_panel.add_theme_stylebox_override(&"panel", sb)
+	_live_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_live_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_live_panel.position = Vector2(36, 312)
+	_live_panel.custom_minimum_size = Vector2(360, 0)
+	_live_panel.visible = false
+	add_child(_live_panel)
+
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override(&"separation", 8)
+	_live_panel.add_child(col)
+
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(head)
+	var title := Label.new()
+	title.text = "실시간 스탯 · 통계 (I)"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_theme_font_override(&"font", Style.bold())
+	title.add_theme_font_size_override(&"font_size", 18)
+	title.add_theme_color_override(&"font_color", Style.SPIRIT)
+	head.add_child(title)
+	_live_head_r = Label.new()
+	_live_head_r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_live_head_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_live_head_r.add_theme_font_override(&"font", Style.bold())
+	_live_head_r.add_theme_font_size_override(&"font_size", 16)
+	_live_head_r.add_theme_color_override(&"font_color", Color("#F2C94C"))
+	head.add_child(_live_head_r)
+
+	_live_grid = GridContainer.new()
+	_live_grid.columns = 2
+	_live_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_live_grid.add_theme_constant_override(&"h_separation", 14)
+	_live_grid.add_theme_constant_override(&"v_separation", 3)
+	col.add_child(_live_grid)
+
+	_live_combat = Label.new()
+	_live_combat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_live_combat.add_theme_font_size_override(&"font_size", 15)
+	_live_combat.add_theme_color_override(&"font_color", Color(Style.IVORY, 0.78))
+	col.add_child(_live_combat)
+
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0, 1)
+	sep.color = Color(Style.IVORY, 0.18)
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(sep)
+
+	_live_dmg = VBoxContainer.new()
+	_live_dmg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_live_dmg.add_theme_constant_override(&"separation", 5)
+	col.add_child(_live_dmg)
+
+
+func is_overlay() -> bool:
+	return visible and _overlay_mode
+
+
+func is_modal() -> bool:
+	return visible and not _overlay_mode
+
+
 func open(sim: Sim) -> void:
 	_sim = sim
+	_overlay_mode = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_bg.visible = true
+	_modal_margin.visible = true
+	_live_panel.visible = false
 	refresh()
 	visible = true
 
 
-func hide_panel() -> void:
+func open_overlay(sim: Sim) -> void:
+	_sim = sim
+	_overlay_mode = true
+	_live_acc = 0.0
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bg.visible = false
+	_modal_margin.visible = false
+	_live_panel.visible = true
+	refresh_live()
+	visible = true
+
+
+func hide_panel(silent := false) -> void:
 	if not visible:
 		return
 	visible = false
-	Sfx.play(&"click")
+	_overlay_mode = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not silent:
+		Sfx.play(&"click")
 	closed.emit()
+
+
+func _process(delta: float) -> void:
+	if not visible or not _overlay_mode or _sim == null:
+		return
+	_live_acc += delta
+	if _live_acc >= 0.25:
+		_live_acc = 0.0
+		refresh_live()
+
+
+func refresh_live() -> void:
+	if _sim == null:
+		return
+	var avg_dps := _sim.total_dmg / maxf(_sim.t, 1.0)
+	_live_head_r.text = "총 %s · %.0f/s" % [_fmt_num(_sim.total_dmg), avg_dps]
+
+	for c in _live_grid.get_children():
+		c.queue_free()
+	var by_label := {}
+	for r in _sim.stat_rows():
+		by_label[r.label] = r.value
+	for key in LIVE_KEYS:
+		if not by_label.has(key):
+			continue
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var k := Label.new()
+		k.text = LIVE_SHORT.get(key, key)
+		k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		k.add_theme_font_size_override(&"font_size", 15)
+		k.add_theme_color_override(&"font_color", Color(Style.IVORY, 0.7))
+		var v := Label.new()
+		v.text = str(by_label[key])
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_theme_font_override(&"font", Style.bold())
+		v.add_theme_font_size_override(&"font_size", 15)
+		v.add_theme_color_override(&"font_color", Style.IVORY)
+		row.add_child(k)
+		row.add_child(v)
+		_live_grid.add_child(row)
+
+	_live_combat.text = "처치 %d (엘 %d/보 %d) · 정착지 %d · 치명 %d" % [_sim.kills, _sim.elite_kills, _sim.boss_kills, _sim.razed, _sim.crit_hits]
+
+	for c in _live_dmg.get_children():
+		c.queue_free()
+	var rows := _sim.damage_rows()
+	if rows.is_empty():
+		var none := Label.new()
+		none.text = "스킬 피해 집계 대기 중..."
+		none.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		none.add_theme_font_size_override(&"font_size", 14)
+		none.add_theme_color_override(&"font_color", Color(Style.IVORY, 0.5))
+		_live_dmg.add_child(none)
+		return
+	var top_dmg: float = maxf(rows[0].dmg, 1.0)
+	var limit := mini(rows.size(), 6)
+	for i in limit:
+		var row: Dictionary = rows[i]
+		var item := VBoxContainer.new()
+		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		item.add_theme_constant_override(&"separation", 2)
+		var top := HBoxContainer.new()
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name_l := Label.new()
+		name_l.text = row.name
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_l.add_theme_font_size_override(&"font_size", 15)
+		name_l.add_theme_color_override(&"font_color", Style.IVORY)
+		var num_l := Label.new()
+		num_l.text = "%s (%.0f/s · %.0f%%)" % [_fmt_num(row.dmg), row.dps, row.pct]
+		num_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		num_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		num_l.add_theme_font_size_override(&"font_size", 14)
+		num_l.add_theme_color_override(&"font_color", Color(row.color).lightened(0.25))
+		top.add_child(name_l)
+		top.add_child(num_l)
+		item.add_child(top)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 7)
+		bar.show_percentage = false
+		bar.max_value = top_dmg
+		bar.value = row.dmg
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_theme_stylebox_override(&"background", Style.box(Color(0.08, 0.13, 0.16, 0.85), 4))
+		bar.add_theme_stylebox_override(&"fill", Style.box(Color(row.color, 0.92), 4))
+		item.add_child(bar)
+		_live_dmg.add_child(item)
 
 
 func refresh() -> void:
@@ -290,7 +506,7 @@ func _fmt_num(v: float) -> String:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not visible:
+	if not is_modal():
 		return
 	var key := event as InputEventKey
 	if not key or not key.pressed or key.echo:

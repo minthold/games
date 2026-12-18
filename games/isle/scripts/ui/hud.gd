@@ -17,6 +17,7 @@ static var speed_i := 0
 static var auto_pick := false
 static var hold_levelups := false
 static var auto_chest := true
+static var stats_overlay := false
 const CHIP_W := 150
 const MARGIN := Vector2(36, 32)
 const FEAR_COLOR := Color("#B9B4E6")
@@ -68,6 +69,7 @@ var _speed_btn: Button
 var _auto_btn: Button
 var _hold_btn: Button
 var _chest_btn: Button
+var _stats_btn: Button
 var _bank_btn: Button
 var _bank_seen := -1
 var _totem_btn: Button
@@ -312,8 +314,8 @@ func _build_corner() -> void:
 	_hold_btn.pressed.connect(toggle_hold_levelups)
 	_chest_btn = _small_button("상자", Vector2(x, MARGIN.y + 310), "C: 엘리트 보물상자 자동 획득 켜기/끄기")
 	_chest_btn.pressed.connect(toggle_auto_chest)
-	var stats_btn := _small_button("통계", Vector2(x, MARGIN.y + 372), "I: 능력치 & 스킬별 피해량 통계 보기")
-	stats_btn.pressed.connect(func() -> void:
+	_stats_btn = _small_button("통계", Vector2(x, MARGIN.y + 372), "I: 실시간 스탯·피해량 오버레이 켜기/끄기 (게임 멈춤 없음)")
+	_stats_btn.pressed.connect(func() -> void:
 		Sfx.play(&"click")
 		stats_pressed.emit())
 	_bank_btn = _small_button("", Vector2(-MARGIN.x - MAP, MARGIN.y + MAP + 12), "U: 모아둔 레벨업을 지금 한꺼번에 선택합니다")
@@ -428,6 +430,13 @@ func _style_toggles() -> void:
 	_style_toggle(_auto_btn, auto_pick, Style.SPIRIT)
 	_style_toggle(_hold_btn, hold_levelups, Color("#F2C94C"))
 	_style_toggle(_chest_btn, auto_chest, Color("#7FD38A"))
+	if _stats_btn:
+		_style_toggle(_stats_btn, stats_overlay, Style.SPIRIT)
+
+
+func sync_stats_toggle() -> void:
+	if _stats_btn:
+		_style_toggle(_stats_btn, stats_overlay, Style.SPIRIT)
 
 
 func toggle_auto_pick() -> void:

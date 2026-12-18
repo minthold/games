@@ -1334,3 +1334,37 @@ func test_tier3_star_mechanics() -> void:
 	dream._dread_acc = Sim.DREAM_PULSE_EVERY
 	dream._run_style()
 	assert_float(dream.enemies.hp[e]).is_less(hp0)
+
+
+func test_end_summary_tracks_fatal_hurt_and_blight_cause() -> void:
+	var sim := Sim.new(33, &"bolt")
+	sim.hp = 10.0
+	sim.hazards.append({at = sim.pos, r = 3.0, left = Sim.TICK * 0.5, full = 1.0, kind = &"bomb", dmg = 30.0})
+	sim._tick_hazards()
+	sim._check_end()
+	assert_str(String(sim.result)).is_equal("death")
+	var d := sim.end_summary()
+	assert_str(d.badge).contains("정령 체력 소진")
+	assert_str(d.reason).contains("폭탄병 자폭")
+
+	var bsim := Sim.new(34, &"river")
+	bsim.island_hp = 1
+	bsim._add_blight(0, 0)
+	bsim._check_end()
+	assert_str(String(bsim.result)).is_equal("blight")
+	var bd := bsim.end_summary()
+	assert_str(bd.badge).contains("섬 오염 붕괴")
+	assert_str(bd.reason).contains(Island.LAND_NAMES[bsim.island.region_land[0]])
+
+	var esim := Sim.new(35, &"earth")
+	esim.fear_stage = 3
+	esim._check_end()
+	assert_str(esim.end_summary().badge).contains("공포 3단계")
+	esim.go_endless()
+	esim.hp = 5.0
+	esim.hazards.append({at = esim.pos, r = 3.0, left = Sim.TICK * 0.5, full = 1.0, kind = &"charge", dmg = 25.0})
+	esim._tick_hazards()
+	esim._check_end()
+	var ed := esim.end_summary()
+	assert_str(ed.title).is_equal("끝없는 밤")
+	assert_str(ed.reason).contains("보스 돌진")
