@@ -632,7 +632,7 @@ func _process(_delta: float) -> void:
 	_xp.max_value = sim.xp_next
 	_xp.value = sim.xp
 	_level.text = "Lv %d" % sim.level
-	var banked := sim.pending_levelups if (sim.hold_levelups and not sim.is_rule_offer()) else 0
+	var banked := sim.pending_levelups if (sim.result == &"" and sim.hold_levelups and not sim.is_rule_offer()) else 0
 	if banked != _bank_seen:
 		_bank_seen = banked
 		_bank_btn.visible = banked > 0

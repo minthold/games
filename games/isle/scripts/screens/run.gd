@@ -322,7 +322,7 @@ func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
 
 
 func _open_levelup() -> void:
-	if sim.pending_levelups <= 0 or levelup.visible:
+	if sim.result != &"" or sim.pending_levelups <= 0 or levelup.visible:
 		return
 	if sim.choices.is_empty():
 		sim._roll_choices()
@@ -331,6 +331,8 @@ func _open_levelup() -> void:
 
 
 func _auto_pick_pending() -> void:
+	if sim.result != &"":
+		return
 	var picked: Array[String] = []
 	var guard := 64
 	while sim.pending_levelups > 0 and not sim.is_rule_offer() and guard > 0:

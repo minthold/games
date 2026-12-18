@@ -2263,7 +2263,7 @@ func choice_name(c: Dictionary) -> String:
 
 ## 대기 중인 선택지 1개를 자동으로 고른다(섬 규칙은 제외). 고른 카드 이름을 돌려준다.
 func auto_choose_one() -> String:
-	if pending_levelups <= 0 or choices.is_empty() or is_rule_offer():
+	if result != &"" or pending_levelups <= 0 or choices.is_empty() or is_rule_offer():
 		return ""
 	var idx := best_choice()
 	if idx < 0:
