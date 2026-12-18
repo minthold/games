@@ -40,7 +40,7 @@ func _show(_screen: StringName, scene: PackedScene) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key and key.pressed and not key.echo and key.keycode == KEY_F3:
+	if key and key.pressed and not key.echo and Game.key_of(key) == KEY_F3:
 		if not _stats:
 			_stats = Label.new()
 			_stats.position = Vector2(24, 1000)

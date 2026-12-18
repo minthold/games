@@ -368,21 +368,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not visible or not key or not key.pressed or key.echo:
 		return
-	if key.keycode == KEY_H:
+	var code := Game.key_of(key)
+	if code == KEY_H:
 		get_viewport().set_input_as_handled()
 		_set_peek(_col.visible)
 		return
 	if not _col.visible:
 		return
-	if key.keycode == KEY_X and _skip.visible:
+	if code == KEY_X and _skip.visible:
 		get_viewport().set_input_as_handled()
 		_skip.pressed.emit()
 		return
-	if key.keycode == KEY_R and _reroll.visible:
+	if code == KEY_R and _reroll.visible:
 		get_viewport().set_input_as_handled()
 		_reroll.pressed.emit()
 		return
-	var i := [KEY_1, KEY_2, KEY_3].find(key.keycode)
+	var i := [KEY_1, KEY_2, KEY_3].find(code)
 	if i >= 0 and i < _buttons.size():
 		get_viewport().set_input_as_handled()
 		_buttons[i].pressed.emit()

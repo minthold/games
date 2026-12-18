@@ -258,6 +258,10 @@ var proj_bounce := PackedInt32Array()
 var proj_last := PackedInt32Array()
 ## 그림용: 원소 번호, 합성 권능이면 Powers.LOOK_EVO를 더한다
 var proj_look := PackedInt32Array()
+## 투사체 비행 궤도(0=직선, 1=나선 회오리, 2=부메랑, 3=유도 추적) 및 명중 밀치기·소폭발 반경
+var proj_flight := PackedInt32Array()
+var proj_push := PackedFloat32Array()
+var proj_pop := PackedFloat32Array()
 
 ## 장판: {pos, r, dps, life}
 var zones: Array[Dictionary] = []
@@ -1227,7 +1231,7 @@ func _run_powers() -> void:
 			&"strike":
 				_strike(id, dmg, r, n, d.range * reach_mult)
 			&"bolt":
-				_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id), bounces())
+				_bolts(dmg, n, d.pierce + mod(&"pierce") + relic_pierce, d.speed, d.get("aimed", false), d.get("spread", -1.0), Powers.look(id), bounces(), d.get("flight", &""), d.get("push", 0.0), d.get("pop", 0.0))
 			&"zone":
 				var taken := PackedInt32Array()
 				for z in n:
@@ -1338,7 +1342,7 @@ func _strike_bounce(from: Vector2, dmg: float, jumps: int, hit: PackedInt32Array
 		events.append({type = &"chain", points = points, id = id})
 
 
-func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0, look := 0, bounce := 0) -> void:
+func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread := -1.0, look := 0, bounce := 0, flight_name: StringName = &"", push := 0.0, pop := 0.0) -> void:
 	var base := facing
 	if aimed:
 		var near := _settlement_near(pos, 10.0)
@@ -1348,17 +1352,22 @@ func _bolts(dmg: float, n: int, pierce: int, speed: float, aimed: bool, spread :
 			base = (to - pos).normalized()
 		elif e >= 0:
 			base = (enemies.pos[e] - pos).normalized()
+	var flight := 1 if flight_name == &"spiral" else (2 if flight_name == &"boomerang" else (3 if flight_name == &"homing" else 0))
+	var life := 1.45 if flight in [1, 2] else 1.1
 	for i in n:
 		var a := (i - (n - 1) * 0.5) * (spread if spread >= 0.0 else (0.18 if aimed else TAU / maxf(n, 1)))
 		var dir := base.rotated(a)
 		proj_pos.append(pos)
 		proj_vel.append(dir * speed)
 		proj_dmg.append(dmg)
-		proj_life.append(1.1)
+		proj_life.append(life)
 		proj_pierce.append(pierce)
 		proj_bounce.append(bounce)
 		proj_last.append(-1)
 		proj_look.append(look)
+		proj_flight.append(flight)
+		proj_push.append(push)
+		proj_pop.append(pop)
 
 
 ## 회전 권능 구슬 자리. 시각화도 같은 값을 쓴다.
@@ -1632,12 +1641,39 @@ func _move_projectiles() -> void:
 	var i := 0
 	while i < proj_pos.size():
 		proj_life[i] -= TICK
+		var fl := proj_flight[i] if i < proj_flight.size() else 0
+		if fl == 1:
+			# 나선 회오리 (잎보라·폭풍우): 바깥으로 회전하며 넓게 휘몰아친다
+			proj_vel[i] = proj_vel[i].rotated(TICK * 3.1)
+		elif fl == 2:
+			# 부메랑 (달 조각·창 던지기): 날아갔다 정령 쪽으로 되돌아오며 다시 벤다
+			var spd := maxf(proj_vel[i].length(), 14.0)
+			if proj_life[i] < 0.85:
+				var back := (pos - proj_pos[i]).normalized()
+				proj_vel[i] = proj_vel[i].lerp(back * spd * 1.15, TICK * 5.2)
+				if proj_life[i] < 0.65 and proj_pos[i].distance_squared_to(pos) < 1.2:
+					proj_life[i] = 0.0
+		elif fl == 3:
+			# 유도 추적 (물살 탄·그림자 칼날·꿈 화살): 가까운 적 쪽으로 궤도가 휜다
+			var target := enemies.nearest(proj_pos[i], 9.0, PackedInt32Array([proj_last[i]]) if proj_last[i] >= 0 else PackedInt32Array())
+			if target >= 0:
+				var want := (enemies.pos[target] - proj_pos[i]).normalized() * proj_vel[i].length()
+				proj_vel[i] = proj_vel[i].lerp(want, TICK * 5.5)
 		var p := proj_pos[i] + proj_vel[i] * TICK
 		proj_pos[i] = p
 		var e := enemies.nearest(p, 0.9)
 		if e >= 0 and e != proj_last[i]:
 			enemies.damage(e, _power_dmg(proj_dmg[i], p))
 			proj_last[i] = e
+			var push_v := proj_push[i] if i < proj_push.size() else 0.0
+			if push_v > 0.0 and proj_vel[i].length_squared() > 0.01:
+				var np := enemies.pos[e] + proj_vel[i].normalized() * push_v * 0.22
+				if island.is_land(np):
+					enemies.pos[e] = np
+			var pop_r := proj_pop[i] if i < proj_pop.size() else 0.0
+			if pop_r > 0.0:
+				_hit_area(p, pop_r, proj_dmg[i] * 0.45)
+				events.append({type = &"burst", at = p, r = pop_r, color = Powers.EL_COLORS[proj_look[i] % Powers.LOOK_EVO]})
 			var to := enemies.nearest(p, Powers.BOLT_BOUNCE_R, PackedInt32Array([e])) if proj_bounce[i] > 0 else -1
 			if to >= 0:
 				proj_bounce[i] -= 1
@@ -1660,6 +1696,9 @@ func _move_projectiles() -> void:
 			proj_bounce[i] = proj_bounce[last]
 			proj_last[i] = proj_last[last]
 			proj_look[i] = proj_look[last]
+			proj_flight[i] = proj_flight[last]
+			proj_push[i] = proj_push[last]
+			proj_pop[i] = proj_pop[last]
 			proj_pos.resize(last)
 			proj_vel.resize(last)
 			proj_dmg.resize(last)
@@ -1668,6 +1707,9 @@ func _move_projectiles() -> void:
 			proj_bounce.resize(last)
 			proj_last.resize(last)
 			proj_look.resize(last)
+			proj_flight.resize(last)
+			proj_push.resize(last)
+			proj_pop.resize(last)
 		else:
 			i += 1
 
