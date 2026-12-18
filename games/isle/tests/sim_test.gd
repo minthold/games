@@ -1140,7 +1140,7 @@ func test_hud_speeds_include_5x_and_10x() -> void:
 
 func test_damage_tracking_and_stat_rows() -> void:
 	var sim := Sim.new(21)
-	sim.enemies.spawn(sim.pos + Vector2(2.0, 0.0), EnemySim.SOLDIER)
+	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(2.0, 0.0))
 	sim._hit_area(sim.pos + Vector2(2.0, 0.0), 3.0, 25.0, &"bolt_chain")
 	assert_float(sim.total_dmg).is_greater(0.0)
 	var rows := sim.damage_rows()
@@ -1152,8 +1152,8 @@ func test_damage_tracking_and_stat_rows() -> void:
 
 func test_beam_and_nova_powers_fire_and_deal_damage() -> void:
 	var sim := Sim.new(22)
-	sim.enemies.spawn(sim.pos + Vector2(4.0, 0.0), EnemySim.SOLDIER)
-	sim.enemies.spawn(sim.pos + Vector2(8.0, 0.0), EnemySim.SOLDIER)
+	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(4.0, 0.0))
+	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(8.0, 0.0))
 	sim._beam(&"solar_beam", 30.0, 1.2, 1, 14.0)
 	assert_float(float(sim.dmg_by.get(&"solar_beam", 0.0))).is_greater(40.0)
 	var before_proj := sim.proj_pos.size()
@@ -1192,6 +1192,6 @@ func test_crit_mod_and_guaranteed_crit() -> void:
 	assert_float(sim.crit_chance).is_greater(c0)
 	assert_float(sim.crit_mult).is_greater(m0)
 	sim.crit_chance = 1.0
-	sim.enemies.spawn(sim.pos + Vector2(1.5, 0.0), EnemySim.SOLDIER)
+	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(1.5, 0.0))
 	sim._hit_area(sim.pos + Vector2(1.5, 0.0), 3.0, 10.0, &"bolt_chain")
 	assert_int(sim.crit_hits).is_greater_equal(1)
