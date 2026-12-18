@@ -1153,9 +1153,9 @@ func test_damage_tracking_and_stat_rows() -> void:
 
 func test_beam_and_nova_powers_fire_and_deal_damage() -> void:
 	var sim := Sim.new(22)
-	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(4.0, 0.0))
-	sim.enemies.spawn(EnemySim.Kind.SOLDIER, sim.pos + Vector2(8.0, 0.0))
-	sim._beam(&"solar_beam", 30.0, 1.2, 1, 14.0)
+	sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(4.0, 0.0))
+	sim.enemies.spawn(EnemySim.Kind.BRUTE, sim.pos + Vector2(8.0, 0.0))
+	sim._beam(&"solar_beam", 30.0, 1.2, 2, 14.0)
 	assert_float(float(sim.dmg_by.get(&"solar_beam", 0.0))).is_greater(40.0)
 	var before_proj := sim.proj_pos.size()
 	sim._add_power(&"thorn_nova")
