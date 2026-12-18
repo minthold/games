@@ -22,16 +22,16 @@ from common import (
 MODELS = "/Users/cjkim/projects/games/games/isle/assets/models"
 OUT = "/Users/cjkim/projects/games/games/isle/assets/art/portraits"
 
-# (id, animal_glb, crest_glb, primary, secondary, scale, crest_z_offset)
+# (id, spirit_glb, crest_glb_or_none, primary, secondary, scale, crest_z_offset)
 SPIRITS = [
-    ("bolt",    "animals/StellersSeaEagle.glb", "custom/spirit_bolt.glb",    "#5FD3E0", "#F2C94C", 0.92, -0.55),
-    ("river",   "animals/SeaOtter.glb",         "custom/spirit_river.glb",   "#3D7FE0", "#F2C94C", 0.92, -0.45),
-    ("earth",   "animals/SunBear.glb",          "custom/spirit_earth.glb",   "#D9A85B", "#7CC461", 0.94, -0.45),
-    ("shade",   "animals/BlackWolf.glb",        "custom/spirit_shade.glb",   "#9C86E8", "#E0563B", 0.90, -0.55),
-    ("green",   "animals/Boar.glb",             "custom/spirit_green.glb",   "#5DBB4A", "#F2C94C", 0.96, -0.35),
-    ("thunder", "animals/SacredIbis.glb",       "custom/spirit_thunder.glb", "#E8C547", "#E0563B", 0.92, -0.40),
-    ("ocean",   "animals/Axolotl.glb",          "custom/spirit_ocean.glb",   "#2BB3A3", "#9C86E8", 0.92, -0.55),
-    ("dream",   "animals/Owl.glb",              "custom/spirit_dream.glb",   "#E07BB8", "#B9B4E6", 0.94, -0.35),
+    ("bolt",    "spirits/char_bolt.glb",    None, "#5FD3E0", "#F2C94C", 1.32, 0.0),
+    ("river",   "spirits/char_river.glb",   None, "#3D7FE0", "#F2C94C", 1.32, 0.0),
+    ("earth",   "spirits/char_earth.glb",   None, "#D9A85B", "#7CC461", 1.28, 0.0),
+    ("shade",   "spirits/char_shade.glb",   None, "#9C86E8", "#E0563B", 1.32, 0.0),
+    ("green",   "spirits/char_green.glb",   None, "#5DBB4A", "#F2C94C", 1.32, 0.0),
+    ("thunder", "spirits/char_thunder.glb", None, "#E8C547", "#E0563B", 1.28, 0.0),
+    ("ocean",   "spirits/char_ocean.glb",   None, "#2BB3A3", "#9C86E8", 1.28, 0.0),
+    ("dream",   "spirits/char_dream.glb",   None, "#E07BB8", "#B9B4E6", 1.28, 0.0),
 ]
 
 
@@ -91,22 +91,14 @@ def import_spirit_bundle(
                 o.animation_data.action_slot = idle_act.slots[0]
         if o.parent is None:
             o.parent = parent
-        if o.type == "MESH":
-            for slot in o.material_slots:
-                if slot.material and slot.material.use_nodes:
-                    bsdf = slot.material.node_tree.nodes.get("Principled BSDF")
-                    if bsdf:
-                        bsdf.inputs["Roughness"].default_value = 0.62
-                        if "Sheen Weight" in bsdf.inputs:
-                            bsdf.inputs["Sheen Weight"].default_value = 0.35
-                            bsdf.inputs["Sheen Tint"].default_value = hex_to_linear(accent_hex)
 
-    before2 = set(bpy.context.scene.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, crest_rel))
-    for o in bpy.context.scene.objects:
-        if o not in before2 and o.parent is None:
-            o.parent = parent
-            o.location.z += crest_z_offset
+    if crest_rel:
+        before2 = set(bpy.context.scene.objects)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, crest_rel))
+        for o in bpy.context.scene.objects:
+            if o not in before2 and o.parent is None:
+                o.parent = parent
+                o.location.z += crest_z_offset
 
     bpy.context.scene.frame_set(1)
     bpy.context.view_layer.update()
@@ -221,18 +213,18 @@ def render_title_diorama() -> None:
             o.location = (0, 3.0, 6.5)
             o.scale = (2.3, 2.3, 2.3)
 
-    # Front arc (lower tier, z=0.18) & back arc (upper tier, z=1.60)
+    # Front arc & back arc floating cleanly above the grass tier
     placements = [
         # Front 4: bolt, river, earth, shade
-        (SPIRITS[0], (-5.2, -2.1, 0.18),  0.42, 0.84),
-        (SPIRITS[1], (-1.8, -2.9, 0.18),  0.15, 0.84),
-        (SPIRITS[2], ( 1.8, -2.9, 0.18), -0.15, 0.86),
-        (SPIRITS[3], ( 5.2, -2.1, 0.18), -0.42, 0.84),
+        (SPIRITS[0], (-5.5, -2.6, 0.35),  0.42, 1.15),
+        (SPIRITS[1], (-1.9, -2.3, 1.68),  0.15, 1.15),
+        (SPIRITS[2], ( 1.9, -2.3, 1.68), -0.15, 1.15),
+        (SPIRITS[3], ( 5.5, -2.6, 0.35), -0.42, 1.15),
         # Back 4: green, thunder, ocean, dream
-        (SPIRITS[4], (-4.5,  1.5, 1.60),  0.34, 0.80),
-        (SPIRITS[5], (-1.7,  2.1, 1.60),  0.12, 0.80),
-        (SPIRITS[6], ( 1.7,  2.1, 1.60), -0.12, 0.82),
-        (SPIRITS[7], ( 4.5,  1.5, 1.60), -0.34, 0.80),
+        (SPIRITS[4], (-4.6,  1.6, 1.72),  0.34, 1.12),
+        (SPIRITS[5], (-1.8,  2.3, 1.72),  0.12, 1.12),
+        (SPIRITS[6], ( 1.8,  2.3, 1.72), -0.12, 1.12),
+        (SPIRITS[7], ( 4.6,  1.6, 1.72), -0.34, 1.12),
     ]
     for sp, pos, rz, sc in placements:
         sid, anim_rel, crest_rel, col1, col2, _, cz = sp

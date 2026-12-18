@@ -194,3 +194,8 @@ static func _add_inputs() -> void:
 
 static func move_input() -> Vector2:
 	return Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+
+
+## 한글 IME 등 비영문 자판 상태에서도 단축키가 동작하도록 물리 키코드를 우선 사용한다.
+static func key_of(key: InputEventKey) -> Key:
+	return key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode

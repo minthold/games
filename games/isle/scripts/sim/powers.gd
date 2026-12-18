@@ -50,8 +50,8 @@ const DEFS := {
 	},
 	&"storm_herald": {
 		name = "폭풍 전령", spirit = &"bolt", shape = &"bolt", el = [El.AIR],
-		cd = 1.5, dmg = 12.0, r = 0.6, n = 2, n_lv = 1, pierce = 3, speed = 18.0,
-		desc = "적을 꿰뚫는 바람 화살 %d발을 쏩니다",
+		cd = 1.5, dmg = 12.0, r = 0.6, n = 2, n_lv = 1, pierce = 3, speed = 24.0, pop = 1.6,
+		desc = "초고속 바람 화살 %d발이 적을 꿰뚫으며 번개 파동을 일으킵니다",
 	},
 	&"sun_flare": {
 		name = "햇살 창", spirit = &"", shape = &"strike", el = [El.SUN, El.FIRE],
@@ -60,8 +60,8 @@ const DEFS := {
 	},
 	&"tide_shot": {
 		name = "물살 탄", spirit = &"", shape = &"bolt", el = [El.WATER],
-		cd = 0.75, dmg = 9.0, r = 0.5, n = 1, n_lv = 1, pierce = 1, speed = 15.0, aimed = true,
-		desc = "가장 가까운 적에게 물살 %d발을 쏩니다",
+		cd = 0.75, dmg = 9.0, r = 0.5, n = 1, n_lv = 1, pierce = 1, speed = 15.0, aimed = true, flight = &"homing",
+		desc = "적에게 휘어져 꽂히는 유도 물살 %d발을 쏩니다",
 	},
 	&"thorns": {
 		name = "가시덤불", spirit = &"", shape = &"zone", el = [El.PLANT, El.EARTH],
@@ -81,8 +81,8 @@ const DEFS := {
 	# ── 햇살 강 ──
 	&"river_surge": {
 		name = "갑작스러운 범람", spirit = &"river", shape = &"bolt", el = [El.SUN, El.WATER],
-		cd = 1.4, dmg = 13.0, r = 0.9, n = 3, n_lv = 1, pierce = 99, speed = 11.0, spread = 0.3, aimed = true,
-		desc = "가까운 적 쪽으로 물결 %d줄기가 적을 모두 꿰뚫고 휩쓸어 갑니다",
+		cd = 1.4, dmg = 13.0, r = 0.9, n = 3, n_lv = 1, pierce = 99, speed = 11.0, spread = 0.3, aimed = true, push = 4.5,
+		desc = "거센 물결 %d줄기가 적을 꿰뚫고 뒤로 밀어냅니다",
 	},
 	&"river_boon": {
 		name = "강의 축복", spirit = &"river", shape = &"heal", el = [El.SUN, El.WATER, El.PLANT],
@@ -123,8 +123,8 @@ const DEFS := {
 	# ── 일렁그림자 ──
 	&"shade_blade": {
 		name = "그림자 칼날", spirit = &"shade", shape = &"bolt", el = [El.MOON, El.FIRE],
-		cd = 0.9, dmg = 11.0, r = 0.5, n = 1, n_lv = 1, pierce = 2, speed = 20.0, aimed = true,
-		desc = "가장 가까운 적에게 그림자 칼날 %d개를 던집니다",
+		cd = 0.9, dmg = 11.0, r = 0.5, n = 1, n_lv = 1, pierce = 2, speed = 20.0, aimed = true, flight = &"homing",
+		desc = "적을 추적해 베는 초승달 그림자 칼날 %d개를 던집니다",
 	},
 	&"shade_hunt": {
 		name = "그늘 사냥", spirit = &"shade", shape = &"chain", el = [El.MOON, El.AIR],
@@ -179,8 +179,8 @@ const DEFS := {
 	},
 	&"spear_throw": {
 		name = "창 던지기", spirit = &"thunder", shape = &"bolt", el = [El.AIR],
-		cd = 1.4, dmg = 13.0, r = 0.6, n = 2, n_lv = 1, pierce = 2, speed = 18.0,
-		desc = "섬사람 창 %d자루를 던집니다",
+		cd = 1.4, dmg = 13.0, r = 0.6, n = 2, n_lv = 1, pierce = 4, speed = 18.0, flight = &"boomerang",
+		desc = "섬사람 창 %d자루가 날아갔다 부메랑처럼 되돌아옵니다",
 	},
 	&"hungry_grip": {
 		name = "굶주린 손", spirit = &"ocean", shape = &"orbit", el = [El.WATER, El.MOON],
@@ -199,8 +199,8 @@ const DEFS := {
 	},
 	&"sea_spray": {
 		name = "물보라", spirit = &"ocean", shape = &"bolt", el = [El.WATER],
-		cd = 1.3, dmg = 12.0, r = 0.7, n = 3, n_lv = 1, pierce = 1, speed = 16.0,
-		desc = "물보라 %d줄기를 흩뿌립니다",
+		cd = 1.3, dmg = 12.0, r = 0.7, n = 3, n_lv = 1, pierce = 1, speed = 16.0, pop = 2.0,
+		desc = "맞은 자리에서 물보라 %d줄기가 파도로 터집니다",
 	},
 	&"nightmare_whisper": {
 		name = "악몽 속삭임", spirit = &"dream", shape = &"pulse", el = [El.MOON, El.AIR],
@@ -209,8 +209,8 @@ const DEFS := {
 	},
 	&"dream_arrow": {
 		name = "꿈 화살", spirit = &"dream", shape = &"bolt", el = [El.MOON],
-		cd = 1.2, dmg = 14.0, r = 0.6, n = 2, n_lv = 1, pierce = 3, speed = 20.0, aimed = true,
-		desc = "꿈 화살 %d발을 쏩니다",
+		cd = 1.2, dmg = 14.0, r = 0.6, n = 2, n_lv = 1, pierce = 3, speed = 20.0, aimed = true, flight = &"homing",
+		desc = "적을 쫓아 꿰뚫는 유도 꿈 화살 %d발을 쏩니다",
 	},
 	&"restless_night": {
 		name = "뒤척이는 밤", spirit = &"dream", shape = &"chain", el = [El.MOON, El.AIR],
@@ -254,8 +254,8 @@ const DEFS := {
 	},
 	&"moon_shards": {
 		name = "달 조각", spirit = &"", shape = &"bolt", el = [El.MOON, El.AIR],
-		cd = 1.2, dmg = 10.0, r = 0.5, n = 3, n_lv = 1, pierce = 2, speed = 16.0,
-		desc = "달 조각 %d개가 사방으로 흩어집니다",
+		cd = 1.2, dmg = 10.0, r = 0.5, n = 3, n_lv = 1, pierce = 5, speed = 16.0, flight = &"boomerang",
+		desc = "달 조각 %d개가 사방으로 날아갔다 부메랑처럼 되돌아옵니다",
 	},
 	&"stone_rain": {
 		name = "돌비", spirit = &"", shape = &"strike", el = [El.EARTH],
@@ -284,18 +284,18 @@ const DEFS := {
 	},
 	&"leaf_storm": {
 		name = "잎보라", spirit = &"", shape = &"bolt", el = [El.PLANT, El.AIR],
-		cd = 1.8, dmg = 9.0, r = 0.5, n = 6, n_lv = 2, pierce = 1, speed = 14.0,
-		desc = "잎사귀 %d장이 사방으로 흩날립니다",
+		cd = 1.8, dmg = 9.0, r = 0.5, n = 6, n_lv = 2, pierce = 2, speed = 13.0, flight = &"spiral",
+		desc = "잎사귀 %d장이 나선 회오리를 그리며 사방으로 휘몰아칩니다",
 	},
 	&"sand_spear": {
 		name = "모래 창", spirit = &"", shape = &"bolt", el = [El.EARTH, El.SUN],
-		cd = 1.3, dmg = 22.0, r = 0.5, n = 1, n_lv = 1, pierce = 6, speed = 24.0, aimed = true,
-		desc = "가장 가까운 적에게 길게 꿰뚫는 모래 창 %d개를 던집니다",
+		cd = 1.3, dmg = 22.0, r = 0.5, n = 1, n_lv = 1, pierce = 6, speed = 26.0, aimed = true, pop = 1.8,
+		desc = "가장 가까운 적에게 바위 파편을 터뜨리며 꿰뚫는 모래 창 %d개를 던집니다",
 	},
 	&"stampede": {
 		name = "짐승 몰이", spirit = &"", shape = &"bolt", el = [El.ANIMAL, El.EARTH],
-		cd = 2.4, dmg = 20.0, r = 1.0, n = 3, n_lv = 1, pierce = 8, speed = 10.0, spread = 0.35, aimed = true,
-		desc = "짐승 %d마리가 부채꼴로 달려 나가 적을 짓밟습니다",
+		cd = 2.4, dmg = 20.0, r = 1.0, n = 3, n_lv = 1, pierce = 8, speed = 10.0, spread = 0.35, aimed = true, push = 5.5,
+		desc = "짐승 %d마리가 부채꼴로 달려 나가 적을 짓밟고 밀어냅니다",
 	},
 	&"spark_chain": {
 		name = "불똥 사슬", spirit = &"", shape = &"chain", el = [El.FIRE],
@@ -360,8 +360,8 @@ const DEFS := {
 	},
 	&"tempest": {
 		name = "폭풍우", spirit = &"", shape = &"bolt", el = [El.WATER, El.AIR, El.PLANT], evo = true, fused = true,
-		cd = 0.9, dmg = 20.0, r = 0.6, n = 12, n_lv = 2, pierce = 3, speed = 16.0,
-		desc = "우박과 잎사귀 %d개가 사방으로 몰아칩니다",
+		cd = 0.9, dmg = 20.0, r = 0.6, n = 12, n_lv = 2, pierce = 3, speed = 15.0, flight = &"spiral",
+		desc = "우박과 잎사귀 %d개가 거대한 나선 회오리로 몰아칩니다",
 	},
 	&"dawn": {
 		name = "새벽", spirit = &"", shape = &"heal", el = [El.SUN, El.SUN, El.PLANT], evo = true, fused = true,
@@ -385,8 +385,8 @@ const DEFS := {
 	},
 	&"wild_rush": {
 		name = "대이동", spirit = &"", shape = &"bolt", el = [El.ANIMAL, El.EARTH, El.SUN], evo = true, fused = true,
-		cd = 1.2, dmg = 46.0, r = 1.1, n = 5, n_lv = 1, pierce = 99, speed = 14.0, spread = 0.3, aimed = true,
-		desc = "짐승 %d마리가 섬을 가로질러 적을 모두 짓밟습니다",
+		cd = 1.2, dmg = 46.0, r = 1.1, n = 5, n_lv = 1, pierce = 99, speed = 14.0, spread = 0.3, aimed = true, push = 6.5,
+		desc = "짐승 %d마리가 섬을 가로질러 적을 짓밟고 밀어냅니다",
 	},
 	&"thorn_tide": {
 		name = "가시 물결", spirit = &"", shape = &"aura", el = [El.PLANT, El.WATER, El.MOON], evo = true, fused = true,

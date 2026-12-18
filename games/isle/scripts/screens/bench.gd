@@ -52,9 +52,10 @@ func _add(n: int) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key and key.pressed and not key.echo:
-		if key.keycode in [KEY_EQUAL, KEY_KP_ADD]:
+		var code := Game.key_of(key)
+		if code in [KEY_EQUAL, KEY_KP_ADD]:
 			_add(STEP)
-		elif key.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
+		elif code in [KEY_MINUS, KEY_KP_SUBTRACT]:
 			_add(-STEP)
 
 

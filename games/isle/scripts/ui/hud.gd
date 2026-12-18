@@ -389,10 +389,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key or not key.pressed or key.echo or not is_visible_in_tree():
 		return
-	if key.keycode == KEY_TAB or key.keycode == KEY_BACKSLASH:
+	var code := Game.key_of(key)
+	if code == KEY_TAB or code == KEY_BACKSLASH:
 		get_viewport().set_input_as_handled()
 		cycle_mode()
-	elif key.keycode == KEY_F:
+	elif code == KEY_F:
 		get_viewport().set_input_as_handled()
 		cycle_speed()
 

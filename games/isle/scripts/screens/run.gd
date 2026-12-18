@@ -452,7 +452,7 @@ func _show_end() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	var pad := event as InputEventJoypadButton
-	var esc := key and key.pressed and not key.echo and key.keycode == KEY_ESCAPE
+	var esc := key and key.pressed and not key.echo and Game.key_of(key) == KEY_ESCAPE
 	var start := pad and pad.pressed and pad.button_index == JOY_BUTTON_START
 	if esc or start:
 		get_viewport().set_input_as_handled()

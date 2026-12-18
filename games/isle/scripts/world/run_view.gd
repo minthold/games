@@ -185,16 +185,16 @@ func _glow(color: Color, energy := 2.0, alpha := 1.0) -> StandardMaterial3D:
 
 # ── 정령 ────────────────────────────────────────────────
 
-## 정령마다 동물 모델(Gobkit CC0) + Blender 원소 장식: 걷기·쉬기 애니메이션, 원소색 테두리 빛
+## 정령마다 오리지널 3D 정령 모델(Blender 제작, idle·walk 애니메이션 내장) + 원소색 테두리 빛
 const SPIRIT_LOOKS := {
-	&"bolt": {model = "animals/StellersSeaEagle.glb", crest = "custom/spirit_bolt.glb", scale = 0.62},
-	&"river": {model = "animals/SeaOtter.glb", crest = "custom/spirit_river.glb", scale = 0.62},
-	&"earth": {model = "animals/SunBear.glb", crest = "custom/spirit_earth.glb", scale = 0.7},
-	&"shade": {model = "animals/BlackWolf.glb", crest = "custom/spirit_shade.glb", scale = 0.62},
-	&"green": {model = "animals/Boar.glb", crest = "custom/spirit_green.glb", scale = 0.62},
-	&"thunder": {model = "animals/SacredIbis.glb", crest = "custom/spirit_thunder.glb", scale = 0.62},
-	&"ocean": {model = "animals/Axolotl.glb", crest = "custom/spirit_ocean.glb", scale = 0.7},
-	&"dream": {model = "animals/Owl.glb", crest = "custom/spirit_dream.glb", scale = 0.62},
+	&"bolt": {model = "spirits/char_bolt.glb", scale = 0.72},
+	&"river": {model = "spirits/char_river.glb", scale = 0.72},
+	&"earth": {model = "spirits/char_earth.glb", scale = 0.76},
+	&"shade": {model = "spirits/char_shade.glb", scale = 0.72},
+	&"green": {model = "spirits/char_green.glb", scale = 0.72},
+	&"thunder": {model = "spirits/char_thunder.glb", scale = 0.74},
+	&"ocean": {model = "spirits/char_ocean.glb", scale = 0.74},
+	&"dream": {model = "spirits/char_dream.glb", scale = 0.72},
 }
 
 

@@ -23,7 +23,7 @@ const BUTTON_H := 160
 const GAP := 32
 
 static var _bold: Font
-static var _regular: Font
+static var _regular: FontFile
 static var _title: FontFile
 
 
@@ -33,25 +33,27 @@ static func bold() -> Font:
 	return _bold
 
 
+## 본문·설명용(고운돋움). 없는 글자는 Pretendard로.
 static func regular() -> Font:
 	if _regular == null:
-		_regular = load("res://assets/fonts/Pretendard-Regular.otf")
+		_regular = load("res://assets/fonts/GowunDodum-Regular.ttf")
+		_regular.fallbacks = [load("res://assets/fonts/Pretendard-Regular.otf")]
 	return _regular
 
 
-## 제목·큰 숫자용(도현체). 없는 글자는 Pretendard로.
+## 제목·정령 이름·큰 숫자용(고운바탕 Bold — 정령섬 판타지 분위기). 없는 글자는 Pretendard로.
 static func title() -> Font:
 	if _title == null:
-		_title = load("res://assets/fonts/DoHyeon-Regular.ttf")
+		_title = load("res://assets/fonts/GowunBatang-Bold.ttf")
 		_title.fallbacks = [bold()]
 	return _title
 
 
-## 글자 크기에 맞는 글꼴: 제목은 도현체, 본문 크기는 굵게, 작은 설명은 보통
+## 글자 크기에 맞는 글꼴: 제목·소제목은 고운바탕, 본문 강조는 Pretendard Bold, 작은 설명은 고운돋움
 static func font_for(size: int) -> Font:
-	if size >= HEADLINE - 12:
+	if size >= HEADLINE - 18:
 		return title()
-	return bold() if size >= 30 else regular()
+	return bold() if size >= 32 else regular()
 
 
 ## 테두리 색을 준 판은 둥근 판(frame), 아니면 단색 판.
@@ -120,6 +122,9 @@ static func glass(radius := 24) -> StyleBox:
 
 static func make_theme() -> Theme:
 	var t := Theme.new()
+	t.default_font = regular()
+	t.set_font(&"font", &"Button", bold())
+	t.set_font(&"font", &"Label", regular())
 	t.set_stylebox(&"normal", &"Button", box(Color(SEA.darkened(0.2), 0.9), 20, Color(GOLD, 0.8), 3, 12))
 	t.set_stylebox(&"hover", &"Button", box(SEA.lightened(0.08), 20, GOLD, 6, 16))
 	t.set_stylebox(&"pressed", &"Button", box(SEA.darkened(0.3), 20, SPIRIT, 3, 4))
