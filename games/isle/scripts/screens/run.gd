@@ -34,6 +34,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var cap := 600 if OS.has_feature("web") else 1500
 	sim = Sim.new(Game.next_seed(), Game.spirit, cap, Game.practice, Game.meta_levels(), Game.locked())
+	sim.hold_levelups = Hud.hold_levelups
+	sim.auto_chest = Hud.auto_chest
 	if not OS.get_cmdline_user_args().has("norule"):
 		sim.offer_rules()
 	view = RunView.new(sim)
@@ -45,6 +47,16 @@ func _ready() -> void:
 	add_child(_vignette)
 	hud = Hud.new(sim)
 	hud.pause_pressed.connect(_toggle_pause)
+	hud.auto_pick_changed.connect(func(on: bool) -> void:
+		if on and sim.pending_levelups > 0 and not sim.is_rule_offer():
+			_auto_pick_pending())
+	hud.hold_levelups_changed.connect(func(on: bool) -> void:
+		sim.hold_levelups = on
+		if not on and sim.pending_levelups > 0 and not levelup.visible:
+			_open_levelup())
+	hud.auto_chest_changed.connect(func(on: bool) -> void:
+		sim.auto_chest = on)
+	hud.open_held_pressed.connect(_open_levelup)
 	add_child(hud)
 	_stick = _make_stick()
 	add_child(_stick)
@@ -60,6 +72,7 @@ func _ready() -> void:
 	levelup.banished.connect(func(i: int) -> void:
 		if sim.banish(i):
 			levelup.show_choices(sim))
+	levelup.auto_all_requested.connect(_auto_pick_pending)
 	if Game.needs_coach() and not Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("warp=")):
 		var coach := Coach.new(sim)
 		coach.finished.connect(Game.set_coached)
@@ -144,20 +157,26 @@ func _warp() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(view) or not view.is_inside_tree() or _pause:
 		return
-	_acc += minf(delta, 0.1) * hud.speed()
-	var move := Game.move_input() + _drag_vector()
-	if Input.is_action_just_pressed(&"dash"):
-		sim.dash()
-	while _acc >= Sim.TICK:
-		_acc -= Sim.TICK
-		if _god:
-			sim.hp = sim.max_hp
-		sim.step(move)
-		if sim.paused():
-			_acc = 0.0
-			break
+	var choosing := levelup.visible
+	if not choosing:
+		_acc += minf(delta, 0.1) * hud.speed()
+		var move := Game.move_input() + _drag_vector()
+		if Input.is_action_just_pressed(&"dash"):
+			sim.dash()
+		var steps := 0
+		while _acc >= Sim.TICK and steps < 32:
+			_acc -= Sim.TICK
+			steps += 1
+			if _god:
+				sim.hp = sim.max_hp
+			sim.step(move)
+			if Hud.auto_pick and sim.pending_levelups > 0 and not sim.is_rule_offer():
+				_auto_pick_pending()
+			if sim.paused():
+				_acc = 0.0
+				break
 	var events := sim.events.duplicate()
-	view.draw(clampf(_acc / Sim.TICK, 0.0, 1.0), delta * hud.speed())
+	view.draw(clampf(_acc / Sim.TICK, 0.0, 1.0), 0.0 if choosing else delta * hud.speed())
 	for e in events:
 		_on_event(e)
 
@@ -169,6 +188,15 @@ func _on_event(e: Dictionary) -> void:
 				return
 			if OS.get_cmdline_user_args().has("autopick"):
 				_on_pick(0)
+				return
+			if sim.is_rule_offer():
+				levelup.show_choices(sim)
+				Sfx.play(&"chime", 0.8, 1.2)
+				return
+			if Hud.auto_pick:
+				_auto_pick_pending()
+				return
+			if sim.hold_levelups:
 				return
 			levelup.show_choices(sim)
 			Sfx.play(&"chime", 0.8, 1.2)
@@ -293,6 +321,39 @@ func _tip(key: StringName, text: String, color := Style.IVORY) -> void:
 	hud.toast(text, color)
 
 
+func _open_levelup() -> void:
+	if sim.result != &"" or sim.pending_levelups <= 0 or levelup.visible:
+		return
+	if sim.choices.is_empty():
+		sim._roll_choices()
+	levelup.show_choices(sim)
+	Sfx.play(&"chime", 0.8, 1.2)
+
+
+func _auto_pick_pending() -> void:
+	if sim.result != &"":
+		return
+	var picked: Array[String] = []
+	var guard := 64
+	while sim.pending_levelups > 0 and not sim.is_rule_offer() and guard > 0:
+		guard -= 1
+		if sim.choices.is_empty():
+			sim._roll_choices()
+		var label := sim.auto_choose_one()
+		if label == "":
+			break
+		picked.append(label)
+	hud.refresh_powers()
+	if sim.pending_levelups > 0 and sim.is_rule_offer():
+		levelup.show_choices(sim)
+	else:
+		levelup.visible = false
+	if picked.size() == 1:
+		hud.toast("자동 선택: %s" % picked[0], Style.SPIRIT)
+	elif picked.size() > 1:
+		hud.toast("자동 선택 %d회 (%s 등)" % [picked.size(), picked[0]], Style.SPIRIT)
+
+
 func _on_pick(i: int) -> void:
 	sim.choose(i)
 	_after_choice()
@@ -301,7 +362,10 @@ func _on_pick(i: int) -> void:
 func _after_choice() -> void:
 	hud.refresh_powers()
 	if sim.pending_levelups > 0 and not OS.get_cmdline_user_args().has("autopick"):
-		levelup.show_choices(sim)
+		if Hud.auto_pick and not sim.is_rule_offer():
+			_auto_pick_pending()
+		else:
+			levelup.show_choices(sim)
 	else:
 		levelup.visible = false
 
@@ -394,7 +458,12 @@ func _ask_endless() -> void:
 		_ask = null
 		sim.go_endless()
 		if not sim.choices.is_empty():
-			levelup.show_choices(sim), 420)
+			if sim.is_rule_offer():
+				levelup.show_choices(sim)
+			elif Hud.auto_pick:
+				_auto_pick_pending()
+			elif not sim.hold_levelups:
+				levelup.show_choices(sim), 420)
 	go.theme_type_variation = &"AccentButton"
 	_button(row, Art.ICON_HOME, "여기서 끝내기", func() -> void:
 		_ask.queue_free()

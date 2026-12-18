@@ -7,6 +7,7 @@ signal picked(i: int)
 signal rerolled
 signal banished(i: int)
 signal skipped
+signal auto_all_requested
 
 const KIND_TEXT := {
 	&"power": "새 권능", &"upgrade": "권능 강화", &"totem": "존재 놓기",
@@ -22,6 +23,7 @@ var _slots: Array[Control] = []
 var _reroll: Button
 var _hide: Button
 var _skip: Button
+var _auto_all: Button
 var _peek: Button
 var _shade: ColorRect
 var _col: VBoxContainer
@@ -57,6 +59,10 @@ func _init() -> void:
 		Sfx.play(&"click")
 		skipped.emit())
 	bottom.add_child(_skip)
+	_auto_all = _small("V  전부 자동 선택", func() -> void:
+		Sfx.play(&"click")
+		auto_all_requested.emit())
+	bottom.add_child(_auto_all)
 	_hide = _small("H  카드 숨기기", _set_peek.bind(true))
 	bottom.add_child(_hide)
 	_peek = _small("H  카드 보기", _set_peek.bind(false))
@@ -101,7 +107,8 @@ func show_choices(sim: Sim) -> void:
 	var offer: bool = not sim.choices.is_empty() and sim.choices[0].get("offer", false)
 	var rule: bool = offer and sim.choices[0].type == &"rule"
 	var star: bool = not sim.choices.is_empty() and sim.choices[0].type == &"star"
-	_title.text = "섬 규칙 고르기" if rule else ("유물 고르기" if offer else ("별자리 %d/%d" % [sim.stars.size() + 1, Powers.STAR_LEVELS.size()] if star else "레벨 업"))
+	var base_title := "섬 규칙 고르기" if rule else ("유물 고르기" if offer else ("별자리 %d/%d" % [sim.stars.size() + 1, Powers.STAR_LEVELS.size()] if star else "레벨 업"))
+	_title.text = "%s · 남은 %d회" % [base_title, sim.pending_levelups] if (not rule and sim.pending_levelups > 1) else base_title
 	_title.add_theme_color_override(&"font_color", GOLD if offer else (Powers.SPIRITS[sim.spirit_id].color if star else Style.IVORY))
 	for i in sim.choices.size():
 		var slot := VBoxContainer.new()
@@ -123,6 +130,8 @@ func show_choices(sim: Sim) -> void:
 	_reroll.text = "R  다시 뽑기 ×%d" % sim.rerolls
 	_skip.visible = sim.can_skip()
 	_skip.text = "X  건너뛰기 +%d 경험" % sim.skip_xp()
+	_auto_all.visible = not rule and sim.pending_levelups > 0
+	_auto_all.text = "V  전부 자동 선택 (%d)" % sim.pending_levelups if sim.pending_levelups > 1 else "V  자동 선택"
 	visible = true
 	if not _buttons.is_empty():
 		_buttons[0].grab_focus.call_deferred()
@@ -382,6 +391,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if code == KEY_R and _reroll.visible:
 		get_viewport().set_input_as_handled()
 		_reroll.pressed.emit()
+		return
+	if code == KEY_V and _auto_all.visible:
+		get_viewport().set_input_as_handled()
+		_auto_all.pressed.emit()
 		return
 	var i := [KEY_1, KEY_2, KEY_3].find(code)
 	if i >= 0 and i < _buttons.size():

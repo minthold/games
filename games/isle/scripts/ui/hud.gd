@@ -4,11 +4,18 @@ extends Control
 ## Tab 또는 \ : 전체 → 간단히(시간·체력·섬·공포·미니맵) → 숨김.
 
 signal pause_pressed
+signal auto_pick_changed(on: bool)
+signal hold_levelups_changed(on: bool)
+signal auto_chest_changed(on: bool)
+signal open_held_pressed
 
 const MODE_NAMES: Array[String] = ["전체", "간단히", "숨김"]
 ## F: 게임 속도. 틱을 더 돌릴 뿐이라 결과는 1배와 같다.
-const SPEEDS: Array[float] = [1.0, 1.5, 2.0, 3.0]
+const SPEEDS: Array[float] = [1.0, 1.5, 2.0, 3.0, 5.0, 10.0]
 static var speed_i := 0
+static var auto_pick := false
+static var hold_levelups := false
+static var auto_chest := true
 const CHIP_W := 150
 const MARGIN := Vector2(36, 32)
 const FEAR_COLOR := Color("#B9B4E6")
@@ -57,6 +64,11 @@ var _bottom_left: Control
 var _minimap: Minimap
 var _mode_btn: Button
 var _speed_btn: Button
+var _auto_btn: Button
+var _hold_btn: Button
+var _chest_btn: Button
+var _bank_btn: Button
+var _bank_seen := -1
 var _toast: Label
 var _boss: VBoxContainer
 var _boss_bar: ProgressBar
@@ -288,9 +300,25 @@ func _build_corner() -> void:
 	_mode_btn.pressed.connect(cycle_mode)
 	var pause := _small_button("Esc", Vector2(x, MARGIN.y + 62), "Esc: 멈춤")
 	pause.pressed.connect(func() -> void: pause_pressed.emit())
-	_speed_btn = _small_button("", Vector2(x, MARGIN.y + 124), "F: 게임 속도")
+	_speed_btn = _small_button("", Vector2(x, MARGIN.y + 124), "F: 게임 속도 (×1 ~ ×10)")
 	_speed_btn.pressed.connect(cycle_speed)
 	_speed_btn.text = "×%s" % _speed_text()
+	_auto_btn = _small_button("자동", Vector2(x, MARGIN.y + 186), "G: 레벨업·유물 자동 선택 켜기/끄기")
+	_auto_btn.pressed.connect(toggle_auto_pick)
+	_hold_btn = _small_button("모으기", Vector2(x, MARGIN.y + 248), "L: 레벨업 보류 후 한꺼번에 선택 켜기/끄기")
+	_hold_btn.pressed.connect(toggle_hold_levelups)
+	_chest_btn = _small_button("상자", Vector2(x, MARGIN.y + 310), "C: 엘리트 보물상자 자동 획득 켜기/끄기")
+	_chest_btn.pressed.connect(toggle_auto_chest)
+	_bank_btn = _small_button("", Vector2(-MARGIN.x - MAP, MARGIN.y + MAP + 12), "U: 모아둔 레벨업을 지금 한꺼번에 선택합니다")
+	_bank_btn.custom_minimum_size = Vector2(MAP, 54)
+	_bank_btn.add_theme_stylebox_override(&"normal", Style.box(Color("#3B2E12", 0.92), 14, Color("#F2C94C"), 3))
+	_bank_btn.add_theme_stylebox_override(&"hover", Style.box(Color("#544018", 0.95), 14, Style.IVORY, 3))
+	_bank_btn.add_theme_color_override(&"font_color", Color("#F2C94C"))
+	_bank_btn.visible = false
+	_bank_btn.pressed.connect(func() -> void:
+		Sfx.play(&"click")
+		open_held_pressed.emit())
+	_style_toggles()
 
 
 func _build_bottom() -> void:
@@ -374,6 +402,43 @@ func _speed_text() -> String:
 	return ("%.1f" % speed()).trim_suffix(".0")
 
 
+func _style_toggle(btn: Button, on: bool, accent: Color) -> void:
+	var bg := Color(accent.darkened(0.65), 0.92) if on else Color(Style.SEA, 0.8)
+	var border := accent if on else Color(Style.IVORY, 0.3)
+	btn.add_theme_stylebox_override(&"normal", Style.box(bg, 14, border, 3 if on else 2))
+	btn.add_theme_color_override(&"font_color", accent.lightened(0.25) if on else Color(Style.IVORY, 0.72))
+
+
+func _style_toggles() -> void:
+	_style_toggle(_auto_btn, auto_pick, Style.SPIRIT)
+	_style_toggle(_hold_btn, hold_levelups, Color("#F2C94C"))
+	_style_toggle(_chest_btn, auto_chest, Color("#7FD38A"))
+
+
+func toggle_auto_pick() -> void:
+	auto_pick = not auto_pick
+	_style_toggles()
+	Sfx.play(&"click")
+	toast("자동 선택: %s (G)" % ("켜짐" if auto_pick else "꺼짐"), Style.SPIRIT if auto_pick else Color(Style.IVORY, 0.85))
+	auto_pick_changed.emit(auto_pick)
+
+
+func toggle_hold_levelups() -> void:
+	hold_levelups = not hold_levelups
+	_style_toggles()
+	Sfx.play(&"click")
+	toast("레벨업 모으기: %s (L)" % ("켜짐 · U로 열기" if hold_levelups else "꺼짐"), Color("#F2C94C") if hold_levelups else Color(Style.IVORY, 0.85))
+	hold_levelups_changed.emit(hold_levelups)
+
+
+func toggle_auto_chest() -> void:
+	auto_chest = not auto_chest
+	_style_toggles()
+	Sfx.play(&"click")
+	toast("엘리트 상자 자동 획득: %s (C)" % ("켜짐" if auto_chest else "꺼짐"), Color("#7FD38A") if auto_chest else Color(Style.IVORY, 0.85))
+	auto_chest_changed.emit(auto_chest)
+
+
 func _apply_mode() -> void:
 	var compact := mode != 2
 	var full := mode == 0
@@ -396,6 +461,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif code == KEY_F:
 		get_viewport().set_input_as_handled()
 		cycle_speed()
+	elif code == KEY_G:
+		get_viewport().set_input_as_handled()
+		toggle_auto_pick()
+	elif code == KEY_L:
+		get_viewport().set_input_as_handled()
+		toggle_hold_levelups()
+	elif code == KEY_C:
+		get_viewport().set_input_as_handled()
+		toggle_auto_chest()
+	elif code == KEY_U and _bank_btn.visible:
+		get_viewport().set_input_as_handled()
+		Sfx.play(&"click")
+		open_held_pressed.emit()
 
 
 ## 권능·원소·유물이 바뀔 때(레벨업 뒤) 다시 만든다.
@@ -554,6 +632,12 @@ func _process(_delta: float) -> void:
 	_xp.max_value = sim.xp_next
 	_xp.value = sim.xp
 	_level.text = "Lv %d" % sim.level
+	var banked := sim.pending_levelups if (sim.result == &"" and sim.hold_levelups and not sim.is_rule_offer()) else 0
+	if banked != _bank_seen:
+		_bank_seen = banked
+		_bank_btn.visible = banked > 0
+		if banked > 0:
+			_bank_btn.text = "레벨업 ×%d (U)" % banked
 	var left := maxf(0.0, sim.run_seconds - sim.t)
 	if sim.endless:
 		left = sim.t - sim.endless_from
