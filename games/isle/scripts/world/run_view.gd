@@ -27,6 +27,7 @@ var _glow_mats := {}
 var _blight_dirty := false
 var _time := 0.0
 var fx: SpriteFx
+var vfx3d: Vfx3D
 var _zones: Array[Dictionary] = []
 ## 날아가는 궁수 화살: {from, to, t, age}
 var _arrows: Array[Dictionary] = []
@@ -57,6 +58,8 @@ func _init(sim_in: Sim) -> void:
 	fx = SpriteFx.new()
 	fx.camera = world.camera
 	add_child(fx)
+	vfx3d = Vfx3D.new()
+	add_child(vfx3d)
 	_build_spirit()
 	var orb_mat := StandardMaterial3D.new()
 	orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -384,11 +387,12 @@ func draw(alpha: float, delta: float) -> void:
 	_draw_trail()
 	_draw_spirit_extras()
 	_draw_orbits()
-	_draw_auras()
+	_draw_auras(delta)
 	_draw_zones(delta)
 	_draw_arrows(delta)
 	_spirit.scale = Vector3.ONE * (1.0 + 0.2 * sim.stand / Sim.EARTH_STAND_MAX)
 	fx.update(delta)
+	vfx3d.step(delta)
 
 
 func _animate_spirit(moved: Vector3, delta: float) -> void:
@@ -602,21 +606,21 @@ func _draw_orbs() -> void:
 
 
 func _draw_projs() -> void:
+	vfx3d.draw_projs(sim.proj_pos, sim.proj_vel, sim.proj_look)
 	for i in sim.proj_pos.size():
-		var p := Vector3(sim.proj_pos[i].x, 0.8, sim.proj_pos[i].y)
+		var p := Vector3(sim.proj_pos[i].x, 0.78, sim.proj_pos[i].y)
 		var v := sim.proj_vel[i]
 		var look := sim.proj_look[i] if i < sim.proj_look.size() else 0
 		var evo := look >= Powers.LOOK_EVO
 		var c: Color = Powers.EL_COLORS[look % Powers.LOOK_EVO].lightened(0.35)
 		var dir := Vector3(v.x, 0, v.y).normalized()
 		if evo:
-			fx.glow(&"trail", p - dir * 3.0, Color(EVO_GLOW, 0.8), 1.8, SpriteFx.Face.STREAK, p)
-			fx.glow(&"trail", p - dir * 2.0, Color(c, 0.95), 1.1, SpriteFx.Face.STREAK, p)
-			fx.glow(&"star", p, EVO_GLOW, 2.6, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 8.0 + i)
-			fx.glow(&"flare", p, c, 2.4, SpriteFx.Face.CAMERA, Vector3.ZERO, -_time * 5.0 + i)
+			fx.glow(&"trail", p - dir * 3.2, Color(EVO_GLOW, 0.85), 1.6, SpriteFx.Face.STREAK, p)
+			fx.glow(&"trail", p - dir * 2.1, Color(c, 0.9), 1.0, SpriteFx.Face.STREAK, p)
+			fx.glow(&"star", p, EVO_GLOW, 2.0, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 8.0 + i)
 		else:
-			fx.glow(&"trail", p - dir * 1.6, Color(c, 0.9), 0.9, SpriteFx.Face.STREAK, p)
-			fx.glow(&"flare", p, c, 1.6, SpriteFx.Face.CAMERA, Vector3.ZERO, _time * 6.0 + i)
+			fx.glow(&"trail", p - dir * 1.8, Color(c, 0.78), 0.75, SpriteFx.Face.STREAK, p)
+			fx.glow(&"soft", Vector3(p.x, 0.1, p.z), Color(c, 0.35), 1.4, SpriteFx.Face.GROUND)
 
 
 # ── 효과 ────────────────────────────────────────────────
@@ -627,18 +631,23 @@ func _on_event(e: Dictionary) -> void:
 			var cid: StringName = e.get("id", &"")
 			_bolt_line(e.points, _power_color(cid) if cid != &"" else SPARK, _is_evo(cid))
 		&"burst":
+			var bid: StringName = e.get("id", &"")
+			vfx3d.burst(e.at, e.r, bid, e.color, _is_evo(bid))
 			_ring(e.at, e.r, e.color)
 		&"strike":
 			var color := _power_color(e.id)
+			var evo := _is_evo(e.id)
 			var d: Dictionary = Powers.DEFS.get(e.id, {})
+			vfx3d.strike(e.at, e.r, e.id, color, evo)
 			if color == SPARK or (not d.is_empty() and d.el[0] == Powers.El.AIR):
 				_sky_bolt(e.at, color)
 			else:
 				_sky_fall(e.at, e.r, color)
 			_ring(e.at, e.r, color)
-			if _is_evo(e.id):
+			if evo:
 				_evo_mark(e.at, e.r, color)
 		&"lightning":
+			vfx3d.strike(e.at, 1.8, &"roof_breaker", Color("#D9F7FF"))
 			_sky_bolt(e.at, Color("#D9F7FF"))
 			_ring(e.at, 1.6, Color("#D9F7FF"))
 		&"arrow":
@@ -647,7 +656,10 @@ func _on_event(e: Dictionary) -> void:
 			fx.spawn(&"ring", Vector3(e.from.x, 0.15, e.from.y), Color("#F2E3A0"), 1.2, 0.3, SpriteFx.Face.GROUND, 2.0)
 			_arrows.append({from = e.from, to = e.to, t = e.t, age = 0.0})
 		&"zone":
-			_thorns(e.at, e.r, e.life, _power_color(e.id), _is_evo(e.id))
+			var zc := _power_color(e.id)
+			var ze := _is_evo(e.id)
+			vfx3d.add_zone(e.at, e.r, e.life, e.id, zc, ze)
+			_thorns(e.at, e.r, e.life, zc, ze)
 		&"raze":
 			var node: Node3D = _settlements.get(e.id)
 			if node:
@@ -692,13 +704,16 @@ func _on_event(e: Dictionary) -> void:
 			_flash(Vector3(e.at.x, 1.0, e.at.y), GOLD, 6.0, 0.5)
 		&"slam":
 			world.shake(0.35)
+			vfx3d.burst(e.at, e.r, &"mountain_wall", Style.EMBER)
 			_ring(e.at, e.r, Style.EMBER)
 			_scorch(e.at, e.r * 0.7)
 			_dirt(e.at, e.r, Color("#8A6A44"))
 		&"summon":
+			vfx3d.dome(e.at, 3.0, Style.EMBER, 0.45)
 			_ring(e.at, 3.0, Style.EMBER)
 		&"bomb":
 			world.shake(0.2)
+			vfx3d.dome(e.at, e.r, Color("#FF9A3A"), 0.42, 0.85)
 			_ring(e.at, e.r, Color("#FF9A3A"))
 			fx.spawn(&"fire", Vector3(e.at.x, 1.2, e.at.y), Color("#FF9A3A"), e.r * 2.2, 0.35, SpriteFx.Face.CAMERA, 1.4)
 			_puff(Vector3(e.at.x, 0, e.at.y), Color("#3A3030"), e.r)
@@ -710,12 +725,16 @@ func _on_event(e: Dictionary) -> void:
 			world.shake(0.8)
 		&"boss_down":
 			world.shake(1.0)
+			vfx3d.dome(e.at, 8.5, Color("#F2C94C"), 0.8, 0.9)
+			vfx3d.spawn("vfx/vfx_slash_ring.glb", Vector3(e.at.x, 0.2, e.at.y), Color("#FFE9A8"), 0.7,
+				Vector3(1.5, 1.0, 1.5), Vector3(8.5, 2.0, 8.5), Vector3.ZERO, Vector3(0.0, 10.0, 0.0), false, 2.4)
 			_ring(e.at, 8.0, Color("#E0B04A"))
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#E0B04A"), 60, 0.5, 7.0, 0.9)
 			_beam(e.at, Color("#F2C94C"), 6.0, 1.4)
 			_flash(Vector3(e.at.x, 1.5, e.at.y), Color("#F2C94C"), 14.0, 0.7)
 		&"overcharge":
 			world.shake(0.3)
+			vfx3d.burst(e.at, Sim.BOLT_NOVA_R, &"gale", Color("#9FEFF5"), true)
 			_ring(e.at, Sim.BOLT_NOVA_R, Color("#9FEFF5"))
 			for i in 6:
 				var a := TAU * i / 6.0 + randf() * 0.5
@@ -724,18 +743,22 @@ func _on_event(e: Dictionary) -> void:
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#9FEFF5"), 30, 0.3, 6.0, 0.5)
 		&"earth_slam":
 			world.shake(0.4)
+			vfx3d.burst(e.at, e.r, &"mountain_wall", Color("#D9A85B"))
 			_ring(e.at, e.r, Color("#D9A85B"))
 			_dirt(e.at, e.r, Color("#8A6A44"))
 			_scorch(e.at, e.r * 0.6)
 		&"quake":
+			vfx3d.burst(e.at, e.r, &"mountain_wall", Color("#D9A85B"))
 			_ring(e.at, e.r, Color("#D9A85B"))
 		&"sprout":
 			fx.burst(Vector3(e.at.x, 0.4, e.at.y), Color("#9BD46A"), 8, 0.2, 2.5, 0.5)
 		&"blocked":
+			vfx3d.dome(e.at, 3.0, Color("#9BD46A"), 0.4)
 			_ring(e.at, 3.0, Color("#9BD46A"))
 			_puff(Vector3(e.at.x, 0, e.at.y), Color("#9BD46A"), 3.0)
 		&"rally":
 			world.shake(0.25)
+			vfx3d.burst(e.at, e.r, &"gale", Color("#E8C547"))
 			_ring(e.at, e.r, Color("#E8C547"))
 			fx.burst(Vector3(e.at.x, 1.0, e.at.y), Color("#E8C547"), 18, 0.3, 5.0, 0.5)
 		&"warrior_hit":
@@ -744,9 +767,14 @@ func _on_event(e: Dictionary) -> void:
 		&"warrior_down":
 			_puff(Vector3(e.at.x, 0, e.at.y), Color("#E8DCC0"), 1.5)
 		&"warriors_back":
+			vfx3d.dome(e.at, 2.5, Color("#E8C547"), 0.4)
 			_ring(e.at, 2.5, Color("#E8C547"))
 		&"ocean_pull":
 			world.shake(0.35)
+			vfx3d.spawn("vfx/vfx_zone_whirlpool.glb", Vector3(e.at.x, 0.08, e.at.y), Color("#5CE6D6"), 0.65,
+				Vector3(e.r * 1.2, 1.1, e.r * 1.2), Vector3(e.r * 0.25, 0.4, e.r * 0.25),
+				Vector3.ZERO, Vector3(0.0, -14.0, 0.0), false, 2.2, 9.0)
+			vfx3d.dome(e.at, e.r, Color("#2BB3A3"), 0.45, 0.5)
 			_ring(e.at, e.r, Color("#2BB3A3"))
 			fx.spawn(&"twirl", Vector3(e.at.x, 0.15, e.at.y), Color("#7FE0D4"), e.r * 1.6, 0.6, SpriteFx.Face.GROUND, 0.4, Vector3.ZERO, -8.0)
 			fx.burst(Vector3(e.at.x, 0.6, e.at.y), Color("#7FE0D4"), 24, 0.3, 6.0, 0.6)
@@ -754,11 +782,14 @@ func _on_event(e: Dictionary) -> void:
 			fx.burst(Vector3(e.at.x, 0.4, e.at.y), Color("#7FE0D4"), 6, 0.25, 4.0, 0.4)
 			fx.spawn(&"ring", Vector3(e.at.x, 0.12, e.at.y), Color("#7FE0D4"), 1.2, 0.35, SpriteFx.Face.GROUND, 2.0)
 		&"dream_blink":
+			vfx3d.dome(e.from, 2.2, Color("#E07BB8"), 0.35, 0.8)
+			vfx3d.burst(e.at, e.r, &"dread_wave", Color("#E07BB8"))
 			_puff(Vector3(e.from.x, 0, e.from.y), Color("#E07BB8"), 2.0)
 			fx.streak(&"trail", Vector3(e.from.x, 0.8, e.from.y), Vector3(e.at.x, 0.8, e.at.y), Color("#F2A8D8"), 1.2, 0.3)
 			_ring(e.at, e.r, Color("#E07BB8"))
 			fx.burst(Vector3(e.at.x, 0.8, e.at.y), Color("#F2A8D8"), 20, 0.3, 5.0, 0.5)
 		&"dread_pulse":
+			vfx3d.burst(e.at, e.r, &"dread_wave", Color("#E07BB8"))
 			_ring(e.at, e.r, Color("#E07BB8"))
 		&"dash":
 			fx.burst(Vector3(e.at.x, 0.8, e.at.y), sim.spirit.color, 12, 0.2, 4.0, 0.35)
@@ -785,6 +816,7 @@ func _on_event(e: Dictionary) -> void:
 			_add_sacred(e.region)
 		&"fuse":
 			world.shake(0.5)
+			vfx3d.dome(sim.pos, 7.5, Color("#F2C94C"), 0.65, 0.9)
 			_ring(sim.pos, 7.0, Color("#F2C94C"))
 			fx.burst(Vector3(sim.pos.x, 1.2, sim.pos.y), Color("#F2C94C"), 40, 0.35, 6.0, 0.9)
 			_beam(sim.pos, Color("#F2C94C"), 5.0, 1.2)
@@ -802,25 +834,29 @@ func _on_event(e: Dictionary) -> void:
 				_blight_arc(sim.island.region_center[e.from], c)
 
 
-## 몸 둘레 장판 권능: 발밑에서 도는 마법진
-func _draw_auras() -> void:
+## 몸 둘레 장판 권능: 발밑 마법진 + 3D 회전 오라 궤도
+func _draw_auras(dt: float) -> void:
 	var k := 0
+	var list: Array[Dictionary] = []
 	for p in sim.powers:
 		var d: Dictionary = Powers.DEFS[p.id]
 		if d.shape != &"aura":
 			continue
 		var r := Powers.level_value(p.id, &"r", p.lv) * (1.0 + Powers.MOD_SWELL * sim.mod(&"swell"))
 		var c: Color = Powers.EL_COLORS[d.el[0]]
+		var evo: bool = d.get("evo", false)
+		list.append({r = r, color = c, evo = evo})
 		var at := Vector3(sim.pos.x, 0.1 + k * 0.01, sim.pos.y)
-		fx.glow(&"magic", at, Color(c, 0.55), r * 2.3, SpriteFx.Face.GROUND, Vector3.ZERO, _time * (0.5 + k * 0.2))
-		fx.glow(&"soft", at, Color(c, 0.25), r * 2.2, SpriteFx.Face.GROUND)
-		if d.get("evo", false):
+		fx.glow(&"magic", at, Color(c, 0.48), r * 2.2, SpriteFx.Face.GROUND, Vector3.ZERO, _time * (0.5 + k * 0.2))
+		fx.glow(&"soft", at, Color(c, 0.22), r * 2.1, SpriteFx.Face.GROUND)
+		if evo:
 			fx.glow(&"rune", at + Vector3(0, 0.01, 0), Color(EVO_GLOW, 0.5), r * 2.6, SpriteFx.Face.GROUND, Vector3.ZERO, -_time * 0.7)
 		if randf() < 0.3:
 			var a := randf() * TAU
 			var q := at + Vector3(cos(a), 0, sin(a)) * r * sqrt(randf())
 			fx.spawn(&"glint", q, c.lightened(0.3), 0.5, 0.7, SpriteFx.Face.CAMERA, 0.3, Vector3(0, 1.6, 0))
 		k += 1
+	vfx3d.update_auras(sim.pos, list, dt)
 
 
 ## 땅 장판(가시덤불·늪 등): 도는 마법진 위로 불티가 오른다
