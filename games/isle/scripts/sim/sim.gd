@@ -1667,6 +1667,7 @@ func _move_projectiles() -> void:
 		var p := proj_pos[i] + proj_vel[i] * TICK
 		proj_pos[i] = p
 		var e := enemies.nearest(p, 0.9)
+		var popped := false
 		if e >= 0 and e != proj_last[i]:
 			enemies.damage(e, _power_dmg(proj_dmg[i], p))
 			proj_last[i] = e
@@ -1677,6 +1678,7 @@ func _move_projectiles() -> void:
 					enemies.pos[e] = np
 			var pop_r := proj_pop[i] if i < proj_pop.size() else 0.0
 			if pop_r > 0.0:
+				popped = true
 				_hit_area(p, pop_r, proj_dmg[i] * 0.45)
 				events.append({type = &"burst", at = p, r = pop_r, color = Powers.EL_COLORS[proj_look[i] % Powers.LOOK_EVO]})
 			var to := enemies.nearest(p, Powers.BOLT_BOUNCE_R, PackedInt32Array([e])) if proj_bounce[i] > 0 else -1
@@ -1687,10 +1689,10 @@ func _move_projectiles() -> void:
 			else:
 				proj_pierce[i] -= 1
 		for s in settlements:
-			if s.pos.distance_squared_to(p) < 1.4:
+			if s.hp > 0.0 and s.pos.distance_squared_to(p) < 1.4:
 				_damage_settlement(s, _power_dmg(proj_dmg[i], p))
 				var s_pop := proj_pop[i] if i < proj_pop.size() else 0.0
-				if s_pop > 0.0:
+				if s_pop > 0.0 and not popped:
 					_hit_area(p, s_pop, proj_dmg[i] * 0.45)
 					events.append({type = &"burst", at = p, r = s_pop, color = Powers.EL_COLORS[proj_look[i] % Powers.LOOK_EVO]})
 				proj_pierce[i] = 0
