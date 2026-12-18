@@ -1650,10 +1650,11 @@ func _move_projectiles() -> void:
 			# 부메랑 (달 조각·창 던지기): 날아갔다 정령 쪽으로 되돌아오며 다시 벤다
 			var spd := maxf(proj_vel[i].length(), 14.0)
 			if proj_life[i] < 0.85:
-				if proj_life[i] + TICK >= 0.85:
-					proj_last[i] = -1
 				var back := (pos - proj_pos[i]).normalized()
+				var prev_dot := proj_vel[i].dot(back)
 				proj_vel[i] = proj_vel[i].lerp(back * spd * 1.15, TICK * 5.2)
+				if prev_dot <= 0.0 and proj_vel[i].dot(back) > 0.0:
+					proj_last[i] = -1
 				if proj_life[i] < 0.65 and proj_pos[i].distance_squared_to(pos) < 1.2:
 					proj_life[i] = 0.0
 		elif fl == 3:
