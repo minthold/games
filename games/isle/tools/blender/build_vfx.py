@@ -33,10 +33,10 @@ def _white_mat() -> bpy.types.Material:
 
 def _export(objs: list[bpy.types.Object], name: str) -> None:
     joined = apply_modifiers_and_join(objs, name)
-    # Center at origin (keep Z as authored)
     bpy.ops.object.select_all(action="DESELECT")
     joined.select_set(True)
     bpy.context.view_layer.objects.active = joined
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     export_glb(os.path.join(OUT, f"{name}.glb"))
 
 
