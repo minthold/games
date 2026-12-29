@@ -7,27 +7,25 @@ func _initialize() -> void:
 	root.add_child(main)
 	DirAccess.make_dir_recursive_absolute("res://build/shots")
 	await _frames(5)
-	main.sim.move(["inv", 0], ["slot", 0, 2])
-	main.sim.move(["slot", 0, 0], ["slot", 0, 1])
-	main.sim.move(["inv", 0], ["slot", 1, 1])
-	main.sim.move(["inv", 0], ["slot", 1, 2])
+	main.sim.inventory.append_array(["line", "strong", "on_kill", "glue", "homing"])
+	main.sim.bottles = [["split", "fire", "on_burst", "twice", "bolt"], ["frost", "split", "", "", ""]]
+	main.sim._reparse()
 	await _shot("bench")
-	main.sim.move(["slot", 0, 2], ["slot", 0, 0])
 	main._toggle_bench()
 	var sim: Sim = main.sim
-	for i in 2000:
+	for i in 1500:
 		if sim.state != "fight":
 			break
 		var target = sim._nearest(sim.player.pos, 2000.0)
-		var aim: Vector2 = target.pos if target != null else sim.player.pos
-		var away: Vector2 = (sim.player.pos - aim).normalized() if target != null and aim.distance_to(sim.player.pos) < 260.0 else Vector2.ZERO
-		sim.step({"move": away, "aim": aim, "throw": [true, true]})
+		var away: Vector2 = (sim.player.pos - target.pos).normalized() if target != null and target.pos.distance_to(sim.player.pos) < 240.0 else Vector2.ZERO
+		if not sim.drops.is_empty() and i % 400 > 300:
+			away = (sim.drops[0].pos - sim.player.pos).normalized()
+		sim.step({"move": away})
 		if i % 3 == 0:
 			await _frames(1)
-		if i == 75 or i == 110:
+		if i == 90 or (not sim.drops.is_empty() and sim.drop_t > 7.0 and sim.drop_t < 7.04):
 			await _shot("fight%d" % i)
-	await _frames(3)
-	await _shot("after_" + sim.state)
+	await _shot("end")
 	quit()
 
 func _frames(n: int) -> void:

@@ -1,32 +1,39 @@
 class_name Sim
 extends RefCounted
 ## 한 판의 규칙. 고정 틱 30Hz, seed 결정론. 화면을 모른다.
-## 입력 = {move, aim, throw: [bool, bool], dash}. 화면은 fx 배열을 읽고 비운다.
+## 입력 = {move, dash}. 병은 마나가 차면 가까운 적에게 스스로 던져진다. 화면은 fx 배열을 읽고 비운다.
 
 const TICK := 1.0 / 30.0
 const ARENA := Vector2(1600, 800)
 const THROW_RANGE := 620.0
-const SLOTS := 3
+const SLOTS := 5
 const BASE_COOLDOWN := 0.6
+const MAX_MANA := 100.0
+const MANA_REGEN := 24.0
 
 const KINDS := {
 	"shroom": {"hp": 14.0, "speed": 100.0, "r": 18.0, "dmg": 1},
 	"toad": {"hp": 80.0, "speed": 50.0, "r": 38.0, "dmg": 2},
 	"shaman": {"hp": 26.0, "speed": 80.0, "r": 22.0, "dmg": 1},
 }
-## 방 3개 × 무리 2번.
+const WAVES_PER_ROOM := 3
+const DROP_TIME := 8.0
+## 방 3개 × 무리 3번. 무리 사이에 멈추지 않는다.
 const STAGES := [
 	{"shroom": 6},
 	{"shroom": 9, "toad": 1},
 	{"shroom": 8, "shaman": 2},
-	{"shroom": 14, "toad": 2},
-	{"shroom": 10, "toad": 2, "shaman": 3},
-	{"shroom": 18, "toad": 3, "shaman": 3},
+	{"shroom": 12, "toad": 2},
+	{"shroom": 10, "toad": 1, "shaman": 3},
+	{"shroom": 16, "toad": 2, "shaman": 2},
+	{"shroom": 14, "toad": 3, "shaman": 2},
+	{"shroom": 16, "toad": 2, "shaman": 4},
+	{"shroom": 24, "toad": 4, "shaman": 4},
 ]
 
 var rng := RandomNumberGenerator.new()
 var tick := 0
-var state := "prep"  # prep | fight | reward | won | dead
+var state := "prep"  # prep | fight | won | dead
 var stage := 0
 var player := {}
 var enemies: Array = []
@@ -34,11 +41,14 @@ var flasks: Array = []
 var shots: Array = []
 var events: Array = []
 var fx: Array = []
-var bottles: Array = [["fire", "", ""], ["frost", "", ""]]
+var bottles: Array = [["fire", "", "", "", ""], ["frost", "", "", "", ""]]
+var mana := MAX_MANA
 var inventory: Array = ["split", "on_burst", "bolt"]
 var plans: Array = []
 var cooldown: Array = [0.0, 0.0]
-var reward: Array = []
+## 무리를 깨면 바닥에 떨어지는 조각 [{id, pos}]. 하나를 밟으면 줍고 나머지는 사라진다.
+var drops: Array = []
+var drop_t := 0.0
 var essence := 0
 var best_chain := 0
 var _kills := {}
@@ -51,7 +61,7 @@ func _init(seed_value: int = 1) -> void:
 	_reparse()
 
 func room() -> int:
-	return stage / 2 + 1
+	return stage / WAVES_PER_ROOM + 1
 
 # --- 조립 ---
 
@@ -87,9 +97,11 @@ func _reparse() -> void:
 # --- 진행 ---
 
 func start_stage() -> void:
-	if state != "prep":
-		return
-	state = "fight"
+	if state == "prep":
+		state = "fight"
+		_spawn_stage()
+
+func _spawn_stage() -> void:
 	var spec: Dictionary = STAGES[stage]
 	for kind in spec:
 		var left: int = spec[kind]
@@ -100,12 +112,30 @@ func start_stage() -> void:
 				_spawn(kind, center + Vector2(rng.randf_range(-50, 50), rng.randf_range(-50, 50)))
 			left -= group
 
-func choose_reward(i: int) -> void:
-	if state != "reward":
-		return
-	inventory.append(reward[i])
-	reward = []
-	state = "prep"
+## 주운 조각은 빈 칸이 있으면 바로 꽂히고, 없으면 주머니로 간다.
+func _pick(id: String) -> void:
+	for b in 2:
+		var s: int = bottles[b].find("")
+		if s >= 0:
+			bottles[b][s] = id
+			_reparse()
+			fx.append({"t": "pick", "id": id, "slotted": true})
+			return
+	inventory.append(id)
+	fx.append({"t": "pick", "id": id, "slotted": false})
+
+func _step_drops() -> void:
+	drop_t -= TICK
+	var picked := ""
+	for d in drops:
+		if d.pos.distance_to(player.pos) < 56.0:
+			picked = d.id
+			break
+	if picked != "":
+		_pick(picked)
+	if picked != "" or drop_t <= 0.0:
+		drops = []
+		_spawn_stage()
 
 func _edge_point() -> Vector2:
 	var p := Vector2.ZERO
@@ -135,15 +165,21 @@ func _clear_stage() -> void:
 	if stage >= STAGES.size():
 		state = "won"
 		return
-	if stage % 2 == 0:
+	if stage % WAVES_PER_ROOM == 0:
 		player.hp = min(player.max_hp, player.hp + 2)
 	var pool: Array = Pieces.DATA.keys()
-	reward = []
-	while reward.size() < 3:
+	var ids: Array = []
+	while ids.size() < 3:
 		var id: String = pool[rng.randi_range(0, pool.size() - 1)]
-		if not reward.has(id):
-			reward.append(id)
-	state = "reward"
+		if not ids.has(id):
+			ids.append(id)
+	# 실수로 밟지 않게 마녀에게서 조금 떨어진 곳에 한 줄로 놓는다.
+	var row_y: float = player.pos.y - 230.0 if player.pos.y > ARENA.y / 2.0 else player.pos.y + 230.0
+	var row_x: float = clamp(player.pos.x, 300.0, ARENA.x - 300.0)
+	for i in 3:
+		drops.append({"id": ids[i], "pos": Vector2(row_x + (i - 1) * 200.0, row_y)})
+	drop_t = DROP_TIME
+	fx.append({"t": "clear"})
 
 func score() -> int:
 	return (stage * 100 + essence) * max(1, best_chain)
@@ -162,6 +198,8 @@ func step(inp: Dictionary) -> void:
 	enemies = enemies.filter(func(e): return e.hp > 0.0)
 	if player.hp <= 0:
 		state = "dead"
+	elif not drops.is_empty():
+		_step_drops()
 	elif enemies.is_empty() and flasks.is_empty() and events.is_empty():
 		_clear_stage()
 
@@ -185,17 +223,28 @@ func _step_player(inp: Dictionary) -> void:
 				p.inv = max(p.inv, 0.28)
 				fx.append({"t": "dash", "pos": p.pos})
 	p.pos = p.pos.clamp(Vector2(24, 24), ARENA - Vector2(24, 24))
-	var throws: Array = inp.get("throw", [false, false])
+	mana = min(MAX_MANA, mana + MANA_REGEN * TICK)
 	for b in 2:
 		cooldown[b] = max(0.0, cooldown[b] - TICK)
-		if throws[b] and cooldown[b] <= 0.0 and not plans[b].payloads.is_empty():
-			var to: Vector2 = p.pos + (aim - p.pos).limit_length(THROW_RANGE)
-			to = to.clamp(Vector2.ZERO, ARENA)
-			_next_throw += 1
-			_kills[_next_throw] = 0
-			flasks.append({"from": p.pos, "to": to, "t": 0.0, "dur": 0.28 + p.pos.distance_to(to) / 1500.0, "plan": plans[b], "throw": _next_throw, "bottle": b})
-			cooldown[b] = BASE_COOLDOWN * plans[b].cooldown
-			fx.append({"t": "throw", "bottle": b})
+		var plan: Dictionary = plans[b]
+		if cooldown[b] > 0.0 or plan.payloads.is_empty() or mana < min(float(plan.mana), MAX_MANA):
+			continue
+		var at_feet: bool = plan.payloads[0].mods.has("self")
+		var target = _nearest(p.pos, 170.0 if at_feet else THROW_RANGE)
+		if target == null:
+			continue
+		var to: Vector2 = p.pos if at_feet else target.pos
+		var dur: float = 0.28 + p.pos.distance_to(to) / 1500.0
+		if not at_feet and target.kind != "shaman" and target.frozen_t <= 0.0:
+			# 날아가는 동안 다가올 만큼 앞을 겨눈다.
+			to += (p.pos - to).limit_length(KINDS[target.kind].speed * dur * (0.45 if target.chill_t > 0.0 else 1.0))
+		_next_throw += 1
+		_kills[_next_throw] = 0
+		flasks.append({"from": p.pos, "to": to, "t": 0.0, "dur": dur, "plan": plan, "throw": _next_throw, "bottle": b})
+		mana = max(0.0, mana - plan.mana)
+		cooldown[b] = BASE_COOLDOWN
+		cooldown[1 - b] = max(cooldown[1 - b], 0.2)
+		fx.append({"t": "throw", "bottle": b})
 
 func _step_flasks() -> void:
 	for f in flasks:
@@ -218,18 +267,43 @@ func _step_events() -> void:
 
 func _burst(ev: Dictionary) -> void:
 	var mods: Array = ev.payload.mods
+	var ing: String = ev.payload.ing
 	var trig = ev.trigger
 	var ctx := {"throw": ev.throw, "on_kill": trig.plan if trig != null and trig.kind == "on_kill" else null}
-	for pt in _split_points(ev.origin, ev.pos, mods.count("split")):
-		_apply(ev.payload.ing, pt, mods, ctx)
+	var origin: Vector2 = ev.origin
+	var pos: Vector2 = ev.pos
+	if mods.has("self"):
+		origin = player.pos
+		pos = player.pos
+	if mods.has("homing"):
+		var near = _nearest(pos, 240.0)
+		if near != null:
+			pos = near.pos
+	var pts: Array = _split_points(origin, pos, mods.count("split"))
+	if mods.has("line"):
+		var step: float = Pieces.DATA[ing].radius * pow(1.41, mods.count("big")) * 1.3
+		var more: Array = []
+		for pt in pts:
+			var dir: Vector2 = (pt - origin).normalized()
+			if dir == Vector2.ZERO:
+				dir = Vector2.RIGHT
+			for i in range(1, 3):
+				more.append((pt + dir * step * i).clamp(Vector2.ZERO, ARENA))
+		pts.append_array(more)
+	for pt in pts:
+		_apply(ing, pt, mods, ctx)
 		if ev.last and trig != null and trig.kind == "on_burst":
 			_detonate(trig.plan, pt, pt, ev.throw, tick + 4)
 		if mods.has("bounce"):
 			var target = _nearest(pt, 360.0, 50.0)
 			if target != null:
-				var rest: Array = mods.filter(func(m): return m != "bounce" and m != "split")
+				var rest: Array = mods.filter(func(m): return not ["bounce", "split", "line", "twice", "self", "homing"].has(m))
 				fx.append({"t": "hop", "from": pt, "to": target.pos})
-				events.append({"at": tick + 6, "payload": {"ing": ev.payload.ing, "mods": rest}, "origin": target.pos, "pos": target.pos, "throw": ev.throw, "trigger": trig, "last": ev.last})
+				events.append({"at": tick + 6, "payload": {"ing": ing, "mods": rest}, "origin": target.pos, "pos": target.pos, "throw": ev.throw, "trigger": trig, "last": ev.last})
+	if mods.has("twice"):
+		var again: Array = mods.duplicate()
+		again.erase("twice")
+		events.append({"at": tick + 9, "payload": {"ing": ing, "mods": again}, "origin": origin, "pos": pos, "throw": ev.throw, "trigger": trig, "last": ev.last})
 
 ## 셋으로: 던진 방향 기준 부채꼴. 제자리에서 터질 때는 세 방향으로 퍼진다.
 func _split_points(origin: Vector2, pos: Vector2, splits: int) -> Array:
@@ -264,7 +338,8 @@ func _apply(ing: String, pt: Vector2, mods: Array, ctx: Dictionary) -> void:
 	var big := mods.count("big")
 	var strong := mods.count("strong")
 	var radius: float = d.radius * pow(1.41, big)
-	var dmg: float = d.dmg * pow(2.0, strong) * pow(0.8, big)
+	var dmg: float = d.dmg * pow(2.0, strong) * pow(0.8, big) * pow(0.6, mods.count("quick"))
+	var lasts: float = pow(2.0, mods.count("long"))
 	fx.append({"t": "burst", "pos": pt, "r": radius, "ing": ing})
 	var hit: Array = []
 	for e in enemies:
@@ -273,18 +348,22 @@ func _apply(ing: String, pt: Vector2, mods: Array, ctx: Dictionary) -> void:
 	for e in hit:
 		match ing:
 			"fire":
-				e.burn_t = 3.0
+				e.burn_t = 3.0 * lasts
 				e.burn_dps = max(e.burn_dps, 6.0 * pow(2.0, strong))
 				e.burn_ctx = ctx
 			"frost":
 				if e.chill_t > 0.0 or e.frozen_t > 0.0:
-					e.frozen_t = 2.0
-				e.chill_t = 3.0
+					e.frozen_t = 2.0 * lasts
+				e.chill_t = 3.0 * lasts
 			"glue":
 				e.pull_t = 0.35
 				e.pull_to = pt + (e.pos - pt).limit_length(e.r + 6.0)
-				e.chill_t = max(e.chill_t, 1.0)
-		_hurt(e, dmg, ctx, ing == "bolt")
+				e.chill_t = max(e.chill_t, 1.0 * lasts)
+		if mods.has("knock"):
+			var out: Vector2 = (e.pos - pt).normalized()
+			e.pull_t = 0.25
+			e.pull_to = (e.pos + (out if out != Vector2.ZERO else Vector2.RIGHT) * 170.0).clamp(Vector2(e.r, e.r), ARENA - Vector2(e.r, e.r))
+		_hurt(e, dmg * (2.0 if mods.has("opener") and e.hp >= e.max_hp else 1.0), ctx, ing == "bolt")
 	if ing == "bolt":
 		var prev := pt
 		for i in 3:

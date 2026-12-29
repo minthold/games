@@ -14,7 +14,7 @@ func test_split_after_ingredient_is_dead() -> void:
 func test_several_mods_attach_to_same_ingredient() -> void:
 	var plan := BottleParser.parse(["big", "strong", "fire"])
 	assert_array(plan.payloads[0].mods).contains_exactly(["big", "strong"])
-	assert_float(plan.cooldown).is_equal(1.5)
+	assert_int(plan.mana).is_equal(8 + 12 + 12)
 
 func test_ingredients_fire_left_to_right() -> void:
 	var plan := BottleParser.parse(["glue", "strong", "bolt"])
@@ -55,3 +55,10 @@ func test_empty_bottle() -> void:
 	var plan := BottleParser.parse(["", "", ""])
 	assert_array(plan.payloads).is_empty()
 	assert_str(BottleParser.describe(plan)).is_equal("빈 병")
+
+func test_mana_sums_live_pieces_only() -> void:
+	assert_int(BottleParser.parse(["fire", "", ""]).mana).is_equal(12)
+	assert_int(BottleParser.parse(["quick", "fire", ""]).mana).is_equal(6)
+	assert_int(BottleParser.parse(["fire", "split", ""]).mana).is_equal(12)
+	assert_int(BottleParser.parse(["fire", "on_burst", "frost"]).mana).is_equal(12 + 8 + 10)
+	assert_int(BottleParser.parse(["fire", "on_burst", ""]).mana).is_equal(12)

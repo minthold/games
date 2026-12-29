@@ -3,9 +3,10 @@ extends Node2D
 
 const FONT := preload("res://assets/fonts/Pretendard-Bold.otf")
 const ORIGIN := Vector2(160, 40)
-const SLOT := 170.0
+const SLOT := 150.0
 const TRAY := 130.0
-const BENCH_X := [220.0, 1090.0]
+const GAP := 16.0
+const BENCH_X := [110.0, 990.0]
 const BENCH_Y := 250.0
 const TRAY_Y := 700.0
 
@@ -19,6 +20,8 @@ var shake := 0.0
 var hitstop := 0.0
 var pulse := [0.0, 0.0]
 var dash_pressed := false
+var notice := ""
+var notice_t := 0.0
 
 func _ready() -> void:
 	_restart()
@@ -35,6 +38,7 @@ func _mouse() -> Vector2:
 func _process(delta: float) -> void:
 	time += delta
 	shake = max(0.0, shake - delta * 30.0)
+	notice_t = max(0.0, notice_t - delta)
 	for b in 2:
 		pulse[b] = max(0.0, pulse[b] - delta * 4.0)
 	if hitstop > 0.0:
@@ -55,16 +59,11 @@ func _process(delta: float) -> void:
 
 func _input_now() -> Dictionary:
 	if bench:
-		return {"aim": sim.player.pos}
+		return {}
 	var mv := Vector2(
-		float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
-		float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
-	return {
-		"move": mv,
-		"aim": _mouse() - ORIGIN,
-		"throw": [Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)],
-		"dash": dash_pressed,
-	}
+		float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
+		float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
+	return {"move": mv, "dash": dash_pressed}
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -90,12 +89,6 @@ func _toggle_bench() -> void:
 		sim.start_stage()
 
 func _on_press(pos: Vector2) -> void:
-	if sim.state == "reward":
-		for i in 3:
-			if _reward_rect(i).has_point(pos):
-				sim.choose_reward(i)
-				bench = true
-		return
 	if not bench:
 		return
 	if _close_rect().has_point(pos):
@@ -112,7 +105,7 @@ func _on_release(pos: Vector2) -> void:
 	var dst: Array = ["inv", -1]
 	var found := false
 	for spot in _spots():
-		if spot.loc[0] == "slot" and spot.rect.grow(12).has_point(pos):
+		if spot.loc[0] == "slot" and spot.rect.grow(8).has_point(pos):
 			dst = spot.loc
 			found = true
 	if found or pos.y > TRAY_Y - 60.0:
@@ -125,16 +118,13 @@ func _spots() -> Array:
 	var out: Array = []
 	for b in 2:
 		for s in Sim.SLOTS:
-			out.append({"loc": ["slot", b, s], "id": sim.bottles[b][s], "rect": Rect2(BENCH_X[b] + s * (SLOT + 30.0), BENCH_Y, SLOT, SLOT)})
+			out.append({"loc": ["slot", b, s], "id": sim.bottles[b][s], "rect": Rect2(BENCH_X[b] + s * (SLOT + GAP), BENCH_Y, SLOT, SLOT)})
 	for i in sim.inventory.size():
-		out.append({"loc": ["inv", i], "id": sim.inventory[i], "rect": Rect2(220.0 + i * (TRAY + 24.0), TRAY_Y, TRAY, TRAY)})
+		out.append({"loc": ["inv", i], "id": sim.inventory[i], "rect": _tray_rect(i)})
 	return out
 
-func _reward_rect(i: int) -> Rect2:
-	return Rect2(330.0 + i * 440.0, 330.0, 380.0, 460.0)
-
 func _close_rect() -> Rect2:
-	return Rect2(1480.0, 900.0, 320.0, 110.0)
+	return Rect2(1500.0, 950.0, 320.0, 100.0)
 
 func _read_fx() -> void:
 	for f in sim.fx:
@@ -156,6 +146,9 @@ func _read_fx() -> void:
 				effects.append({"t": "hurt", "age": 0.0, "life": 0.3})
 			"throw":
 				pulse[f.bottle] = 1.0
+			"pick":
+				notice = "%s — %s" % [Pieces.DATA[f.id].name, "빈 칸에 꽂혔습니다" if f.slotted else "주머니에 넣었습니다. Tab으로 꽂으세요"]
+				notice_t = 3.0
 	sim.fx.clear()
 
 # --- 그리기 ---
@@ -176,8 +169,6 @@ func _draw() -> void:
 		if e.t == "hurt":
 			draw_rect(Rect2(0, 0, 1920, 1080), Color(Style.EMBER, 0.35 * (1.0 - e.age / e.life)))
 	match sim.state:
-		"reward":
-			_draw_reward()
 		"dead":
 			_draw_end("쓰러졌다", Style.EMBER)
 		"won":
@@ -194,13 +185,18 @@ func _draw_arena() -> void:
 		draw_line(Vector2(0, y), Vector2(Sim.ARENA.x, y), Color(Style.MOSS, 0.18), 2.0)
 	draw_rect(rect, Style.MOSS, false, 6.0)
 	var p: Dictionary = sim.player
-	# 조준: 떨어질 자리
-	if sim.state == "fight" and not bench:
-		var aim: Vector2 = p.pos + (_mouse() - ORIGIN - p.pos).limit_length(Sim.THROW_RANGE)
-		draw_arc(p.pos, Sim.THROW_RANGE, 0, TAU, 96, Color(Style.PARCHMENT, 0.06), 2.0)
-		draw_circle(aim, 26.0, Color(Style.NIGHT, 0.45))
-		draw_arc(aim, 26.0, 0, TAU, 32, Color(Style.PARCHMENT, 0.8), 3.0)
-		draw_circle(aim, 4.0, Style.PARCHMENT)
+	if sim.state == "fight":
+		draw_arc(p.pos, Sim.THROW_RANGE, 0, TAU, 96, Color(Style.PARCHMENT, 0.07), 2.0)
+	for d in sim.drops:
+		var bob := Vector2(0, sin(time * 4.0 + d.pos.x) * 6.0)
+		draw_circle(d.pos + Vector2(0, 44), 40.0, Color(Style.NIGHT, 0.5))
+		draw_arc(d.pos, 62.0, -PI / 2, -PI / 2 + TAU * sim.drop_t / Sim.DROP_TIME, 48, Style.LIME, 5.0)
+		draw_set_transform(Vector2.ZERO)
+		_draw_piece(ORIGIN + d.pos + bob, 96.0, d.id)
+		draw_set_transform(ORIGIN)
+		draw_multiline_string(FONT, d.pos + Vector2(-90, 100), Pieces.DATA[d.id].desc, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 22, 3, Color(Style.PARCHMENT, 0.85))
+	if not sim.drops.is_empty():
+		_center_text(sim.drops[1].pos - Vector2(0, 110), "하나를 밟아 줍기", 40, Style.LIME)
 	for e in effects:
 		var k: float = e.age / e.life
 		match e.t:
@@ -308,87 +304,92 @@ func _draw_piece(center: Vector2, size: float, id: String, dead: bool = false) -
 func _draw_hud() -> void:
 	var p: Dictionary = sim.player
 	for i in p.max_hp:
-		var c := Vector2(760.0 + i * 56.0, 900.0)
+		var c := Vector2(780.0 + i * 56.0, 890.0)
 		draw_circle(c, 20.0, Style.EMBER if i < p.hp else Color(Style.PARCHMENT, 0.15))
-	_text(Vector2(760, 990), "방 %d / 3   무리 %d / 2" % [min(3, sim.room()), sim.stage % 2 + 1], 40)
-	_text(Vector2(760, 1045), "정수 %d   가장 큰 연쇄 ×%d" % [sim.essence, sim.best_chain], 40, Style.LIME)
+	draw_rect(Rect2(760, 925, 400, 26), Color(Style.PARCHMENT, 0.15))
+	draw_rect(Rect2(760, 925, 400.0 * sim.mana / Sim.MAX_MANA, 26), Style.VIOLET)
+	_text(Vector2(1170, 948), "마나", 28, Style.VIOLET.lightened(0.3))
+	_text(Vector2(760, 1000), "방 %d / 3   무리 %d / %d" % [min(3, sim.room()), sim.stage % Sim.WAVES_PER_ROOM + 1, Sim.WAVES_PER_ROOM], 36)
+	_text(Vector2(760, 1048), "정수 %d   가장 큰 연쇄 ×%d" % [sim.essence, sim.best_chain], 36, Style.LIME)
 	for b in 2:
-		var x := 160.0 if b == 0 else 1760.0 - 3 * 100.0
-		_text(Vector2(x, 890), "왼쪽 클릭" if b == 0 else "오른쪽 클릭", 32, Color(Style.PARCHMENT, 0.7))
+		var x := 160.0 if b == 0 else 1760.0 - Sim.SLOTS * 84.0
 		var plan: Dictionary = sim.plans[b]
+		_text(Vector2(x, 890), "%s 병   마나 %d" % ["왼손" if b == 0 else "오른손", plan.mana if not plan.payloads.is_empty() else 0], 30, Color(Style.PARCHMENT, 0.7))
 		for s in Sim.SLOTS:
-			var rect := Rect2(x + s * 100.0, 905.0 - pulse[b] * 10.0, 92.0, 92.0)
+			var rect := Rect2(x + s * 84.0, 905.0 - pulse[b] * 10.0, 78.0, 78.0)
 			draw_rect(rect, Color(Style.NIGHT, 0.9))
 			draw_rect(rect, Style.MOSS, false, 3.0)
 			var id: String = sim.bottles[b][s]
 			if id != "":
-				_draw_piece(rect.get_center(), 72.0, id, plan.dead.has(s))
-		var total: float = Sim.BASE_COOLDOWN * plan.cooldown
-		draw_rect(Rect2(x, 1010, 292.0, 10), Color(Style.PARCHMENT, 0.15))
-		draw_rect(Rect2(x, 1010, 292.0 * (1.0 - sim.cooldown[b] / total), 10), Style.VIOLET)
+				_draw_piece(rect.get_center(), 62.0, id, plan.dead.has(s))
+		# 이 병을 던지는 데 필요한 마나 대비 지금 마나
+		var need: float = min(float(plan.mana), Sim.MAX_MANA)
+		draw_rect(Rect2(x, 995, 414.0, 8), Color(Style.PARCHMENT, 0.15))
+		if not plan.payloads.is_empty():
+			draw_rect(Rect2(x, 995, 414.0 * min(1.0, sim.mana / need), 8), Style.VIOLET)
+	if notice_t > 0.0:
+		_center_text(Vector2(960, 800), notice, 36, Color(Style.LIME, min(1.0, notice_t)))
 	if sim.state == "fight" and not bench:
-		_text(Vector2(160, 1060), "WASD 이동 · 스페이스 대시 · Tab 작업대", 32, Color(Style.PARCHMENT, 0.6))
+		_text(Vector2(160, 1050), "WASD 이동 · 스페이스 대시 · Tab 작업대", 28, Color(Style.PARCHMENT, 0.6))
 
 func _draw_bench() -> void:
-	draw_rect(Rect2(0, 0, 1920, 1080), Color(Style.NIGHT, 0.88))
-	_text(Vector2(220, 130), "병에 조각을 끌어다 꽂으세요", 64)
-	_text(Vector2(220, 190), "둥근 조각 = 재료   세모 = 오른쪽 재료를 바꿈   네모 = 오른쪽 전부를 나중에 터뜨림", 36, Color(Style.PARCHMENT, 0.75))
+	draw_rect(Rect2(0, 0, 1920, 1080), Color(Style.NIGHT, 0.9))
+	_text(Vector2(110, 110), "병에 조각을 끌어다 꽂으세요", 64)
+	_text(Vector2(110, 168), "둥근 조각 = 재료   세모 = 오른쪽 재료를 바꿈   네모 = 오른쪽 전부를 나중에 터뜨림   숫자 = 마나", 34, Color(Style.PARCHMENT, 0.75))
 	var hover := ""
 	for b in 2:
 		var plan: Dictionary = sim.plans[b]
-		_text(Vector2(BENCH_X[b], BENCH_Y - 20.0), "왼손 병 (왼쪽 클릭)" if b == 0 else "오른손 병 (오른쪽 클릭)", 36, Style.VIOLET.lightened(0.3))
+		var cost: int = plan.mana if not plan.payloads.is_empty() else 0
+		_text(Vector2(BENCH_X[b], BENCH_Y - 20.0), "왼손 병" if b == 0 else "오른손 병", 36, Style.VIOLET.lightened(0.3))
+		var every: float = max(Sim.BASE_COOLDOWN, cost / Sim.MANA_REGEN)
+		_text(Vector2(BENCH_X[b] + 180.0, BENCH_Y - 20.0), "마나 %d  ·  혼자 던지면 %.1f초마다" % [cost, every], 32, Style.EMBER if cost > 60 else Style.PARCHMENT)
 		for s in Sim.SLOTS:
-			var rect := Rect2(BENCH_X[b] + s * (SLOT + 30.0), BENCH_Y, SLOT, SLOT)
-			var over := rect.grow(12).has_point(_mouse())
+			var rect := Rect2(BENCH_X[b] + s * (SLOT + GAP), BENCH_Y, SLOT, SLOT)
+			var over := rect.grow(8).has_point(_mouse())
 			draw_rect(rect, Style.MOSS.darkened(0.6))
 			draw_rect(rect, Style.LIME if over and not drag.is_empty() else Style.MOSS, false, 6.0 if over else 4.0)
-			if s < Sim.SLOTS - 1:
-				_center_text(rect.get_center() + Vector2(SLOT * 0.5 + 15.0, 0), "›", 48, Color(Style.PARCHMENT, 0.4))
 			var id: String = sim.bottles[b][s]
 			if id != "" and not _dragging(["slot", b, s]):
-				_draw_piece(rect.get_center(), SLOT - 30.0, id, plan.dead.has(s))
+				_draw_piece(rect.get_center(), SLOT - 26.0, id, plan.dead.has(s))
+				_draw_cost(rect, id, plan.dead.has(s))
 				if over:
 					hover = id
-		var summary := BottleParser.describe(plan)
-		draw_multiline_string(FONT, Vector2(BENCH_X[b], BENCH_Y + SLOT + 60.0), summary, HORIZONTAL_ALIGNMENT_LEFT, 600.0, 36, 2, Style.LIME)
+		draw_multiline_string(FONT, Vector2(BENCH_X[b], BENCH_Y + SLOT + 56.0), BottleParser.describe(plan), HORIZONTAL_ALIGNMENT_LEFT, 820.0, 34, 3, Style.LIME)
 		if not plan.dead.is_empty():
-			_text(Vector2(BENCH_X[b], BENCH_Y + SLOT + 160.0), "회색 조각은 지금 자리에서 아무 일도 하지 않습니다", 30, Style.EMBER)
-	_text(Vector2(220, TRAY_Y - 30.0), "주머니", 36, Color(Style.PARCHMENT, 0.75))
-	draw_rect(Rect2(200, TRAY_Y - 16.0, 1520, TRAY + 32.0), Color(Style.MOSS, 0.25))
+			_text(Vector2(BENCH_X[b], BENCH_Y + SLOT + 200.0), "회색 조각은 지금 자리에서 아무 일도 하지 않습니다", 28, Style.EMBER)
+	_text(Vector2(110, TRAY_Y - 30.0), "주머니", 36, Color(Style.PARCHMENT, 0.75))
+	draw_rect(Rect2(90, TRAY_Y - 16.0, 1740, TRAY + 32.0), Color(Style.MOSS, 0.25))
 	for i in sim.inventory.size():
-		var rect := Rect2(220.0 + i * (TRAY + 24.0), TRAY_Y, TRAY, TRAY)
+		var rect := _tray_rect(i)
 		if not _dragging(["inv", i]):
 			_draw_piece(rect.get_center(), TRAY - 14.0, sim.inventory[i])
+			_draw_cost(rect, sim.inventory[i], false)
 			if rect.has_point(_mouse()):
 				hover = sim.inventory[i]
 	if not drag.is_empty():
 		hover = drag.id
-		_draw_piece(_mouse(), SLOT - 30.0, drag.id)
+		_draw_piece(_mouse(), SLOT - 26.0, drag.id)
 	if hover != "":
-		_text(Vector2(220, 940), "%s — %s" % [Pieces.DATA[hover].name, Pieces.DATA[hover].desc], 40)
+		_text(Vector2(110, 930), "%s — %s (마나 %d)" % [Pieces.DATA[hover].name, Pieces.DATA[hover].desc, Pieces.DATA[hover].mana], 38)
+	_text(Vector2(110, 1000), "병은 마나가 차면 가까운 적에게 스스로 던져집니다. 많이 꽂을수록 세지만 그만큼 드물게 던집니다.", 30, Color(Style.PARCHMENT, 0.7))
 	var close := _close_rect()
 	var hot := close.has_point(_mouse())
 	draw_rect(close, Style.VIOLET.lightened(0.15) if hot else Style.VIOLET)
 	draw_rect(close, Style.PARCHMENT, false, 4.0)
 	_center_text(close.get_center(), "싸우러 가기" if sim.state == "prep" else "돌아가기", 44, Style.NIGHT)
-	_text(Vector2(1480, 1050), "Tab으로도 열고 닫습니다", 28, Color(Style.PARCHMENT, 0.6))
 	if sim.state == "fight":
-		_text(Vector2(1300, 130), "시간이 느리게 흐르는 중", 40, Style.EMBER)
+		_text(Vector2(1400, 110), "시간이 느리게 흐르는 중", 40, Style.EMBER)
+
+func _tray_rect(i: int) -> Rect2:
+	return Rect2(110.0 + i * (TRAY + 14.0), TRAY_Y, TRAY, TRAY)
+
+func _draw_cost(rect: Rect2, id: String, dead: bool) -> void:
+	var c := rect.position + Vector2(rect.size.x - 20.0, 20.0)
+	draw_circle(c, 20.0, Style.NIGHT)
+	_center_text(c, "0" if dead else str(Pieces.DATA[id].mana), 22, Style.VIOLET.lightened(0.4))
 
 func _dragging(loc: Array) -> bool:
 	return not drag.is_empty() and drag.loc == loc
-
-func _draw_reward() -> void:
-	draw_rect(Rect2(0, 0, 1920, 1080), Color(Style.NIGHT, 0.88))
-	_center_text(Vector2(960, 200), "조각 하나를 고르세요", 64)
-	for i in 3:
-		var rect := _reward_rect(i)
-		var hot := rect.has_point(_mouse())
-		var id: String = sim.reward[i]
-		draw_rect(rect.grow(8.0 if hot else 0.0), Style.MOSS.darkened(0.45))
-		draw_rect(rect.grow(8.0 if hot else 0.0), Style.LIME if hot else Style.MOSS, false, 8.0 if hot else 4.0)
-		_draw_piece(rect.position + Vector2(190, 150), 200.0, id)
-		draw_multiline_string(FONT, rect.position + Vector2(24, 320), Pieces.DATA[id].desc, HORIZONTAL_ALIGNMENT_CENTER, 332.0, 32, 3, Style.PARCHMENT)
 
 func _draw_end(title: String, color: Color) -> void:
 	draw_rect(Rect2(0, 0, 1920, 1080), Color(Style.NIGHT, 0.88))

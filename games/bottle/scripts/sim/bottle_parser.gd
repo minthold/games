@@ -6,7 +6,7 @@ extends RefCounted
 ##   payloads: [{ing, mods: [id...]}],   왼쪽부터 같은 자리에서 차례로 터진다
 ##   trigger: null | {kind, plan},       마개가 묶은 오른쪽 전부
 ##   dead: [칸 번호...],                  아무 일도 하지 않는 조각
-##   cooldown: 다시 던지기 시간 배수,
+##   mana: 한 번 던지는 데 드는 마나(아무 일도 안 하는 조각은 0),
 ## }
 
 static func parse(slots: Array) -> Dictionary:
@@ -17,7 +17,7 @@ static func _parse(slots: Array, start: int) -> Dictionary:
 	var dead: Array = []
 	var pending: Array = []
 	var trigger = null
-	var cooldown := 1.0
+	var mana := 0
 	var i := start
 	while i < slots.size():
 		var id: String = slots[i]
@@ -31,9 +31,10 @@ static func _parse(slots: Array, start: int) -> Dictionary:
 				var mods: Array = []
 				for m in pending:
 					mods.append(slots[m])
+					mana += Pieces.DATA[slots[m]].mana
+				mana += Pieces.DATA[id].mana
 				pending = []
 				payloads.append({"ing": id, "mods": mods})
-				cooldown *= pow(1.5, mods.count("strong"))
 			Pieces.CAP:
 				dead.append_array(pending)
 				pending = []
@@ -46,12 +47,12 @@ static func _parse(slots: Array, start: int) -> Dictionary:
 						dead.append(i)
 					else:
 						trigger = {"kind": id, "plan": sub}
-						cooldown *= sub.cooldown
+						mana += sub.mana + Pieces.DATA[id].mana
 					break
 		i += 1
 	dead.append_array(pending)
 	dead.sort()
-	return {"payloads": payloads, "trigger": trigger, "dead": dead, "cooldown": cooldown}
+	return {"payloads": payloads, "trigger": trigger, "dead": dead, "mana": max(mana, 1)}
 
 static func describe(plan: Dictionary) -> String:
 	if plan.payloads.is_empty():
