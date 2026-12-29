@@ -21,6 +21,7 @@ Minthold 인디 게임 모노레포 (Godot 4 + GDScript).
 | [jianghu](games/jianghu) | 강호 객잔 (Jianghu Inn) | (준비 중) |
 | [grove](games/grove) | 작은 숲 (Little Grove) | (준비 중) |
 | [isle](games/isle) | 섬의 분노 (Wrath of the Isle) | (준비 중) |
+| [bottle](games/bottle) | 병 마녀 (Bottle Witch) | (준비 중) |
 
 ## 규칙
 
