@@ -1,0 +1,25 @@
+name: bottle
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - games/bottle/**
+      - .github/workflows/bottle.yml
+      - .github/workflows/godot.yml
+  workflow_dispatch:
+
+concurrency:
+  group: bottle-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  game:
+    uses: ./.github/workflows/godot.yml
+    with:
+      game: bottle
+    secrets: inherit
