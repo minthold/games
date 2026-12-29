@@ -6,34 +6,46 @@ extends RefCounted
 const TICK := 1.0 / 30.0
 const ARENA := Vector2(1600, 800)
 const THROW_RANGE := 620.0
-const SLOTS := 5
+const START_SLOTS := 4
+const MAX_SLOTS := 6
 const BASE_COOLDOWN := 0.6
 const MAX_MANA := 100.0
-const MANA_REGEN := 24.0
+const MANA_REGEN := 20.0
+const REGEN_STEP := 4.0
+const ORB_MANA := 3.0
+const ORB_TIME := 10.0
+const LOOT_TIME := 25.0
+const ELITE_HP := 3.5
 
 const KINDS := {
 	"shroom": {"hp": 14.0, "speed": 100.0, "r": 18.0, "dmg": 1},
 	"toad": {"hp": 80.0, "speed": 50.0, "r": 38.0, "dmg": 2},
 	"shaman": {"hp": 26.0, "speed": 80.0, "r": 22.0, "dmg": 1},
 }
-const WAVES_PER_ROOM := 3
-const DROP_TIME := 8.0
-## 방 3개 × 무리 3번. 무리 사이에 멈추지 않는다.
+const WAVES_PER_ROOM := 4
+## 무리를 이 시간 안에 못 잡으면 다음 무리가 겹쳐 온다.
+const WAVE_LIMIT := 22.0
+## 무리마다 적 체력이 이만큼씩 는다. 시작 병으로는 끝까지 못 간다.
+const HP_GROWTH := 0.2
+## 방 3개 × 무리 4번. 무리 사이에 멈추지 않는다.
 const STAGES := [
 	{"shroom": 6},
 	{"shroom": 9, "toad": 1},
 	{"shroom": 8, "shaman": 2},
 	{"shroom": 12, "toad": 2},
-	{"shroom": 10, "toad": 1, "shaman": 3},
-	{"shroom": 16, "toad": 2, "shaman": 2},
-	{"shroom": 14, "toad": 3, "shaman": 2},
+	{"shroom": 12, "shaman": 3},
+	{"shroom": 14, "toad": 2, "shaman": 2},
+	{"shroom": 18, "toad": 3},
 	{"shroom": 16, "toad": 2, "shaman": 4},
-	{"shroom": 24, "toad": 4, "shaman": 4},
+	{"shroom": 20, "toad": 3, "shaman": 3},
+	{"shroom": 24, "toad": 4, "shaman": 3},
+	{"shroom": 22, "toad": 4, "shaman": 5},
+	{"shroom": 30, "toad": 6, "shaman": 5},
 ]
 
 var rng := RandomNumberGenerator.new()
 var tick := 0
-var state := "prep"  # prep | fight | won | dead
+var state := "prep"  # prep | fight | shop | won | dead
 var stage := 0
 var player := {}
 var enemies: Array = []
@@ -41,14 +53,22 @@ var flasks: Array = []
 var shots: Array = []
 var events: Array = []
 var fx: Array = []
-var bottles: Array = [["fire", "", "", "", ""], ["frost", "", "", "", ""]]
-var mana := MAX_MANA
-var inventory: Array = ["split", "on_burst", "bolt"]
+var bottles: Array = [["fire", "", "", ""], ["frost", "", "", ""]]
+## 병마다 마나 회복(초당). 가게에서 올린다.
+var regen: Array = [MANA_REGEN, MANA_REGEN]
+## 병마다 마나 통이 따로 있다.
+var mana: Array = [MAX_MANA, MAX_MANA]
+## 죽은 적이 남기는 정수 [{pos, life}]. 주우면 두 병 마나가 찬다.
+var orbs: Array = []
+var inventory: Array = ["split", "on_burst"]
 var plans: Array = []
 var cooldown: Array = [0.0, 0.0]
-## 무리를 깨면 바닥에 떨어지는 조각 [{id, pos}]. 하나를 밟으면 줍고 나머지는 사라진다.
-var drops: Array = []
-var drop_t := 0.0
+## 우두머리 적이 떨어뜨린 조각 [{id, pos, life}]. 다가가면 주머니로 들어온다.
+var loot: Array = []
+## 방 사이 가게 [{id, price, sold}]. id "heal"은 체력 2 회복.
+var shop: Array = []
+var shop_visits := 0
+var wave_t := 0.0
 var essence := 0
 var best_chain := 0
 var _kills := {}
@@ -66,15 +86,29 @@ func room() -> int:
 # --- 조립 ---
 
 ## 자리 = ["inv", 번호] 또는 ["slot", 병, 칸]. 두 자리의 조각을 맞바꾼다.
+## 같은 조각 둘이 만나면 한 단계 위 조각 하나로 합쳐진다.
 func move(src: Array, dst: Array) -> void:
 	var a := _take(src)
 	if a == "":
 		return
 	var b := _take(dst) if dst[0] == "slot" else ""
-	_put(dst, a)
-	if b != "":
-		_put(src if src[0] == "slot" else ["inv", -1], b)
+	if a == b and Pieces.level(a) < Pieces.MAX_LEVEL:
+		_put(dst, Pieces.with_level(a, Pieces.level(a) + 1))
+		fx.append({"t": "merge"})
+	else:
+		_put(dst, a)
+		if b != "":
+			_put(src if src[0] == "slot" else ["inv", -1], b)
 	_reparse()
+
+## 주머니 조각 둘을 합친다.
+func merge_inventory(i: int, j: int) -> bool:
+	if i == j or inventory[i] != inventory[j] or Pieces.level(inventory[i]) >= Pieces.MAX_LEVEL:
+		return false
+	inventory[j] = Pieces.with_level(inventory[j], Pieces.level(inventory[j]) + 1)
+	inventory.remove_at(i)
+	fx.append({"t": "merge"})
+	return true
 
 func _take(loc: Array) -> String:
 	if loc[0] == "slot":
@@ -101,41 +135,101 @@ func start_stage() -> void:
 		state = "fight"
 		_spawn_stage()
 
+## 무리마다 우두머리 하나가 섞여 온다. 잡으면 조각을 떨어뜨린다.
 func _spawn_stage() -> void:
 	var spec: Dictionary = STAGES[stage]
+	var elite_kind: String = "toad" if spec.has("toad") else "shroom"
+	var first := true
 	for kind in spec:
 		var left: int = spec[kind]
 		while left > 0:
 			var group: int = min(left, 4 if kind == "shroom" else 1)
 			var center := _edge_point()
 			for i in group:
-				_spawn(kind, center + Vector2(rng.randf_range(-50, 50), rng.randf_range(-50, 50)))
+				_spawn(kind, center + Vector2(rng.randf_range(-50, 50), rng.randf_range(-50, 50)), first and kind == elite_kind)
+				if kind == elite_kind:
+					first = false
 			left -= group
 
-## 주운 조각은 빈 칸이 있으면 바로 꽂히고, 없으면 주머니로 간다.
-func _pick(id: String) -> void:
-	for b in 2:
-		var s: int = bottles[b].find("")
-		if s >= 0:
-			bottles[b][s] = id
-			_reparse()
-			fx.append({"t": "pick", "id": id, "slotted": true})
-			return
-	inventory.append(id)
-	fx.append({"t": "pick", "id": id, "slotted": false})
+func _random_piece() -> String:
+	var pool: Array = Pieces.DATA.keys()
+	return pool[rng.randi_range(0, pool.size() - 1)]
 
-func _step_drops() -> void:
-	drop_t -= TICK
-	var picked := ""
-	for d in drops:
-		if d.pos.distance_to(player.pos) < 56.0:
-			picked = d.id
-			break
-	if picked != "":
-		_pick(picked)
-	if picked != "" or drop_t <= 0.0:
-		drops = []
-		_spawn_stage()
+# --- 가게 ---
+
+func _open_shop() -> void:
+	state = "shop"
+	shop_visits += 1
+	flasks = []
+	shots = []
+	# 남은 정수와 조각은 가게에 들어가며 모두 줍는다.
+	essence += orbs.size()
+	orbs = []
+	for l in loot:
+		inventory.append(l.id)
+	loot = []
+	_stock_shop()
+
+func _stock_shop() -> void:
+	shop = []
+	var mult: float = 1.0 + 0.25 * (shop_visits - 1)
+	while shop.size() < 5:
+		var id := _random_piece()
+		if shop.all(func(it): return it.id != id):
+			shop.append({"id": id, "price": int(Pieces.price(id) * mult), "sold": false})
+	shop.append({"id": "heal", "price": int(12 * mult), "sold": false})
+
+func buy(i: int) -> bool:
+	var it: Dictionary = shop[i]
+	if state != "shop" or it.sold or essence < it.price:
+		return false
+	if it.id == "heal":
+		if player.hp >= player.max_hp:
+			return false
+		player.hp = min(player.max_hp, player.hp + 2)
+	else:
+		inventory.append(it.id)
+	essence -= it.price
+	it.sold = true
+	return true
+
+func reroll_price() -> int:
+	return 4
+
+func reroll() -> bool:
+	if state != "shop" or essence < reroll_price():
+		return false
+	essence -= reroll_price()
+	_stock_shop()
+	return true
+
+func slot_price(b: int) -> int:
+	return 25 + 20 * (bottles[b].size() - START_SLOTS)
+
+func buy_slot(b: int) -> bool:
+	if state != "shop" or bottles[b].size() >= MAX_SLOTS or essence < slot_price(b):
+		return false
+	essence -= slot_price(b)
+	bottles[b].append("")
+	return true
+
+func regen_price(b: int) -> int:
+	return 20 + 12 * int(round((regen[b] - MANA_REGEN) / REGEN_STEP))
+
+func buy_regen(b: int) -> bool:
+	if state != "shop" or essence < regen_price(b):
+		return false
+	essence -= regen_price(b)
+	regen[b] += REGEN_STEP
+	return true
+
+func leave_shop() -> void:
+	if state != "shop":
+		return
+	state = "fight"
+	shop = []
+	mana = [_mana_cap(0), _mana_cap(1)]
+	_next_stage()
 
 func _edge_point() -> Vector2:
 	var p := Vector2.ZERO
@@ -149,37 +243,21 @@ func _edge_point() -> Vector2:
 			break
 	return p
 
-func _spawn(kind: String, pos: Vector2) -> void:
+func _spawn(kind: String, pos: Vector2, elite: bool = false) -> void:
 	var k: Dictionary = KINDS[kind]
+	var hp: float = k.hp * (1.0 + HP_GROWTH * stage) * (ELITE_HP if elite else 1.0)
 	_next_enemy += 1
 	enemies.append({
 		"id": _next_enemy, "kind": kind, "pos": pos.clamp(Vector2(30, 30), ARENA - Vector2(30, 30)),
-		"hp": k.hp, "max_hp": k.hp, "r": k.r, "spawn_t": 0.9 + rng.randf() * 0.4,
+		"hp": hp, "max_hp": hp, "r": k.r * (1.35 if elite else 1.0), "elite": elite, "spawn_t": 0.9 + rng.randf() * 0.4,
 		"burn_t": 0.0, "burn_dps": 0.0, "burn_ctx": {}, "chill_t": 0.0, "frozen_t": 0.0,
 		"pull_t": 0.0, "pull_to": Vector2.ZERO, "cd": 1.5 + rng.randf(), "flash": 0.0,
 	})
 
-func _clear_stage() -> void:
-	shots = []
+func _next_stage() -> void:
 	stage += 1
-	if stage >= STAGES.size():
-		state = "won"
-		return
-	if stage % WAVES_PER_ROOM == 0:
-		player.hp = min(player.max_hp, player.hp + 2)
-	var pool: Array = Pieces.DATA.keys()
-	var ids: Array = []
-	while ids.size() < 3:
-		var id: String = pool[rng.randi_range(0, pool.size() - 1)]
-		if not ids.has(id):
-			ids.append(id)
-	# 실수로 밟지 않게 마녀에게서 조금 떨어진 곳에 한 줄로 놓는다.
-	var row_y: float = player.pos.y - 230.0 if player.pos.y > ARENA.y / 2.0 else player.pos.y + 230.0
-	var row_x: float = clamp(player.pos.x, 300.0, ARENA.x - 300.0)
-	for i in 3:
-		drops.append({"id": ids[i], "pos": Vector2(row_x + (i - 1) * 200.0, row_y)})
-	drop_t = DROP_TIME
-	fx.append({"t": "clear"})
+	wave_t = 0.0
+	_spawn_stage()
 
 func score() -> int:
 	return (stage * 100 + essence) * max(1, best_chain)
@@ -198,10 +276,20 @@ func step(inp: Dictionary) -> void:
 	enemies = enemies.filter(func(e): return e.hp > 0.0)
 	if player.hp <= 0:
 		state = "dead"
-	elif not drops.is_empty():
-		_step_drops()
-	elif enemies.is_empty() and flasks.is_empty() and events.is_empty():
-		_clear_stage()
+		return
+	wave_t += TICK
+	var last: bool = stage == STAGES.size() - 1
+	var room_end: bool = (stage + 1) % WAVES_PER_ROOM == 0
+	if enemies.is_empty() and flasks.is_empty() and events.is_empty():
+		if last:
+			state = "won"
+			stage += 1
+		elif room_end:
+			_open_shop()
+		else:
+			_next_stage()
+	elif wave_t > WAVE_LIMIT and not room_end:
+		_next_stage()
 
 func _step_player(inp: Dictionary) -> void:
 	var p := player
@@ -223,11 +311,33 @@ func _step_player(inp: Dictionary) -> void:
 				p.inv = max(p.inv, 0.28)
 				fx.append({"t": "dash", "pos": p.pos})
 	p.pos = p.pos.clamp(Vector2(24, 24), ARENA - Vector2(24, 24))
-	mana = min(MAX_MANA, mana + MANA_REGEN * TICK)
+	for o in orbs:
+		o.life -= TICK
+		var gap: Vector2 = p.pos - o.pos
+		if gap.length() < 150.0:
+			o.pos += gap.normalized() * 520.0 * TICK
+		if gap.length() < 30.0:
+			o.life = 0.0
+			essence += o.get("worth", 1)
+			for b in 2:
+				mana[b] = min(_mana_cap(b), mana[b] + ORB_MANA)
+			fx.append({"t": "orb"})
+	orbs = orbs.filter(func(o): return o.life > 0.0)
+	for l in loot:
+		l.life -= TICK
+		var gap: Vector2 = p.pos - l.pos
+		if gap.length() < 150.0:
+			l.pos += gap.normalized() * 520.0 * TICK
+		if gap.length() < 34.0:
+			l.life = 0.0
+			inventory.append(l.id)
+			fx.append({"t": "pick", "id": l.id})
+	loot = loot.filter(func(l): return l.life > 0.0)
 	for b in 2:
 		cooldown[b] = max(0.0, cooldown[b] - TICK)
+		mana[b] = min(_mana_cap(b), mana[b] + regen[b] * TICK)
 		var plan: Dictionary = plans[b]
-		if cooldown[b] > 0.0 or plan.payloads.is_empty() or mana < min(float(plan.mana), MAX_MANA):
+		if cooldown[b] > 0.0 or plan.payloads.is_empty() or mana[b] < plan.mana:
 			continue
 		var at_feet: bool = plan.payloads[0].mods.has("self")
 		var target = _nearest(p.pos, 170.0 if at_feet else THROW_RANGE)
@@ -241,10 +351,13 @@ func _step_player(inp: Dictionary) -> void:
 		_next_throw += 1
 		_kills[_next_throw] = 0
 		flasks.append({"from": p.pos, "to": to, "t": 0.0, "dur": dur, "plan": plan, "throw": _next_throw, "bottle": b})
-		mana = max(0.0, mana - plan.mana)
+		mana[b] -= plan.mana
 		cooldown[b] = BASE_COOLDOWN
 		cooldown[1 - b] = max(cooldown[1 - b], 0.2)
 		fx.append({"t": "throw", "bottle": b})
+
+func _mana_cap(b: int) -> float:
+	return max(MAX_MANA, float(plans[b].mana))
 
 func _step_flasks() -> void:
 	for f in flasks:
@@ -269,7 +382,7 @@ func _burst(ev: Dictionary) -> void:
 	var mods: Array = ev.payload.mods
 	var ing: String = ev.payload.ing
 	var trig = ev.trigger
-	var ctx := {"throw": ev.throw, "on_kill": trig.plan if trig != null and trig.kind == "on_kill" else null}
+	var ctx := {"throw": ev.throw, "power": ev.payload.get("power", 1.0), "on_kill": trig.plan if trig != null and trig.kind == "on_kill" else null}
 	var origin: Vector2 = ev.origin
 	var pos: Vector2 = ev.pos
 	if mods.has("self"):
@@ -299,11 +412,11 @@ func _burst(ev: Dictionary) -> void:
 			if target != null:
 				var rest: Array = mods.filter(func(m): return not ["bounce", "split", "line", "twice", "self", "homing"].has(m))
 				fx.append({"t": "hop", "from": pt, "to": target.pos})
-				events.append({"at": tick + 6, "payload": {"ing": ing, "mods": rest}, "origin": target.pos, "pos": target.pos, "throw": ev.throw, "trigger": trig, "last": ev.last})
+				events.append({"at": tick + 6, "payload": {"ing": ing, "power": ctx.power, "mods": rest}, "origin": target.pos, "pos": target.pos, "throw": ev.throw, "trigger": trig, "last": ev.last})
 	if mods.has("twice"):
 		var again: Array = mods.duplicate()
 		again.erase("twice")
-		events.append({"at": tick + 9, "payload": {"ing": ing, "mods": again}, "origin": origin, "pos": pos, "throw": ev.throw, "trigger": trig, "last": ev.last})
+		events.append({"at": tick + 9, "payload": {"ing": ing, "power": ctx.power, "mods": again}, "origin": origin, "pos": pos, "throw": ev.throw, "trigger": trig, "last": ev.last})
 
 ## 셋으로: 던진 방향 기준 부채꼴. 제자리에서 터질 때는 세 방향으로 퍼진다.
 func _split_points(origin: Vector2, pos: Vector2, splits: int) -> Array:
@@ -338,7 +451,7 @@ func _apply(ing: String, pt: Vector2, mods: Array, ctx: Dictionary) -> void:
 	var big := mods.count("big")
 	var strong := mods.count("strong")
 	var radius: float = d.radius * pow(1.41, big)
-	var dmg: float = d.dmg * pow(2.0, strong) * pow(0.8, big) * pow(0.6, mods.count("quick"))
+	var dmg: float = d.dmg * ctx.get("power", 1.0) * pow(2.0, strong) * pow(0.8, big) * pow(0.6, mods.count("quick"))
 	var lasts: float = pow(2.0, mods.count("long"))
 	fx.append({"t": "burst", "pos": pt, "r": radius, "ing": ing})
 	var hit: Array = []
@@ -349,7 +462,7 @@ func _apply(ing: String, pt: Vector2, mods: Array, ctx: Dictionary) -> void:
 		match ing:
 			"fire":
 				e.burn_t = 3.0 * lasts
-				e.burn_dps = max(e.burn_dps, 6.0 * pow(2.0, strong))
+				e.burn_dps = max(e.burn_dps, 6.0 * ctx.get("power", 1.0) * pow(2.0, strong))
 				e.burn_ctx = ctx
 			"frost":
 				if e.chill_t > 0.0 or e.frozen_t > 0.0:
@@ -389,7 +502,9 @@ func _hurt(e: Dictionary, dmg: float, ctx: Dictionary, shatter: bool = false) ->
 	var throw_id: int = ctx.get("throw", 0)
 	var chain: int = _kills.get(throw_id, 0) + 1
 	_kills[throw_id] = chain
-	essence += chain
+	orbs.append({"pos": e.pos, "life": ORB_TIME, "worth": 12 if e.elite else 2})
+	if e.elite:
+		loot.append({"id": _random_piece(), "pos": e.pos, "life": LOOT_TIME})
 	best_chain = max(best_chain, chain)
 	fx.append({"t": "kill", "pos": e.pos, "chain": chain, "r": e.r})
 	if ctx.get("on_kill") != null:

@@ -3,7 +3,7 @@ extends RefCounted
 ## 칸 줄(조각 id 배열, 빈 칸은 "") → 던지기 계획. 순수 함수.
 ##
 ## 계획 = {
-##   payloads: [{ing, mods: [id...]}],   왼쪽부터 같은 자리에서 차례로 터진다
+##   payloads: [{ing, power, mods: [이름...]}],   왼쪽부터 같은 자리에서 차례로 터진다
 ##   trigger: null | {kind, plan},       마개가 묶은 오른쪽 전부
 ##   dead: [칸 번호...],                  아무 일도 하지 않는 조각
 ##   mana: 한 번 던지는 데 드는 마나(아무 일도 안 하는 조각은 0),
@@ -30,11 +30,11 @@ static func _parse(slots: Array, start: int) -> Dictionary:
 			Pieces.ING:
 				var mods: Array = []
 				for m in pending:
-					mods.append(slots[m])
-					mana += Pieces.DATA[slots[m]].mana
-				mana += Pieces.DATA[id].mana
+					mods.append(Pieces.base(slots[m]))
+					mana += Pieces.mana(slots[m])
+				mana += Pieces.mana(id)
 				pending = []
-				payloads.append({"ing": id, "mods": mods})
+				payloads.append({"ing": Pieces.base(id), "power": Pieces.power(id), "mods": mods})
 			Pieces.CAP:
 				dead.append_array(pending)
 				pending = []
@@ -46,8 +46,8 @@ static func _parse(slots: Array, start: int) -> Dictionary:
 					if sub.payloads.is_empty():
 						dead.append(i)
 					else:
-						trigger = {"kind": id, "plan": sub}
-						mana += sub.mana + Pieces.DATA[id].mana
+						trigger = {"kind": Pieces.base(id), "plan": sub}
+						mana += sub.mana + Pieces.mana(id)
 					break
 		i += 1
 	dead.append_array(pending)

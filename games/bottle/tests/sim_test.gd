@@ -2,9 +2,10 @@ extends GdUnitTestSuite
 
 func _fight(bottle: Array, spots: Array, hp: float = 14.0) -> Sim:
 	var sim := Sim.new(7)
-	sim.bottles = [bottle, ["", "", "", "", ""]]
+	sim.bottles = [bottle, ["", "", "", ""]]
 	sim._reparse()
 	sim.state = "fight"
+	sim.stage = Sim.STAGES.size() - 1  # 다 잡아도 새 무리가 오지 않게
 	sim.player.pos = Vector2(200, 400)
 	for s in spots:
 		sim._spawn("shroom", s)
@@ -18,7 +19,7 @@ func _fight(bottle: Array, spots: Array, hp: float = 14.0) -> Sim:
 func _throw(sim: Sim, _aim: Vector2, ticks: int = 40) -> void:
 	sim.step({})
 	assert_int(sim.flasks.size()).is_equal(1)
-	sim.bottles[0] = ["", "", "", "", ""]
+	sim.bottles[0] = ["", "", "", ""]
 	sim._reparse()
 	for i in ticks:
 		sim.step({})
@@ -61,39 +62,82 @@ func test_chain_counts_kills_of_one_throw() -> void:
 	var sim := _fight(["big", "strong", "fire"], [Vector2(600, 400), Vector2(640, 400), Vector2(600, 440)], 10.0)
 	_throw(sim, Vector2(610, 410))
 	assert_int(sim.best_chain).is_equal(3)
-	assert_int(sim.essence).is_equal(6)
+	assert_int(sim.orbs.size()).is_equal(3)
 
 func test_move_swaps_slot_and_inventory() -> void:
 	var sim := Sim.new(1)
 	sim.move(["inv", 0], ["slot", 0, 0])
-	assert_array(sim.bottles[0]).contains_exactly(["split", "", "", "", ""])
+	assert_array(sim.bottles[0]).contains_exactly(["split", "", "", ""])
 	assert_bool(sim.inventory.has("fire")).is_true()
 	sim.move(["slot", 0, 0], ["slot", 1, 0])
-	assert_array(sim.bottles[0]).contains_exactly(["frost", "", "", "", ""])
-	assert_array(sim.bottles[1]).contains_exactly(["split", "", "", "", ""])
+	assert_array(sim.bottles[0]).contains_exactly(["frost", "", "", ""])
+	assert_array(sim.bottles[1]).contains_exactly(["split", "", "", ""])
 
-func test_clearing_wave_drops_three_pieces_without_stopping() -> void:
-	var sim := _fight(["big", "strong", "fire"], [Vector2(600, 400)], 5.0)
+func test_next_wave_comes_without_stopping() -> void:
+	var sim := _fight(["big", "strong", "fire", ""], [Vector2(600, 400)], 5.0)
+	sim.stage = 0
 	_throw(sim, Vector2(600, 400), 20)
 	assert_str(sim.state).is_equal("fight")
-	assert_int(sim.drops.size()).is_equal(3)
-	for d in sim.drops:
-		assert_float(d.pos.distance_to(sim.player.pos)).is_greater(150.0)
-	sim.player.pos = sim.drops[0].pos
-	var id: String = sim.drops[0].id
-	sim.step({})
-	assert_array(sim.drops).is_empty()
-	assert_bool(sim.bottles[0].has(id)).is_true()
+	assert_int(sim.stage).is_equal(1)
 	assert_bool(sim.enemies.size() > 0).is_true()
 
-func test_unpicked_drops_expire_and_next_wave_comes() -> void:
-	var sim := _fight(["big", "strong", "fire"], [Vector2(600, 400)], 5.0)
+func test_elite_drops_piece_and_walking_over_picks_it() -> void:
+	var sim := _fight(["big", "strong", "fire", ""], [Vector2(600, 400)], 5.0)
+	sim.stage = 0
+	sim.enemies[0].elite = true
+	var had: int = sim.inventory.size()
 	_throw(sim, Vector2(600, 400), 20)
-	sim.player.pos = Vector2(100, 700)
-	for i in int(Sim.DROP_TIME / Sim.TICK) + 2:
-		sim.step({})
-	assert_array(sim.drops).is_empty()
-	assert_bool(sim.enemies.size() > 0).is_true()
+	assert_int(sim.loot.size()).is_equal(1)
+	sim.player.pos = sim.loot[0].pos
+	sim.step({})
+	assert_array(sim.loot).is_empty()
+	assert_int(sim.inventory.size()).is_equal(had + 1)
+
+func test_room_end_opens_shop_and_buying_spends_essence() -> void:
+	var sim := _fight(["big", "strong", "fire", ""], [Vector2(600, 400)], 5.0)
+	sim.stage = Sim.WAVES_PER_ROOM - 1
+	_throw(sim, Vector2(600, 400), 20)
+	assert_str(sim.state).is_equal("shop")
+	assert_int(sim.shop.size()).is_equal(6)
+	sim.essence = 200
+	var had: int = sim.inventory.size()
+	assert_bool(sim.buy(0)).is_true()
+	assert_bool(sim.buy(0)).is_false()
+	assert_int(sim.inventory.size()).is_equal(had + 1)
+	assert_int(sim.essence).is_equal(200 - sim.shop[0].price)
+	assert_bool(sim.buy_slot(0)).is_true()
+	assert_int(sim.bottles[0].size()).is_equal(Sim.START_SLOTS + 1)
+	var every: float = sim.regen[1]
+	assert_bool(sim.buy_regen(1)).is_true()
+	assert_float(sim.regen[1]).is_equal(every + Sim.REGEN_STEP)
+	sim.leave_shop()
+	assert_str(sim.state).is_equal("fight")
+	assert_int(sim.stage).is_equal(Sim.WAVES_PER_ROOM)
+
+func test_cannot_buy_without_essence() -> void:
+	var sim := Sim.new(1)
+	sim.state = "shop"
+	sim._stock_shop()
+	sim.essence = 0
+	assert_bool(sim.buy(0)).is_false()
+	assert_bool(sim.buy_slot(0)).is_false()
+	assert_bool(sim.reroll()).is_false()
+
+func test_same_pieces_merge_into_next_level() -> void:
+	var sim := Sim.new(1)
+	sim.bottles[0] = ["fire", "", "", ""]
+	sim.inventory = ["fire", "split", "split"]
+	sim.move(["inv", 0], ["slot", 0, 0])
+	assert_str(sim.bottles[0][0]).is_equal("fire+")
+	assert_bool(sim.merge_inventory(0, 1)).is_true()
+	assert_array(sim.inventory).contains_exactly(["split+"])
+	assert_float(sim.plans[0].payloads[0].power).is_equal(1.6)
+
+func test_leveled_ingredient_hits_harder() -> void:
+	var sim := _fight(["fire+", "", "", ""], [Vector2(600, 400)], 1000.0)
+	sim.enemies[0].max_hp = 1000.0
+	_throw(sim, Vector2(600, 400), 25)
+	assert_float(sim.enemies[0].hp).is_less(1000.0 - 12.0 * 1.6 + 0.01)
 
 func test_line_bursts_three_times_along_throw() -> void:
 	var sim := _fight(["line", "fire", ""], [Vector2(600, 400), Vector2(710, 400), Vector2(821, 400)], 10.0)
@@ -119,7 +163,7 @@ func test_opener_doubles_damage_on_full_health() -> void:
 
 func test_bigger_bottle_costs_more_mana_and_throws_less_often() -> void:
 	var counts: Array = []
-	for bottle in [["fire", "", "", "", ""], ["split", "strong", "twice", "fire", ""]]:
+	for bottle in [["fire", "", "", ""], ["split", "strong", "twice", "fire"]]:
 		var sim := _fight(bottle, [Vector2(600, 400)], 100000.0)
 		var thrown := 0
 		for i in 600:
@@ -129,4 +173,13 @@ func test_bigger_bottle_costs_more_mana_and_throws_less_often() -> void:
 					thrown += 1
 			sim.fx.clear()
 		counts.append(thrown)
-	assert_bool(counts[0] > counts[1] * 2).is_true()
+	assert_bool(counts[0] > counts[1] * 1.5).is_true()
+
+func test_orb_refills_mana_of_both_bottles() -> void:
+	var sim := _fight(["fire", "", "", ""], [Vector2(1500, 700)], 100000.0)
+	sim.mana = [10.0, 10.0]
+	sim.orbs.append({"pos": sim.player.pos, "life": 5.0})
+	sim.step({})
+	assert_array(sim.orbs).is_empty()
+	assert_float(sim.mana[1]).is_greater(10.0 + Sim.ORB_MANA)
+	assert_int(sim.essence).is_equal(1)
