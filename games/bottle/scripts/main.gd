@@ -28,6 +28,13 @@ var notice := ""
 var notice_t := 0.0
 ## 디버그: F9 = 싸움을 봇이 대신 움직임, F10 = 3배속.
 var auto := false
+const SFX := ["throw", "burst", "glass", "kill", "chain", "zap", "shatter", "hurt", "orb", "dash", "click", "place", "merge", "buy", "slam", "boss", "reward", "lose"]
+var sounds := {}
+var voices: Array = []
+var voice_i := 0
+var last_played := {}
+var last_state := ""
+var last_essence := 0
 var arena_off := ORIGIN
 var face := false
 var walk := 0.0
@@ -35,6 +42,19 @@ var sparks: Array = []
 var fast := false
 
 func _ready() -> void:
+	for n in SFX:
+		sounds[n] = load("res://assets/sfx/%s.wav" % n)
+	for i in 12:
+		var pl := AudioStreamPlayer.new()
+		add_child(pl)
+		voices.append(pl)
+	var music := AudioStreamPlayer.new()
+	var track: AudioStreamOggVorbis = load("res://assets/sfx/music.ogg")
+	track.loop = true
+	music.stream = track
+	music.volume_db = -14.0
+	add_child(music)
+	music.play()
 	meta = Meta.load_from()
 	_restart()
 
@@ -129,6 +149,7 @@ func _toggle_bench() -> void:
 		sim.start()
 
 func _on_press(pos: Vector2) -> void:
+	_play("click")
 	if bench:
 		_press_bench(pos)
 		return
@@ -203,6 +224,8 @@ func _press_bench(pos: Vector2) -> void:
 			return
 
 func _on_release(pos: Vector2) -> void:
+	if not drag.is_empty():
+		_play("place")
 	if drag.is_empty():
 		return
 	for spot in _spots():
@@ -290,12 +313,17 @@ func _read_fx() -> void:
 			"burst":
 				effects.append({"t": "burst", "pos": f.pos, "r": f.r, "color": Color(Pieces.DATA[f.ing].color), "age": 0.0, "life": 0.4})
 				_puff(f.pos, Color(Pieces.DATA[f.ing].color).lightened(0.3), 10, f.r * 2.4)
+				_play("glass", 1.0, -8.0)
+				_play("zap" if f.ing == "bolt" else "burst", {"frost": 1.5, "poison": 0.8, "thorn": 1.25, "glue": 0.65}.get(f.ing, 1.0), -4.0)
 				hitstop = max(hitstop, 0.02)
 			"arc", "hop", "mend":
 				effects.append({"t": f.t, "from": f.from, "to": f.to, "age": 0.0, "life": 0.25})
 			"kill":
 				effects.append({"t": "kill", "pos": f.pos, "chain": f.chain, "r": f.r, "age": 0.0, "life": 0.9})
 				_puff(f.pos, Style.PARCHMENT, 8 if not f.boss else 60, 260.0 if not f.boss else 700.0, 9.0)
+				_play("kill", 1.0 + min(1.0, f.chain * 0.06))
+				if f.chain >= 3:
+					_play("chain", 1.0 + min(1.0, f.chain * 0.05), -4.0)
 				if f.chain >= 3:
 					shake = max(shake, 4.0 + f.chain * 2.0)
 				if f.boss:
@@ -303,24 +331,53 @@ func _read_fx() -> void:
 					hitstop = 0.4
 			"shatter":
 				effects.append({"t": "shatter", "pos": f.pos, "age": 0.0, "life": 0.35})
+				_puff(f.pos, Color(Pieces.DATA.frost.color).lightened(0.4), 14, 420.0, 8.0)
+				_play("shatter")
 			"fuse":
 				effects.append({"t": "fuse", "pos": f.pos, "age": 0.0, "life": f.life})
 			"slam":
 				effects.append({"t": "burst", "pos": f.pos, "r": f.r, "color": Style.EMBER, "age": 0.0, "life": 0.5})
 				shake = max(shake, 10.0)
+				_play("slam")
 			"hurt":
 				shake = max(shake, 14.0)
 				hitstop = max(hitstop, 0.08)
 				effects.append({"t": "hurt", "age": 0.0, "life": 0.3})
+				_play("hurt")
 			"throw":
 				pulse[f.bottle] = 1.0
+				_play("throw", 1.0 + f.bottle * 0.15, -6.0)
+			"orb":
+				_play("orb", 1.0, -6.0)
+			"dash":
+				_play("dash")
+				_puff(f.pos, Style.VIOLET.lightened(0.4), 8, 200.0)
+			"merge":
+				_play("merge")
+			"clang":
+				_play("click", 2.2)
 			"boss":
 				_say("%s 등장" % f.name, 3.0)
+				_play("boss")
 			"gold":
 				_say("정수 주머니를 얻었습니다")
 			"relic":
 				_say("유물 「%s」 — %s" % [Content.RELICS[f.id].name, Content.RELICS[f.id].desc], 6.0)
 	sim.fx.clear()
+	if sim.state != last_state:
+		match sim.state:
+			"reward":
+				_play("reward")
+			"dead":
+				_play("lose")
+			"won":
+				_play("reward", 0.8)
+			"map", "shop", "rest":
+				_play("click", 0.8)
+		last_state = sim.state
+	if sim.state == "shop" and sim.essence < last_essence:
+		_play("buy")
+	last_essence = sim.essence
 
 # --- 그리기 ---
 
@@ -359,6 +416,18 @@ func _panel(rect: Rect2, edge: Color, hot: bool = false, width: float = 5.0) -> 
 	draw_rect(rect, Color("#2B2A33") if hot else Color("#1F1E26"))
 	draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y * 0.45)), Color(1, 1, 1, 0.03))
 	draw_rect(rect, edge, false, width)
+
+func _play(name: String, pitch: float = 1.0, db: float = 0.0) -> void:
+	# 같은 소리가 한 프레임에 여러 번 겹치지 않게 한다.
+	if time - last_played.get(name, -1.0) < 0.05:
+		return
+	last_played[name] = time
+	var pl: AudioStreamPlayer = voices[voice_i]
+	voice_i = (voice_i + 1) % voices.size()
+	pl.stream = sounds[name]
+	pl.pitch_scale = pitch * randf_range(0.94, 1.06)
+	pl.volume_db = db
+	pl.play()
 
 func _puff(pos: Vector2, color: Color, n: int, speed: float, size: float = 7.0) -> void:
 	for i in n:
