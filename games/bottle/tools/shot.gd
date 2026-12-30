@@ -15,7 +15,7 @@ func _initialize() -> void:
 	main._toggle_bench()
 	main.auto = true
 	var seen := {}
-	for i in 30000:
+	for i in int(OS.get_environment("SHOT_STEPS")) if OS.has_environment("SHOT_STEPS") else 30000:
 		if sim.state == "dead" or sim.state == "won":
 			break
 		var key: String = sim.state + ("_" + sim.reward.kind if sim.state == "reward" else "") + ("_boss" if sim.state == "fight" and sim.room_kind == "boss" else "")

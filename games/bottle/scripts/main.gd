@@ -492,7 +492,7 @@ func _wrap(pos: Vector2, text: String, width: float, size: int, color: Color = S
 ## 발끝(foot)을 기준으로 그림을 세운다. size는 긴 변.
 func _sprite(name: String, foot: Vector2, size: float, flip: bool = false, mod: Color = Color.WHITE, squash: float = 1.0) -> void:
 	var d := Art.fit(name, size) * Vector2(1.0 / squash, squash)
-	draw_texture_rect(Art.tex(name), Rect2(foot.x - d.x / 2.0 * (-1.0 if flip else 1.0), foot.y - d.y, d.x * (-1.0 if flip else 1.0), d.y), false, mod)
+	draw_texture_rect(Art.tex(name), Rect2(foot.x - d.x / 2.0, foot.y - d.y, d.x * (-1.0 if flip else 1.0), d.y), false, mod)
 
 ## 가운데(center)에 맞춰 그림을 놓는다.
 func _icon(name: String, center: Vector2, size: float, mod: Color = Color.WHITE) -> void:
