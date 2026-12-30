@@ -48,6 +48,9 @@ const BG := [
 ## 적 그림의 긴 변 = 반지름 × 이 값.
 const SCALE := {"bat": 4.6, "shaman": 3.6, "mender": 3.6, "elder": 4.0, "shroom": 3.4, "toadking": 3.4, "mother": 3.2, "boar": 3.4, "beetle": 3.2}
 
+## 발이 그림 가로의 어디에 있는지(0~1). 뒤집어도 발이 제자리에 있도록 이 점을 축으로 쓴다.
+const PIVOT := {"witch": 0.54, "mender": 0.61, "shaman": 0.55, "boar": 0.46, "shroom": 0.48, "elder": 0.49}
+
 static func tex(name: String) -> Texture2D:
 	return TEX[name]
 
