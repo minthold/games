@@ -384,3 +384,14 @@ func test_piece_reward_always_has_an_ingredient_while_i_have_few() -> void:
 		var sim := Sim.new(seed_value)
 		var opts: Array = sim._piece_options(3)
 		assert_bool(opts.any(func(id): return Pieces.DATA[id].kind == Pieces.ING)).is_true()
+
+func test_herb_makes_bottles_stronger_for_a_while() -> void:
+	var sim := Sim.new(1)
+	sim.start()
+	sim.herbs = [{"pos": sim.player.pos}]
+	sim.step({})
+	assert_array(sim.herbs).is_empty()
+	assert_float(sim._ctx(0, 1).mult).is_equal(Sim.HERB_POWER)
+	for i in int(Sim.HERB_TIME / Sim.TICK) + 2:
+		sim.herb_t = max(0.0, sim.herb_t - Sim.TICK)
+	assert_float(sim._ctx(0, 1).mult).is_equal(1.0)

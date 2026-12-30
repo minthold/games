@@ -12,6 +12,8 @@ const THROW_RANGE := 620.0
 const REGEN_STEP := 4.0
 const ORB_MANA := 3.0
 const ORB_TIME := 12.0
+const HERB_TIME := 10.0
+const HERB_POWER := 1.6
 const ELITE_HP := 3.5
 const WAVES := 4
 ## 무리를 이 시간 안에 못 잡으면 다음 무리가 겹쳐 온다.
@@ -56,6 +58,11 @@ var inventory: Array = ["split", "on_burst"]
 var relics: Array = []
 ## 죽은 적이 남기는 정수 [{pos, life, worth}]. 주우면 두 병 마나도 조금 찬다.
 var orbs: Array = []
+## 방 안에 돋은 생재료. 밟으면 HERB_TIME초 동안 병이 HERB_POWER배로 세진다.
+var herbs: Array = []
+var herb_t := 0.0
+## 이번 판에 쓰러뜨린 적 종류 (도감용).
+var slain := {}
 var doors: Array = []
 ## 보상 {kind, options}.
 var reward := {}
@@ -224,6 +231,8 @@ func _room_cleared() -> void:
 	for o in orbs:
 		_gain(o.worth)
 	orbs = []
+	herbs = []
+	herb_t = 0.0
 	depth += 1
 	if room_kind == "boss":
 		player.hp = min(player.max_hp, player.hp + 3)
@@ -481,6 +490,8 @@ func _spawn(kind: String, pos: Vector2, elite: bool = false, hp_mult: float = 1.
 
 func _spawn_wave() -> void:
 	wave_t = 0.0
+	if herbs.is_empty() and (wave > 0 or room_kind == "boss"):
+		herbs.append({"pos": Vector2(rng.randf_range(200, ARENA.x - 200), rng.randf_range(160, ARENA.y - 160))})
 	if room_kind == "boss":
 		var b := _spawn(Content.ZONES[zone].boss, Vector2(ARENA.x / 2.0, 140.0))
 		b.spawn_t = 1.5
@@ -595,9 +606,18 @@ func _step_player(inp: Dictionary) -> void:
 				mana[b] = min(cap(b), mana[b] + ORB_MANA)
 			fx.append({"t": "orb"})
 	orbs = orbs.filter(func(o): return o.life > 0.0)
+	herb_t = max(0.0, herb_t - TICK)
+	for h in herbs:
+		if h.pos.distance_to(p.pos) < 44.0:
+			h.taken = true
+			herb_t = HERB_TIME
+			fx.append({"t": "herb", "pos": h.pos})
+	herbs = herbs.filter(func(h): return not h.has("taken"))
 
 func _ctx(b: int, throw_id: int) -> Dictionary:
 	var mult := 1.0
+	if herb_t > 0.0:
+		mult *= HERB_POWER
 	if relics.has("glass_cannon"):
 		mult *= 1.35
 	if relics.has("overflow") and mana[b] >= cap(b) - 0.01:
@@ -835,6 +855,7 @@ func _killed(e: Dictionary, ctx: Dictionary) -> void:
 	if not e.mini:
 		orbs.append({"pos": e.pos, "life": ORB_TIME, "worth": e.worth})
 	fx.append({"t": "kill", "pos": e.pos, "chain": chain, "r": e.r, "boss": e.boss})
+	slain[e.kind] = true
 	var b: int = ctx.get("bottle", -1)
 	if b >= 0:
 		if hands[b].type == "skull":

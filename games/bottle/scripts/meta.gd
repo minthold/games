@@ -15,6 +15,8 @@ var best := 0
 var runs := 0
 var wins := 0
 var unlocked: Array = ["round"]
+## 도감: 한 번이라도 손에 넣었거나 쓰러뜨린 것의 id.
+var seen: Array = []
 
 static func load_from(path: String = PATH) -> Meta:
 	var m := Meta.new()
@@ -27,18 +29,30 @@ static func load_from(path: String = PATH) -> Meta:
 			for id in data.get("unlocked", []):
 				if Content.FLASKS.has(id) and not m.unlocked.has(id):
 					m.unlocked.append(id)
+			for id in data.get("seen", []):
+				m.seen.append(str(id))
 	return m
 
 func save(path: String = PATH) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"best": best, "runs": runs, "wins": wins, "unlocked": unlocked}))
+		f.store_string(JSON.stringify({"best": best, "runs": runs, "wins": wins, "unlocked": unlocked, "seen": seen}))
+
+## 이 판에서 손에 넣었거나 쓰러뜨린 것의 도감 id.
+static func found(sim: Sim) -> Array:
+	var out: Array = sim.owned_pieces().map(func(id): return Pieces.base(id)) + sim.relics + sim.slain.keys()
+	for b in 2:
+		out.append("f_" + sim.hands[b].type)
+	return out
 
 ## 끝난 판을 기록하고, 이번에 새로 열린 병 목록을 돌려준다.
 func record(sim: Sim) -> Array:
 	runs += 1
 	wins += int(sim.state == "won")
 	best = max(best, sim.score())
+	for id in found(sim):
+		if not seen.has(id):
+			seen.append(id)
 	var fresh: Array = []
 	var earned := {
 		"vial": sim.zone >= 1 or sim.state == "won",

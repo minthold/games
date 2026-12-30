@@ -27,3 +27,11 @@ func test_save_and_load_round_trip() -> void:
 	assert_int(back.best).is_equal(1234)
 	assert_array(back.unlocked).contains_exactly(["round", "jug"])
 	DirAccess.remove_absolute(path)
+
+func test_record_fills_codex() -> void:
+	var sim := Sim.new(1)
+	sim.slain["bat"] = true
+	sim.relics.append("thrift")
+	var m := Meta.new()
+	m.record(sim)
+	assert_array(m.seen).contains(["bat", "thrift", "f_round", "frost"])

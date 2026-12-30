@@ -34,6 +34,7 @@ var voices: Array = []
 var voice_i := 0
 var last_played := {}
 var last_state := ""
+var codex := false
 var last_essence := 0
 var arena_off := ORIGIN
 var face := false
@@ -108,7 +109,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _input_now() -> Dictionary:
-	if bench:
+	if bench or codex:
 		return {}
 	if auto:
 		return Autopilot.input(sim)
@@ -128,6 +129,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if sim.state == "dead" or sim.state == "won":
 					_restart()
+			KEY_C:
+				codex = not codex
+				_play("click")
+			KEY_ESCAPE:
+				codex = false
 			KEY_F9:
 				auto = not auto
 			KEY_F10:
@@ -150,6 +156,12 @@ func _toggle_bench() -> void:
 
 func _on_press(pos: Vector2) -> void:
 	_play("click")
+	if codex:
+		codex = false
+		return
+	if _codex_rect().has_point(pos) and (bench or sim.state == "map"):
+		codex = true
+		return
 	if bench:
 		_press_bench(pos)
 		return
@@ -285,6 +297,89 @@ func _bench_rect() -> Rect2:
 func _map_bench_rect() -> Rect2:
 	return Rect2(780.0, 830.0, 360.0, 80.0)
 
+func _codex_rect() -> Rect2:
+	return Rect2(1640.0, 24.0, 240.0, 64.0)
+
+## 첫 판에만 뜨는 한 줄 안내.
+func _hint() -> String:
+	if meta.runs > 0 or auto:
+		return ""
+	match sim.state:
+		"prep":
+			return "주머니의 조각을 병 칸으로 끌어다 꽂고 「싸우러 가기」를 누르세요"
+		"fight":
+			if sim.zone == 0 and sim.node == 0:
+				if not sim.herbs.is_empty():
+					return "빛나는 풀을 밟으면 10초 동안 병이 훨씬 세집니다"
+				if sim.wave == 0:
+					return "WASD로 움직이고 스페이스로 피하세요. 병은 스스로 던져집니다"
+				if not sim.inventory.is_empty():
+					return "주머니에 조각이 있습니다. Tab으로 작업대를 열어 꽂으세요"
+			elif sim.room_t > 50.0 and sim.room_kind != "boss":
+				return "오래 끌면 어둠이 내려 체력이 깎입니다"
+		"reward":
+			return "고른 조각은 주머니로 갑니다. 작업대에서 병에 꽂아야 쓰입니다"
+		"map":
+			return "문마다 방 종류와 보상이 다릅니다. 지금 병에 필요한 것을 고르세요"
+		"shop":
+			return "같은 조각 둘을 겹치면 Ⅱ단계가 됩니다. 칸을 늘리면 마나도 더 듭니다"
+	return ""
+
+func _draw_hint() -> void:
+	var text := _hint()
+	if text == "":
+		return
+	var rect := Rect2(960.0 - 560.0, 100.0, 1120.0, 64.0)
+	draw_rect(rect, Color("#14100F", 0.88))
+	draw_rect(rect, Style.LIME, false, 3.0)
+	_center_text(rect.get_center(), text, 28, Style.LIME.lightened(0.3))
+
+func _draw_codex() -> void:
+	draw_rect(Rect2(0, 0, 1920, 1080), Color("#0E1210", 0.97))
+	var seen: Array = meta.seen + Meta.found(sim)
+	var groups := [
+		["조각", Pieces.DATA.keys()],
+		["병", Content.FLASKS.keys().map(func(k): return "f_" + k)],
+		["유물", Content.RELICS.keys()],
+		["숲의 것들", Content.KINDS.keys() + Content.BOSSES.keys()],
+	]
+	var total := 0
+	var got := 0
+	var y := 150.0
+	for g in groups:
+		_text(Vector2(100, y), g[0], 30, Style.VIOLET.lightened(0.3))
+		var i := 0
+		for id in g[1]:
+			var c := Vector2(260.0 + (i % 14) * 114.0, y + 30.0 + (i / 14) * 124.0)
+			var known: bool = seen.has(id)
+			total += 1
+			got += int(known)
+			draw_rect(Rect2(c - Vector2(52, 50), Vector2(104, 114)), Color("#1F1E26"))
+			draw_rect(Rect2(c - Vector2(52, 50), Vector2(104, 114)), Style.MOSS if known else Color("#2A2A30"), false, 3.0)
+			var label := "?"
+			var tint := Color.WHITE if known else Color(0, 0, 0, 0.75)
+			if Pieces.DATA.has(id):
+				if known:
+					_draw_piece(c, 76.0, id)
+				else:
+					_icon(id if Pieces.DATA[id].kind == Pieces.ING else ("tag" if Pieces.DATA[id].kind == Pieces.MOD else "cork"), c - Vector2(0, 0), 70.0, tint)
+				label = ""
+			elif Content.RELICS.has(id):
+				_icon("relic", c - Vector2(0, 10), 60.0, tint)
+				label = Content.RELICS[id].name
+			elif id.begins_with("f_"):
+				_icon(id, c - Vector2(0, 10), 66.0, tint)
+				label = Content.FLASKS[id.substr(2)].name
+			else:
+				_icon(id, c - Vector2(0, 10), 72.0, tint)
+				label = (Content.KINDS[id] if Content.KINDS.has(id) else Content.BOSSES[id]).name
+			if label != "":
+				_center_text(c + Vector2(0, 48), label if known else "?", 18, Style.PARCHMENT if known else Color(Style.PARCHMENT, 0.4))
+			i += 1
+		y += 34.0 + ceil(g[1].size() / 14.0) * 124.0
+	_text(Vector2(100, 90), "도감  %d / %d" % [got, total], 52)
+	_text(Vector2(1300, 90), "아무 곳이나 누르면 닫힙니다 (C)", 26, Color(Style.PARCHMENT, 0.6))
+
 func _close_rect() -> Rect2:
 	return Rect2(1500.0, 950.0, 320.0, 100.0)
 
@@ -347,6 +442,10 @@ func _read_fx() -> void:
 			"throw":
 				pulse[f.bottle] = 1.0
 				_play("throw", 1.0 + f.bottle * 0.15, -6.0)
+			"herb":
+				_play("merge", 1.3)
+				_puff(f.pos, Style.LIME, 18, 420.0, 9.0)
+				_say("생재료! %d초 동안 병이 세집니다" % int(Sim.HERB_TIME), 2.5)
 			"orb":
 				_play("orb", 1.0, -6.0)
 			"dash":
@@ -473,6 +572,12 @@ func _draw() -> void:
 			_draw_rest()
 	if bench:
 		_draw_bench()
+	if not codex and not ["dead", "won"].has(sim.state):
+		_draw_hint()
+		if bench or sim.state == "map":
+			_button(_codex_rect(), "도감 (C)", true, 26)
+	if codex:
+		_draw_codex()
 	if auto or fast:
 		_text(Vector2(20, 30), "디버그:%s%s" % [" 자동(F9)" if auto else "", " 3배속(F10)" if fast else ""], 22, Style.EMBER)
 	if notice_t > 0.0 and sim.state != "dead" and sim.state != "won" and not bench:
@@ -491,6 +596,12 @@ func _draw_arena() -> void:
 		draw_circle(h.pos, h.r, Color(Style.EMBER, 0.12 + 0.2 * k))
 		draw_circle(h.pos, h.r * k, Color(Style.EMBER, 0.3))
 		draw_arc(h.pos, h.r, 0, TAU, 48, Style.EMBER, 5.0)
+	for h in sim.herbs:
+		var glow: float = 0.5 + 0.5 * sin(time * 5.0)
+		draw_circle(h.pos, 46.0 + glow * 10.0, Color(Style.LIME, 0.12 + glow * 0.12))
+		_icon("herb", h.pos + Vector2(0, -6.0 - glow * 4.0), 74.0)
+	if sim.herb_t > 0.0:
+		draw_arc(sim.player.pos + Vector2(0, 20), 46.0, -PI / 2.0, -PI / 2.0 + TAU * sim.herb_t / Sim.HERB_TIME, 40, Style.LIME, 6.0)
 	for o in sim.orbs:
 		_icon("essence", o.pos + Vector2(0, sin(time * 6.0 + o.pos.x) * 4.0), 26.0 + min(14.0, o.worth * 2.0), Color(1, 1, 1, min(1.0, o.life)))
 	for e in effects:
