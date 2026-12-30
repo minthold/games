@@ -1,5 +1,5 @@
 extends SceneTree
-## 화면 확인용: 작업대·전투·보상 화면을 build/shots/*.png로 저장한다.
+## 화면 확인용: 주요 화면을 build/shots/*.png로 저장한다.
 ## godot -s tools/shot.gd
 
 func _initialize() -> void:
@@ -7,24 +7,47 @@ func _initialize() -> void:
 	root.add_child(main)
 	DirAccess.make_dir_recursive_absolute("res://build/shots")
 	await _frames(5)
-	main.sim.inventory.append_array(["line", "strong", "on_kill", "glue", "homing"])
-	main.sim.bottles = [["split", "fire", "on_burst", "twice", "bolt"], ["frost", "split", "", "", ""]]
-	main.sim._reparse()
+	var sim: Sim = main.sim
+	sim.inventory.append_array(["line", "strong", "on_kill", "glue", "homing", "poison", "thorn", "delay"])
+	sim.move(["inv", 0], ["slot", 0, 0])
+	sim.relics.append_array(["ember_heart", "thrift"])
 	await _shot("bench")
 	main._toggle_bench()
-	var sim: Sim = main.sim
-	for i in 1500:
-		if sim.state != "fight":
+	main.auto = true
+	var seen := {}
+	for i in 30000:
+		if sim.state == "dead" or sim.state == "won":
 			break
-		var target = sim._nearest(sim.player.pos, 2000.0)
-		var away: Vector2 = (sim.player.pos - target.pos).normalized() if target != null and target.pos.distance_to(sim.player.pos) < 240.0 else Vector2.ZERO
-		if not sim.drops.is_empty() and i % 400 > 300:
-			away = (sim.drops[0].pos - sim.player.pos).normalized()
-		sim.step({"move": away})
-		if i % 3 == 0:
-			await _frames(1)
-		if i == 90 or (not sim.drops.is_empty() and sim.drop_t > 7.0 and sim.drop_t < 7.04):
-			await _shot("fight%d" % i)
+		var key: String = sim.state + ("_" + sim.reward.kind if sim.state == "reward" else "") + ("_boss" if sim.state == "fight" and sim.room_kind == "boss" else "")
+		if sim.state == "fight":
+			sim.step(Autopilot.input(sim))
+			if i % 2 == 0:
+				await _frames(1)
+			if sim.room_t > 6.0 and not seen.has(key + str(sim.zone)):
+				seen[key + str(sim.zone)] = true
+				await _shot("%s_z%d" % [key, sim.zone])
+			sim.player.hp = max(sim.player.hp, 4)
+			continue
+		main.bench = sim.state == "shop"
+		if not seen.has(key):
+			seen[key] = true
+			await _shot(key)
+		match sim.state:
+			"reward":
+				if not sim.take_reward(0, 1 if sim.reward.kind == "flask" else -1):
+					sim.skip_reward()
+				for j in sim.inventory.size():
+					for b in 2:
+						var free: int = sim.hands[b].slots.find("")
+						if free >= 0 and not sim.inventory.is_empty():
+							sim.move(["inv", 0], ["slot", b, free])
+			"map":
+				sim.choose_door(0)
+			"shop":
+				sim.leave_shop()
+			"rest":
+				sim.rest(0)
+	main.bench = false
 	await _shot("end")
 	quit()
 

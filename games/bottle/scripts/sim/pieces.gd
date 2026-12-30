@@ -10,7 +10,7 @@ const DATA := {
 	"fire": {"kind": ING, "mana": 12, "name": "불씨풀", "desc": "터진 자리의 적이 3초간 탄다", "color": "#E8703A", "dmg": 12.0, "radius": 85.0},
 	"frost": {"kind": ING, "mana": 10, "name": "서리이끼", "desc": "느려짐. 두 번 맞으면 2초 얼어붙음", "color": "#7FC8E8", "dmg": 6.0, "radius": 95.0},
 	"bolt": {"kind": ING, "mana": 14, "name": "번개꽃", "desc": "가까운 적 3마리로 튄다. 언 적은 깨지며 피해 2배", "color": "#F2D94B", "dmg": 10.0, "radius": 60.0},
-	"glue": {"kind": ING, "mana": 10, "name": "끈끈이", "desc": "넓은 범위의 적을 한데 끌어모음", "color": "#9ADB4B", "dmg": 2.0, "radius": 190.0},
+	"glue": {"kind": ING, "mana": 10, "name": "끈끈이", "desc": "넓은 범위의 적을 한데 끌어모음", "color": "#D9628F", "dmg": 2.0, "radius": 190.0},
 	"poison": {"kind": ING, "mana": 10, "name": "독버섯", "desc": "4초간 독. 겹칠수록 세지고, 독으로 죽으면 옆으로 번짐", "color": "#8E6BBF", "dmg": 3.0, "radius": 100.0},
 	"thorn": {"kind": ING, "mana": 14, "name": "가시덩굴", "desc": "좁은 자리에 아주 큰 피해. 갑옷을 뚫음", "color": "#C9A26B", "dmg": 34.0, "radius": 48.0},
 	"split": {"kind": MOD, "mana": 6, "name": "셋으로", "desc": "오른쪽 재료가 세 갈래로 나감", "color": "#EBDFC2"},

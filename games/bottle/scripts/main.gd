@@ -1,5 +1,5 @@
 extends Node2D
-## 도형 시제품 화면. 규칙은 Sim이 갖고, 여기서는 입력을 넘기고 그리기만 한다.
+## 화면. 규칙은 Sim이 갖고, 여기서는 입력을 넘기고 그리기만 한다.
 
 const FONT := preload("res://assets/fonts/Pretendard-Bold.otf")
 const ORIGIN := Vector2(160, 40)
@@ -10,11 +10,6 @@ const BENCH_Y := 290.0
 const SHOP_Y := 580.0
 const TRAY_Y := 810.0
 const TRAY := 96.0
-const KIND_COLOR := {
-	"shroom": "#C9B8A0", "bat": "#6E5A7A", "toad": "#7A8F4E", "shaman": "#B56A8C",
-	"spore": "#A98BC4", "beetle": "#5E6B73", "boar": "#9A6B4A", "mender": "#6FB58A",
-	"toadking": "#7A8F4E", "elder": "#B56A8C", "mother": "#8E6BBF",
-}
 
 var sim: Sim
 var meta: Meta
@@ -33,6 +28,10 @@ var notice := ""
 var notice_t := 0.0
 ## 디버그: F9 = 싸움을 봇이 대신 움직임, F10 = 3배속.
 var auto := false
+var arena_off := ORIGIN
+var face := false
+var walk := 0.0
+var sparks: Array = []
 var fast := false
 
 func _ready() -> void:
@@ -67,6 +66,16 @@ func _process(delta: float) -> void:
 			sim.step(_input_now())
 			dash_pressed = false
 	_read_fx()
+	for sp in sparks:
+		sp.age += delta
+		sp.pos += sp.vel * delta
+		sp.vel *= 0.9
+	sparks = sparks.filter(func(sp): return sp.age < sp.life)
+	if sim.state == "fight" and not bench:
+		var mv: Vector2 = _input_now().get("move", Vector2.ZERO)
+		if mv.x != 0.0:
+			face = mv.x < 0.0
+		walk = walk + delta if mv != Vector2.ZERO else 0.0
 	for e in effects:
 		e.age += delta
 	effects = effects.filter(func(e): return e.age < e.life)
@@ -280,11 +289,13 @@ func _read_fx() -> void:
 		match f.t:
 			"burst":
 				effects.append({"t": "burst", "pos": f.pos, "r": f.r, "color": Color(Pieces.DATA[f.ing].color), "age": 0.0, "life": 0.4})
+				_puff(f.pos, Color(Pieces.DATA[f.ing].color).lightened(0.3), 10, f.r * 2.4)
 				hitstop = max(hitstop, 0.02)
 			"arc", "hop", "mend":
 				effects.append({"t": f.t, "from": f.from, "to": f.to, "age": 0.0, "life": 0.25})
 			"kill":
 				effects.append({"t": "kill", "pos": f.pos, "chain": f.chain, "r": f.r, "age": 0.0, "life": 0.9})
+				_puff(f.pos, Style.PARCHMENT, 8 if not f.boss else 60, 260.0 if not f.boss else 700.0, 9.0)
 				if f.chain >= 3:
 					shake = max(shake, 4.0 + f.chain * 2.0)
 				if f.boss:
@@ -322,20 +333,55 @@ func _center_text(center: Vector2, text: String, size: int, color: Color = Style
 func _wrap(pos: Vector2, text: String, width: float, size: int, color: Color = Style.PARCHMENT) -> void:
 	draw_multiline_string(FONT, pos, text, HORIZONTAL_ALIGNMENT_LEFT, width, size, 4, color)
 
+## 발끝(foot)을 기준으로 그림을 세운다. size는 긴 변.
+func _sprite(name: String, foot: Vector2, size: float, flip: bool = false, mod: Color = Color.WHITE, squash: float = 1.0) -> void:
+	var d := Art.fit(name, size) * Vector2(1.0 / squash, squash)
+	draw_texture_rect(Art.tex(name), Rect2(foot.x - d.x / 2.0 * (-1.0 if flip else 1.0), foot.y - d.y, d.x * (-1.0 if flip else 1.0), d.y), false, mod)
+
+## 가운데(center)에 맞춰 그림을 놓는다.
+func _icon(name: String, center: Vector2, size: float, mod: Color = Color.WHITE) -> void:
+	var d := Art.fit(name, size)
+	draw_texture_rect(Art.tex(name), Rect2(center - d / 2.0, d), false, mod)
+
+func _shadow(pos: Vector2, w: float, alpha: float = 0.45) -> void:
+	draw_set_transform(arena_off + pos, 0.0, Vector2(1.0, 0.38))
+	draw_circle(Vector2.ZERO, w, Color(0, 0, 0, alpha))
+	draw_set_transform(arena_off)
+
+func _label(center: Vector2, text: String, size: int, color: Color = Style.PARCHMENT) -> void:
+	var pos := Vector2(center.x - 300.0, center.y + size * 0.35)
+	draw_string_outline(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 600.0, size, 8, Color("#14100F"))
+	draw_string(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 600.0, size, color)
+
+## 카드·칸 바탕: 그림자 + 어두운 판 + 테두리.
+func _panel(rect: Rect2, edge: Color, hot: bool = false, width: float = 5.0) -> void:
+	draw_rect(Rect2(rect.position + Vector2(0, 8), rect.size), Color(0, 0, 0, 0.45))
+	draw_rect(rect, Color("#2B2A33") if hot else Color("#1F1E26"))
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y * 0.45)), Color(1, 1, 1, 0.03))
+	draw_rect(rect, edge, false, width)
+
+func _puff(pos: Vector2, color: Color, n: int, speed: float, size: float = 7.0) -> void:
+	for i in n:
+		var a := randf() * TAU
+		sparks.append({"pos": pos, "vel": Vector2(cos(a), sin(a) * 0.7) * speed * randf_range(0.4, 1.0), "age": 0.0, "life": randf_range(0.3, 0.6), "color": color, "size": size * randf_range(0.6, 1.2)})
+
 func _button(rect: Rect2, label: String, can: bool, size: int = 28) -> void:
 	var hot := can and rect.has_point(_mouse())
-	draw_rect(rect, Style.MOSS.darkened(0.2 if hot else 0.5))
-	draw_rect(rect, Style.LIME if hot else (Style.MOSS if can else Style.MOSS.darkened(0.4)), false, 4.0)
+	_panel(rect, Style.LIME if hot else (Style.MOSS if can else Style.MOSS.darkened(0.4)), hot, 4.0)
 	_center_text(rect.get_center(), label, size, Style.PARCHMENT if can else Color(Style.PARCHMENT, 0.35))
 
 func _big_button(rect: Rect2, label: String) -> void:
 	var hot := rect.has_point(_mouse())
+	draw_rect(Rect2(rect.position + Vector2(0, 8), rect.size), Color(0, 0, 0, 0.5))
 	draw_rect(rect, Style.VIOLET.lightened(0.15) if hot else Style.VIOLET)
-	draw_rect(rect, Style.PARCHMENT, false, 4.0)
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y * 0.5)), Color(1, 1, 1, 0.08))
+	draw_rect(rect, Color("#14100F"), false, 6.0)
 	_center_text(rect.get_center(), label, 40, Style.NIGHT)
 
 func _draw() -> void:
 	var off := ORIGIN + Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+	arena_off = off
+	draw_rect(Rect2(0, 0, 1920, 1080), Color("#0E1210"))
 	draw_set_transform(off)
 	_draw_arena()
 	draw_set_transform(Vector2.ZERO)
@@ -366,12 +412,10 @@ func _draw() -> void:
 func _draw_arena() -> void:
 	var rect := Rect2(Vector2.ZERO, Sim.ARENA)
 	var dusk: float = (sim.dusk() - 1.0) / 2.0 if sim.state == "fight" else 0.0
-	draw_rect(rect, Style.MOSS.darkened(0.55).lerp(Color("#2A1420"), min(1.0, dusk * 2.0)))
-	for x in range(0, int(Sim.ARENA.x) + 1, 160):
-		draw_line(Vector2(x, 0), Vector2(x, Sim.ARENA.y), Color(Style.MOSS, 0.18), 2.0)
-	for y in range(0, int(Sim.ARENA.y) + 1, 160):
-		draw_line(Vector2(0, y), Vector2(Sim.ARENA.x, y), Color(Style.MOSS, 0.18), 2.0)
-	draw_rect(rect, Style.MOSS, false, 6.0)
+	draw_texture_rect(Art.BG[min(sim.zone, Art.BG.size() - 1)], rect, false)
+	if dusk > 0.0:
+		draw_rect(rect, Color("#3A0E1E", min(0.55, dusk * 1.4)))
+	draw_rect(rect.grow(6.0), Color("#14100F"), false, 12.0)
 	var p: Dictionary = sim.player
 	for h in sim.hazards:
 		var k: float = 1.0 - h.t / h.dur
@@ -379,7 +423,7 @@ func _draw_arena() -> void:
 		draw_circle(h.pos, h.r * k, Color(Style.EMBER, 0.3))
 		draw_arc(h.pos, h.r, 0, TAU, 48, Style.EMBER, 5.0)
 	for o in sim.orbs:
-		draw_circle(o.pos, 7.0 + min(6.0, o.worth) + sin(time * 8.0 + o.pos.x) * 2.0, Color(Style.VIOLET.lightened(0.3), min(1.0, o.life)))
+		_icon("essence", o.pos + Vector2(0, sin(time * 6.0 + o.pos.x) * 4.0), 26.0 + min(14.0, o.worth * 2.0), Color(1, 1, 1, min(1.0, o.life)))
 	for e in effects:
 		var k: float = e.age / e.life
 		match e.t:
@@ -389,8 +433,13 @@ func _draw_arena() -> void:
 			"fuse":
 				draw_arc(e.pos, 26.0, -PI / 2, -PI / 2 + TAU * (1.0 - k), 32, Style.VIOLET.lightened(0.3), 6.0)
 				draw_circle(e.pos, 8.0, Style.VIOLET.lightened(0.3))
-	for e in sim.enemies:
+	var order: Array = sim.enemies.duplicate()
+	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
+	for e in order:
 		_draw_enemy(e)
+	for sp in sparks:
+		var k: float = sp.age / sp.life
+		draw_circle(sp.pos, sp.size * (1.0 - k * 0.6), Color(sp.color, 1.0 - k))
 	for s in sim.shots:
 		draw_circle(s.pos, 12.0, Style.EMBER)
 		draw_circle(s.pos, 6.0, Style.PARCHMENT)
@@ -400,20 +449,21 @@ func _draw_arena() -> void:
 		var k: float = f.t / f.dur
 		var ground: Vector2 = f.from.lerp(f.to, k)
 		var height: float = sin(k * PI) * (80.0 + f.from.distance_to(f.to) * 0.25)
-		draw_circle(f.to, 22.0 * k + 6.0, Color(Style.NIGHT, 0.5))
+		_shadow(f.to, 22.0 * k + 6.0)
 		var color := Color(Pieces.DATA[f.plan.payloads[0].ing].color)
-		draw_set_transform(ORIGIN + ground - Vector2(0, height), k * 12.0)
-		draw_rect(Rect2(-11, -14, 22, 28), color)
-		draw_rect(Rect2(-5, -24, 10, 10), Style.PARCHMENT)
-		draw_set_transform(ORIGIN)
+		var name: String = "f_" + sim.hands[f.ctx.get("bottle", 0)].type
+		draw_set_transform(arena_off + ground - Vector2(0, height), k * 12.0)
+		_icon(name, Vector2.ZERO, 54.0, color.lightened(0.45))
+		draw_set_transform(arena_off)
 	# 마녀
 	var blink: bool = p.inv > 0.0 and int(time * 20.0) % 2 == 0
-	draw_circle(p.pos + Vector2(0, 18), 22.0, Color(Style.NIGHT, 0.5))
-	if not blink:
-		draw_circle(p.pos, 22.0, Style.VIOLET)
-		draw_colored_polygon(PackedVector2Array([p.pos + Vector2(-26, -12), p.pos + Vector2(26, -12), p.pos + Vector2(4, -52)]), Style.VIOLET.darkened(0.35))
+	_shadow(p.pos + Vector2(0, 24), 30.0)
+	if p.dash_t > 0.0:
+		for i in 3:
+			_sprite("witch", p.pos + Vector2(0, 28) - p.dash_dir * 34.0 * (i + 1), 104.0, face, Color(Style.VIOLET.lightened(0.4), 0.3 - i * 0.08))
+	_sprite("witch", p.pos + Vector2(0, 28 - absf(sin(walk * 11.0)) * 5.0), 104.0, face, Color(1, 1, 1, 0.35 if blink else 1.0), 1.0 + sin(walk * 11.0) * 0.03)
 	if p.dash_cd > 0.0:
-		draw_arc(p.pos, 30.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.dash_cd / 0.8), 24, Color(Style.PARCHMENT, 0.5), 3.0)
+		draw_arc(p.pos + Vector2(0, 24), 36.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.dash_cd / 0.8), 24, Color(Style.PARCHMENT, 0.5), 3.0)
 	for e in effects:
 		var k: float = e.age / e.life
 		match e.t:
@@ -440,46 +490,33 @@ func _draw_enemy(e: Dictionary) -> void:
 		draw_arc(pos, r, 0, TAU, 24, Color(Style.EMBER, 0.6), 3.0)
 		draw_circle(pos, r * (1.0 - min(1.0, e.spawn_t)), Color(Style.EMBER, 0.25))
 		return
-	var color := Color(KIND_COLOR.get(e.kind, "#C9B8A0"))
+	var mod := Color.WHITE
 	if e.poison_t > 0.0:
-		color = color.lerp(Color(Pieces.DATA.poison.color), 0.45)
+		mod = Color(0.82, 0.72, 1.0)
+	if e.vuln_t > 0.0:
+		mod = mod * Color(1.0, 0.8, 0.9)
 	if e.frozen_t > 0.0:
-		color = Color(Pieces.DATA.frost.color)
+		mod = Color(0.45, 0.8, 1.25)
 	elif e.chill_t > 0.0:
-		color = color.lerp(Color(Pieces.DATA.frost.color), 0.5)
+		mod = mod * Color(0.7, 0.9, 1.15)
 	if e.flash > 0.0:
-		color = Color.WHITE
-	draw_circle(pos + Vector2(0, r * 0.7), r * 0.9, Color(Style.NIGHT, 0.5))
+		mod = Color(6, 6, 6)
+	var size: float = r * Art.SCALE.get(e.kind, 3.0)
+	var fly: float = (r * 1.2 + sin(time * 9.0 + e.id) * 6.0) if e.kind == "bat" else 0.0
+	var foot := pos + Vector2(0, r * 0.95 - fly)
+	_shadow(pos + Vector2(0, r * 0.85), r * (0.7 if fly > 0.0 else 1.05))
 	if e.elite:
-		draw_arc(pos, r + 10.0 + sin(time * 6.0) * 2.0, 0, TAU, 32, Style.LIME, 4.0)
-	match e.kind:
-		"shaman", "mender", "elder":
-			draw_colored_polygon(PackedVector2Array([pos + Vector2(0, -r * 1.3), pos + Vector2(r * 1.1, r), pos + Vector2(-r * 1.1, r)]), color)
-			if e.kind == "mender":
-				draw_line(pos + Vector2(-8, 4), pos + Vector2(8, 4), Style.PARCHMENT, 4.0)
-				draw_line(pos + Vector2(0, -4), pos + Vector2(0, 12), Style.PARCHMENT, 4.0)
-		"toad", "toadking":
-			draw_rect(Rect2(pos - Vector2(r, r * 0.8), Vector2(r * 2.0, r * 1.6)), color)
-		"beetle":
-			draw_circle(pos, r, color)
-			draw_arc(pos, r, 0, TAU, 24, Style.PARCHMENT, 5.0)
-		"bat":
-			var flap: float = sin(time * 22.0 + e.id) * 8.0
-			draw_colored_polygon(PackedVector2Array([pos + Vector2(-r * 2.0, -flap), pos + Vector2(0, -4), pos + Vector2(r * 2.0, -flap), pos + Vector2(0, r)]), color)
-		"boar":
-			draw_rect(Rect2(pos - Vector2(r, r * 0.7), Vector2(r * 2.0, r * 1.4)), color)
-			if e.st == "windup":
-				draw_line(pos, pos + e.dir * 430.0, Color(Style.EMBER, 0.6), 8.0)
-		"spore":
-			draw_circle(pos, r, color)
-			for i in 4:
-				draw_circle(pos + Vector2.RIGHT.rotated(i * TAU / 4.0 + 0.6) * r * 0.5, 4.0, Style.NIGHT)
-		_:
-			draw_circle(pos, r, color)
-	if e.boss:
-		draw_colored_polygon(PackedVector2Array([pos + Vector2(-24, -r * 0.8 - 8), pos + Vector2(-24, -r * 0.8 - 34), pos + Vector2(-10, -r * 0.8 - 20), pos + Vector2(0, -r * 0.8 - 38), pos + Vector2(10, -r * 0.8 - 20), pos + Vector2(24, -r * 0.8 - 34), pos + Vector2(24, -r * 0.8 - 8)]), Color("#F2D94B"))
-	draw_circle(pos + Vector2(-r * 0.35, -r * 0.1), 3.5 + r * 0.03, Style.NIGHT)
-	draw_circle(pos + Vector2(r * 0.35, -r * 0.1), 3.5 + r * 0.03, Style.NIGHT)
+		draw_set_transform(arena_off + pos + Vector2(0, r * 0.85), 0.0, Vector2(1.0, 0.38))
+		draw_arc(Vector2.ZERO, r * 1.35 + sin(time * 6.0) * 3.0, 0, TAU, 32, Style.LIME, 6.0)
+		draw_set_transform(arena_off)
+	if e.kind == "boar" and e.st == "windup":
+		draw_line(pos, pos + e.dir * 430.0, Color(Style.EMBER, 0.6), 8.0)
+	var still: bool = e.frozen_t > 0.0
+	var hop: float = 0.0 if still or fly > 0.0 else absf(sin(time * (5.0 + e.speed / 30.0) + e.id * 1.7)) * r * 0.22
+	var squash: float = 1.0 if still else 1.0 + sin(time * (5.0 + e.speed / 30.0) * 2.0 + e.id * 1.7) * 0.04
+	if e.st == "windup":
+		squash = 0.88
+	_sprite(e.kind, foot - Vector2(0, hop), size, sim.player.pos.x < pos.x, mod, squash)
 	if e.burn_t > 0.0:
 		for i in 3:
 			var a := time * 6.0 + i * 2.1
@@ -490,26 +527,18 @@ func _draw_enemy(e: Dictionary) -> void:
 
 func _draw_piece(center: Vector2, size: float, id: String, dead: bool = false) -> void:
 	var d: Dictionary = Pieces.info(id)
-	var color := Color(d.color)
-	if dead:
-		color = Color(0.4, 0.42, 0.4)
-	var h := size * 0.5
-	draw_set_transform(center)
+	var mod := Color(0.45, 0.45, 0.5) if dead else Color.WHITE
+	var base := Pieces.base(id)
 	match d.kind:
 		Pieces.ING:
-			draw_circle(Vector2(0, 4), h, Color(Style.NIGHT, 0.6))
-			draw_circle(Vector2.ZERO, h, color)
-			draw_arc(Vector2.ZERO, h, 0, TAU, 48, color.darkened(0.4), 5.0)
+			_icon(base, center - Vector2(0, size * 0.08), size * 1.05, mod)
+			_label(center + Vector2(0, size * 0.4), d.name, int(max(15.0, size * 0.2)), Color(d.color).lightened(0.55) if not dead else Color(0.7, 0.7, 0.7))
 		Pieces.MOD:
-			var tri := PackedVector2Array([Vector2(-h, -h), Vector2(h, 0), Vector2(-h, h)])
-			draw_colored_polygon(tri, color)
-			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), color.darkened(0.4), 5.0)
+			_icon("tag", center, size * 1.12, mod)
+			_center_text(center - Vector2(size * 0.04, 0), d.name, int(max(14.0, size * 0.2)), Color("#2A1D14"))
 		Pieces.CAP:
-			draw_rect(Rect2(-h, -h, size, size), color)
-			draw_rect(Rect2(-h, -h, size, size), color.darkened(0.4), false, 5.0)
-	draw_set_transform(Vector2.ZERO)
-	var text_center := center + (Vector2(-size * 0.14, 0) if d.kind == Pieces.MOD else Vector2.ZERO)
-	_center_text(text_center, d.name, int(size * 0.2), Style.NIGHT if not dead else Style.PARCHMENT)
+			_icon("cork", center, size * 1.08, mod)
+			_label(center + Vector2(0, size * 0.14), d.name, int(max(14.0, size * 0.19)), Style.PARCHMENT)
 	var lvl := Pieces.level(id)
 	if lvl > 1:
 		var c := center + Vector2(-size * 0.5 + 14.0, size * 0.5 - 12.0)
@@ -520,8 +549,7 @@ func _draw_piece(center: Vector2, size: float, id: String, dead: bool = false) -
 func _draw_hud() -> void:
 	var p: Dictionary = sim.player
 	for i in p.max_hp:
-		var c := Vector2(740.0 + i * 50.0, 890.0)
-		draw_circle(c, 18.0, Style.EMBER if i < p.hp else Color(Style.PARCHMENT, 0.15))
+		_icon("heart", Vector2(740.0 + i * 52.0, 890.0), 46.0, Color.WHITE if i < p.hp else Color(0.2, 0.2, 0.22, 0.8))
 	var z: Dictionary = Content.ZONES[min(sim.zone, Content.ZONES.size() - 1)]
 	var where := "%s  ·  방 %d / %d" % [z.name, sim.node + 1, Sim.NODES]
 	if sim.state == "fight" and sim.room_kind != "boss":
@@ -538,11 +566,11 @@ func _draw_hud() -> void:
 		_text(Vector2(x, 890), "%s · %s" % ["왼손" if b == 0 else "오른손", sim.flask(b).name], 28, Color(Style.PARCHMENT, 0.7))
 		for s in n:
 			var rect := Rect2(x + s * cell, 905.0 - pulse[b] * 10.0, cell - 6.0, cell - 6.0)
-			draw_rect(rect, Color(Style.NIGHT, 0.9))
-			draw_rect(rect, Style.MOSS, false, 3.0)
+			draw_rect(rect, Color("#1F1E26"))
+			draw_rect(rect, Color("#14100F"), false, 3.0)
 			var id: String = sim.hands[b].slots[s]
 			if id != "":
-				_draw_piece(rect.get_center(), cell - 20.0, id, plan.dead.has(s))
+				_draw_piece(rect.get_center(), cell - 16.0, id, plan.dead.has(s))
 		var width: float = n * cell - 6.0
 		draw_rect(Rect2(x, 975, width, 14), Color(Style.PARCHMENT, 0.15))
 		draw_rect(Rect2(x, 975, width * sim.mana[b] / sim.cap(b), 14), Style.VIOLET)
@@ -554,10 +582,11 @@ func _draw_hud() -> void:
 	if sim.state == "fight":
 		for e in sim.enemies:
 			if e.boss:
-				draw_rect(Rect2(460, 60, 1000, 26), Style.NIGHT)
-				draw_rect(Rect2(460, 60, 1000.0 * max(0.0, e.hp) / e.max_hp, 26), Style.EMBER)
-				draw_rect(Rect2(460, 60, 1000, 26), Style.PARCHMENT, false, 3.0)
-				_center_text(Vector2(960, 110), Content.BOSSES[e.kind].name, 32)
+				draw_rect(Rect2(460, 60, 1000, 30), Color("#14100F"))
+				draw_rect(Rect2(460, 60, 1000.0 * max(0.0, e.hp) / e.max_hp, 30), Style.EMBER)
+				draw_rect(Rect2(460, 60, 1000.0 * max(0.0, e.hp) / e.max_hp, 10), Color(1, 1, 1, 0.2))
+				draw_rect(Rect2(460, 60, 1000, 30), Color("#14100F"), false, 5.0)
+				_label(Vector2(960, 118), Content.BOSSES[e.kind].name, 34)
 		if sim.dusk() > 1.0:
 			_center_text(Vector2(960, 150), "어둠이 내렸다 — %d초마다 체력이 깎인다. 서둘러라!" % Sim.DUSK_HURT, 32, Style.EMBER)
 		elif sim.room_t > sim.dusk_at() - 10.0:
@@ -582,8 +611,7 @@ func _draw_reward() -> void:
 	for i in opts.size():
 		var rect := _card_rect(i, opts.size())
 		var hot := rect.has_point(_mouse())
-		draw_rect(rect, Style.MOSS.darkened(0.35 if hot else 0.6))
-		draw_rect(rect, Style.LIME if hot else Style.MOSS, false, 6.0)
+		_panel(rect, Style.LIME if hot else Style.MOSS, hot, 6.0)
 		var at := rect.position + Vector2(36, 0)
 		match kind:
 			"piece":
@@ -596,11 +624,11 @@ func _draw_reward() -> void:
 					_text(at + Vector2(0, 446), "이미 있음 → 겹치면 단계가 오름", 28, Style.LIME)
 			"relic":
 				var r: Dictionary = Content.RELICS[opts[i]]
-				draw_circle(Vector2(rect.get_center().x, rect.position.y + 110.0), 56.0, Color("#F2D94B"))
-				draw_arc(Vector2(rect.get_center().x, rect.position.y + 110.0), 56.0, 0, TAU, 32, Style.NIGHT, 5.0)
+				_icon("relic", Vector2(rect.get_center().x, rect.position.y + 116.0), 170.0)
 				_text(at + Vector2(0, 240), r.name, 44)
 				_wrap(at + Vector2(0, 300), r.desc, rect.size.x - 72.0, 32)
 			"flask":
+				_icon("f_" + opts[i], Vector2(rect.end.x - 110.0, rect.position.y + 130.0), 170.0)
 				_draw_flask_info(at + Vector2(0, 80), opts[i], rect.size.x - 72.0)
 				for h in 2:
 					_button(_hand_button(rect, h), "%s(%s)과 바꾸기" % ["왼손" if h == 0 else "오른손", sim.flask(h).name], true, 22)
@@ -624,10 +652,10 @@ func _draw_map() -> void:
 		var rect := _card_rect(i, sim.doors.size())
 		var hot := rect.has_point(_mouse())
 		var color: Color = {"fight": Style.MOSS, "elite": Style.LIME, "shop": Color("#F2D94B"), "rest": Color("#7FC8E8"), "boss": Style.EMBER}[d.kind]
-		draw_rect(rect, Style.MOSS.darkened(0.35 if hot else 0.6))
-		draw_rect(rect, color if not hot else Style.PARCHMENT, false, 8.0)
-		draw_rect(Rect2(rect.position.x + 170.0, rect.position.y + 50.0, 160.0, 190.0), color.darkened(0.3))
-		draw_circle(rect.position + Vector2(250, 50), 80.0, color.darkened(0.3))
+		_panel(rect, color if not hot else Style.PARCHMENT, hot, 8.0)
+		var pic: String = {"fight": "shroom", "elite": "beetle", "shop": "merchant", "rest": "fountain", "boss": z.boss}[d.kind]
+		_icon("door", Vector2(rect.get_center().x - 90.0, rect.position.y + 135.0), 220.0, Color(1, 1, 1, 0.9))
+		_icon(pic, Vector2(rect.get_center().x + 80.0, rect.position.y + 150.0), 190.0)
 		_center_text(Vector2(rect.get_center().x, rect.position.y + 300.0), Content.DOORS[d.kind], 56)
 		_center_text(Vector2(rect.get_center().x, rect.position.y + 360.0), notes[d.kind], 28, Color(Style.PARCHMENT, 0.8))
 		var rw: String = d.get("reward", "")
@@ -642,14 +670,18 @@ func _draw_rest() -> void:
 	for i in 2:
 		var rect := _card_rect(i, 2)
 		var hot := rect.has_point(_mouse())
-		draw_rect(rect, Style.MOSS.darkened(0.35 if hot else 0.6))
-		draw_rect(rect, Style.LIME if hot else Color("#7FC8E8"), false, 8.0)
-		_center_text(rect.get_center() - Vector2(0, 40), ["체력 +3", "최대 체력 +1"][i], 64)
-		_center_text(rect.get_center() + Vector2(0, 50), ["지금 다친 만큼 낫는다", "남은 판 내내 더 버틴다"][i], 30, Color(Style.PARCHMENT, 0.8))
+		_panel(rect, Style.LIME if hot else Color("#7FC8E8"), hot, 8.0)
+		_icon(["fountain", "heart"][i], Vector2(rect.get_center().x, rect.position.y + 140.0), 200.0)
+		_center_text(rect.get_center() + Vector2(0, 80), ["체력 +3", "최대 체력 +1"][i], 64)
+		_center_text(rect.get_center() + Vector2(0, 160), ["지금 다친 만큼 낫는다", "남은 판 내내 더 버틴다"][i], 30, Color(Style.PARCHMENT, 0.8))
 
 func _draw_bench() -> void:
 	var shopping: bool = sim.state == "shop"
-	draw_rect(Rect2(0, 0, 1920, 1080), Color(Style.NIGHT, 0.94))
+	draw_rect(Rect2(0, 0, 1920, 1080), Color("#0E1210", 0.93))
+	if shopping:
+		_icon("merchant", Vector2(1420, 96), 170.0)
+	elif sim.state == "prep":
+		_icon("witch", Vector2(1420, 96), 170.0)
 	_text(Vector2(90, 100), "떠돌이 상인 — 정수로 사고, 병을 키우세요" if shopping else "병에 조각을 끌어다 꽂으세요", 56)
 	_text(Vector2(90, 150), "둥근 = 재료   세모 = 오른쪽 재료를 바꿈   네모 = 오른쪽 전부를 나중에 터뜨림   같은 조각끼리 겹치면 단계가 오름", 28, Color(Style.PARCHMENT, 0.75))
 	_text(Vector2(1560, 100), "정수 %d" % sim.essence, 52, Style.LIME)
@@ -660,9 +692,12 @@ func _draw_bench() -> void:
 		var label: String = Content.RELICS[r].name
 		var w: float = FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 28.0
 		var chip := Rect2(rx, 162.0, w, 38.0)
-		draw_rect(chip, Color("#F2D94B").darkened(0.55 if not chip.has_point(_mouse()) else 0.3))
+		w += 34.0
+		chip.size.x = w
+		draw_rect(chip, Color("#F2D94B").darkened(0.6 if not chip.has_point(_mouse()) else 0.35))
 		draw_rect(chip, Color("#F2D94B"), false, 2.0)
-		_text(chip.position + Vector2(14, 28), label, 24)
+		_icon("relic", chip.position + Vector2(22, 19), 34.0)
+		_text(chip.position + Vector2(46, 28), label, 24)
 		if chip.has_point(_mouse()):
 			hover = "유물 「%s」 — %s" % [label, Content.RELICS[r].desc]
 		rx += w + 8.0
@@ -670,6 +705,7 @@ func _draw_bench() -> void:
 		var plan: Dictionary = sim.plans[b]
 		var f: Dictionary = sim.flask(b)
 		var x: float = BENCH_X[b]
+		_icon("f_" + sim.hands[b].type, Vector2(x - 44.0, BENCH_Y - 30.0), 84.0)
 		_text(Vector2(x, BENCH_Y - 52.0), "%s · %s" % ["왼손" if b == 0 else "오른손", f.name], 34, Style.VIOLET.lightened(0.3))
 		_text(Vector2(x + 330.0, BENCH_Y - 52.0), f.desc, 26, Style.LIME)
 		var heavy: bool = sim.too_heavy(b)
@@ -680,8 +716,7 @@ func _draw_bench() -> void:
 		for s in sim.hands[b].slots.size():
 			var rect := _slot_rect(b, s)
 			var over := rect.grow(4).has_point(_mouse())
-			draw_rect(rect, Style.MOSS.darkened(0.6))
-			draw_rect(rect, Style.LIME if over and not drag.is_empty() else Style.MOSS, false, 6.0 if over else 4.0)
+			_panel(rect, Style.LIME if over and not drag.is_empty() else Style.MOSS, over, 6.0 if over else 4.0)
 			var id: String = sim.hands[b].slots[s]
 			if id != "" and not _dragging(["slot", b, s]):
 				_draw_piece(rect.get_center(), SLOT - 20.0, id, plan.dead.has(s))
@@ -699,16 +734,15 @@ func _draw_bench() -> void:
 			var rect := _shop_rect(i)
 			var can: bool = not it.sold and sim.essence >= it.price
 			var hot: bool = can and rect.has_point(_mouse()) and it.type != "flask"
-			draw_rect(rect, Style.MOSS.darkened(0.3 if hot else 0.6))
-			draw_rect(rect, Style.LIME if hot else Style.MOSS, false, 4.0)
+			_panel(rect, Style.LIME if hot else Style.MOSS, hot, 4.0)
 			if it.sold:
 				_center_text(rect.get_center(), "팔림", 36, Color(Style.PARCHMENT, 0.35))
 				continue
 			var at := rect.position
 			match it.type:
 				"heal":
-					draw_circle(at + Vector2(56, 60), 34.0, Style.EMBER)
-					_center_text(at + Vector2(56, 60), "+2", 30, Style.NIGHT)
+					_icon("heart", at + Vector2(56, 60), 76.0)
+					_label(at + Vector2(56, 60), "+2", 30)
 					_text(at + Vector2(104, 56), "체력", 28)
 				"piece":
 					_draw_piece(at + Vector2(56, 60), 88.0, it.id)
@@ -716,12 +750,13 @@ func _draw_bench() -> void:
 					if rect.has_point(_mouse()):
 						hover = _piece_text(it.id)
 				"relic":
-					draw_circle(at + Vector2(40, 40), 26.0, Color("#F2D94B"))
+					_icon("relic", at + Vector2(40, 44), 64.0)
 					_wrap(at + Vector2(76, 36), Content.RELICS[it.id].name, 126.0, 24)
 					if rect.has_point(_mouse()):
 						hover = "유물 「%s」 — %s" % [Content.RELICS[it.id].name, Content.RELICS[it.id].desc]
 				"flask":
 					var fl: Dictionary = Content.FLASKS[it.id]
+					_icon("f_" + it.id, at + Vector2(166, 50), 76.0)
 					_text(at + Vector2(14, 38), fl.name, 28)
 					_text(at + Vector2(14, 70), "%d칸" % fl.slots, 22, Color(Style.PARCHMENT, 0.7))
 					if rect.has_point(_mouse()):
@@ -738,8 +773,8 @@ func _draw_bench() -> void:
 			var open: bool = meta.unlocked.has(types[i])
 			var on: bool = sim.hands[0].type == types[i]
 			var fl: Dictionary = Content.FLASKS[types[i]]
-			draw_rect(rect, Style.MOSS.darkened(0.3 if on else 0.6))
-			draw_rect(rect, Style.LIME if on else (Style.MOSS if open else Style.MOSS.darkened(0.4)), false, 6.0 if on else 3.0)
+			_panel(rect, Style.LIME if on else (Style.MOSS if open else Style.MOSS.darkened(0.4)), on, 6.0 if on else 3.0)
+			_icon("f_" + types[i], Vector2(rect.end.x - 50.0, rect.get_center().y), 92.0, Color.WHITE if open else Color(0.25, 0.25, 0.28))
 			_text(rect.position + Vector2(16, 42), fl.name, 30, Style.PARCHMENT if open else Color(Style.PARCHMENT, 0.4))
 			if open:
 				_text(rect.position + Vector2(16, 76), "%d칸 · 통 %d · %.1f초" % [fl.slots, fl.mana, fl.cd], 22, Color(Style.PARCHMENT, 0.7))
@@ -749,7 +784,8 @@ func _draw_bench() -> void:
 				_text(rect.position + Vector2(16, 76), "잠김", 22, Style.EMBER)
 				_text(rect.position + Vector2(16, 104), Meta.UNLOCKS[types[i]], 22, Color(Style.PARCHMENT, 0.6))
 	_text(Vector2(90, TRAY_Y - 18.0), "주머니", 30, Color(Style.PARCHMENT, 0.75))
-	draw_rect(Rect2(76, TRAY_Y - 8.0, 1768, TRAY + 16.0), Color(Style.MOSS, 0.25))
+	draw_rect(Rect2(76, TRAY_Y - 8.0, 1768, TRAY + 16.0), Color("#1F1E26"))
+	draw_rect(Rect2(76, TRAY_Y - 8.0, 1768, TRAY + 16.0), Color("#14100F"), false, 4.0)
 	for i in sim.inventory.size():
 		var rect := _tray_rect(i)
 		if not _dragging(["inv", i]):
@@ -779,7 +815,8 @@ func _draw_cost(rect: Rect2, id: String, dead: bool) -> void:
 
 func _draw_end(title: String, color: Color) -> void:
 	draw_rect(Rect2(0, 0, 1920, 1080), Color(Style.NIGHT, 0.88))
-	_center_text(Vector2(960, 260), title, 96, color)
+	_icon("witch", Vector2(960, 130), 180.0, Color.WHITE if sim.state == "won" else Color(0.6, 0.6, 0.7))
+	_center_text(Vector2(960, 290), title, 96, color)
 	_center_text(Vector2(960, 450), "%d" % sim.score(), 160, Style.LIME)
 	var z: Dictionary = Content.ZONES[min(sim.zone, Content.ZONES.size() - 1)]
 	_center_text(Vector2(960, 590), "%s 방 %d · 쓰러뜨린 적 %d · 가장 큰 연쇄 ×%d · %d분 %d초" % [z.name, sim.node + 1, sim.kills, sim.best_chain, int(sim.tick * Sim.TICK) / 60, int(sim.tick * Sim.TICK) % 60], 40)
