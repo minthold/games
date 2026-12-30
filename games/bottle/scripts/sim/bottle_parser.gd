@@ -18,6 +18,7 @@ static func _parse(slots: Array, start: int) -> Dictionary:
 	var pending: Array = []
 	var trigger = null
 	var mana := 0
+	var sub_mana := 0
 	var i := start
 	while i < slots.size():
 		var id: String = slots[i]
@@ -47,12 +48,17 @@ static func _parse(slots: Array, start: int) -> Dictionary:
 						dead.append(i)
 					else:
 						trigger = {"kind": Pieces.base(id), "plan": sub}
-						mana += sub.mana + Pieces.mana(id)
+						sub_mana = sub.mana + Pieces.mana(id)
+						mana += sub_mana
 					break
 		i += 1
 	dead.append_array(pending)
 	dead.sort()
-	return {"payloads": payloads, "trigger": trigger, "dead": dead, "mana": max(mana, 1)}
+	# 첫 칸 조각이 쓰이고 있으면 그 마나(호리병이 깎아 준다).
+	var first := 0
+	if start == 0 and not slots.is_empty() and slots[0] != "" and not dead.has(0):
+		first = max(0, Pieces.mana(slots[0]))
+	return {"payloads": payloads, "trigger": trigger, "dead": dead, "mana": max(mana, 1), "sub_mana": sub_mana, "first_mana": first}
 
 static func describe(plan: Dictionary) -> String:
 	if plan.payloads.is_empty():
